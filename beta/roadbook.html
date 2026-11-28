@@ -82,6 +82,10 @@
       .brouter-ctrl-btn.active-track { background-color: var(--accent) !important; color: #fff !important; }
       .brouter-ctrl-btn.active-mode { background-color: var(--accent) !important; color: #fff !important; }
       .brouter-ctrl-btn svg { width: 15px; height: 15px; vertical-align: middle; fill: currentColor; }
+      .orient-btn { position: relative; }
+      .orient-btn .orient-needle { width: 18px; height: 18px; transition: transform .15s linear; }
+      .orient-btn .orient-label { position: absolute; right: 1px; bottom: 0; font-size: 8.5px; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+      .orient-btn.active-mode .orient-needle path:last-child { fill: #fff; }
 
       /* --- BOTTOM SHEET : mêmes 3 positions (basse/milieu/haute) que GeoRouter --- */
       .sheet {
@@ -838,8 +842,19 @@ window.addEventListener('resize', () => setSheetState(sheetState));
 landscapeMQ.addEventListener('change', () => setSheetState(sheetState));
 
 let map, gpxLineFuture, gpxLinePast, userMarker, watchId = null, isAutoTrack = false, isSimulating = false, simInterval = null;
-let headingUp = true;     // en suivi rapproché, la carte tourne avec le cap (désactivé si l'utilisateur la tourne lui-même)
-let navRotating = false;  // vrai pendant une rotation commandée par le suivi (pour la distinguer d'un geste)
+// Orientation de la carte en suivi rapproché (bouton boussole, en guidage ou en simulation) :
+//   'north' : nord en haut ; 'heading2d' : le long du tracé (cap en haut) ; 'heading3d' : le long du tracé, vue inclinée
+const NAV_ORIENT_KEY = 'roadbook_nav_orient';
+const NAV_ORIENTS = ['north', 'heading2d', 'heading3d'];
+const NAV_ORIENT_LABEL = { north: 'N', heading2d: '2D', heading3d: '3D' };
+const NAV_ORIENT_TEXT = { north: 'nord en haut', heading2d: 'le long du tracé (2D)', heading3d: 'le long du tracé (3D)' };
+const NAV_PITCH_3D = 55;
+let navOrient = NAV_ORIENTS.includes(localStorage.getItem(NAV_ORIENT_KEY)) ? localStorage.getItem(NAV_ORIENT_KEY) : 'heading2d';
+let navRotating = false;  // vrai pendant un mouvement de caméra commandé par le suivi (pour le distinguer d'un geste)
+let navFreeBearing = false; // carte tournée à la main : on garde son orientation jusqu'au prochain appui sur la boussole
+let navCamBearing = 0, navCamPitch = 0;   // caméra lissée (transitions douces entre les orientations)
+// Vue d'ensemble en suivi (bouton Recadrer) : 'trip' = trajet complet, 'next' = jusqu'à la prochaine étape
+let navOverview = 'trip';
 let currentArrowRotation = 0; // cumulatif (peut dépasser 0-360) pour que la transition CSS tourne toujours du bon côté
 let navDisplayMode = 'CLOSE';
 let gpxPoints = [], globalData = [], roadbookManeuvers = [], markers = {};
@@ -1364,7 +1379,7 @@ function copyLogs() {
 }
 
 function initMap() {
-    map = LW.map('map', { minZoom: 4, maxZoom: 19, rotate: true, onError: (m) => log("CARTE", m, true) });
+    map = LW.map('map', { minZoom: 4, maxZoom: 19, rotate: true, pitch: true, compass: false, onError: (m) => log("CARTE", m, true) });
     mapReady = true;
     setSheetState('mid'); // dimensionne carte/logs + sheet maintenant que la carte existe
 
@@ -1379,6 +1394,18 @@ function initMap() {
     map.on('error', (e) => log("CARTE", e.message, true));
 
     LW.scaleControl(map, 'bottomleft');
+
+    // Boussole : en guidage / simulation, bascule nord en haut -> le long du tracé 2D -> 3D ;
+    // sinon, remet le nord en haut. L'aiguille suit l'orientation réelle de la carte.
+    map.addControl(LW.control('topleft', () => {
+        const c = LW.el('div', 'maplibregl-ctrl-group');
+        const b = LW.el('a', 'brouter-ctrl-btn orient-btn', c);
+        b.id = 'orientBtn';
+        b.innerHTML = '<svg viewBox="0 0 24 24" class="orient-needle"><path d="M12 2 8 12h8z" fill="#e5484d"/><path d="M12 22l-4-10h8z" fill="currentColor" opacity=".55"/></svg><span class="orient-label"></span>';
+        b.onclick = (e) => { e.stopPropagation(); cycleNavOrient(); };
+        return c;
+    }));
+    updateOrientBtn();
 
     const CustomActionControls = LW.control('topleft', () => {
             let container = LW.el('div', 'maplibregl-ctrl-group');
@@ -1429,26 +1456,81 @@ function initMap() {
     });
     // Rotation par l'utilisateur (deux doigts, boussole) : la carte arrête de suivre le cap
     // jusqu'au prochain appui sur le bouton de géolocalisation.
-    map.on('rotatestart', () => {
-        if (navRotating || !isNavTracking() || !headingUp) return;
-        headingUp = false;
-        log("MAP", "Orientation libre : la carte ne tourne plus avec le cap (bouton géoloc pour réactiver).");
+    map.on('rotatestart', (e) => {
+        // seul un geste de l'utilisateur (deux doigts, clic droit) a un originalEvent : pas les recadrages
+        if (!e || !e.originalEvent || navRotating || !isNavTracking() || navFreeBearing) return;
+        navFreeBearing = true;
+        if (navOrient !== 'north') setNavOrient('north', true);
+        log("MAP", "Orientation libre : la carte garde l'orientation choisie à la main (boussole pour remettre le nord en haut).");
     });
-    map.on('rotate', () => { if (arrowEl) arrowEl.style.transform = `rotate(${currentArrowRotation - map.getBearing()}deg)`; });
+    map.on('rotate', () => { if (arrowEl) arrowEl.style.transform = `rotate(${currentArrowRotation - map.getBearing()}deg)`; updateOrientBtn(); });
+    map.on('pitch', updateOrientBtn);
 
     log("INIT", "Carte MapLibre initialisée (fond vectoriel OpenFreeMap).");
     loadOrFetchCommunesDB();
 }
 
-// Remet le nord en haut (fin du suivi, vue d'ensemble)
-function resetNorth() { if (mapReady && Math.abs(map.getBearing()) > 0.5) map.gl.easeTo({ bearing: 0, duration: 400 }); }
+// Remet le nord en haut et la carte à plat (fin du suivi, vue d'ensemble)
+function resetNorth() {
+    if (mapReady && (Math.abs(map.getBearing()) > 0.5 || map.getPitch() > 0.5)) map.gl.easeTo({ bearing: 0, pitch: 0, duration: 400 });
+    navCamBearing = 0; navCamPitch = 0;
+}
+
+function updateOrientBtn() {
+    const b = document.getElementById('orientBtn'); if (!b || !mapReady) return;
+    const needle = b.querySelector('.orient-needle'), label = b.querySelector('.orient-label');
+    if (needle) needle.style.transform = `rotate(${-map.getBearing()}deg)`;
+    const tracking = isNavTracking();
+    if (label) label.textContent = tracking ? NAV_ORIENT_LABEL[navOrient] : '';
+    b.classList.toggle('active-mode', tracking && navOrient !== 'north');
+    b.title = tracking
+        ? `Orientation : ${NAV_ORIENT_TEXT[navOrient]} (appui : ${NAV_ORIENT_TEXT[NAV_ORIENTS[(NAV_ORIENTS.indexOf(navOrient) + 1) % 3]]})`
+        : 'Remettre le nord en haut';
+}
+function setNavOrient(o, keepFree) {
+    navOrient = o;
+    if (!keepFree) navFreeBearing = false;
+    try { localStorage.setItem(NAV_ORIENT_KEY, o); } catch (e) {}
+    updateOrientBtn();
+    kickNavFrame();
+}
+// Boussole : nord en haut -> le long du tracé 2D -> 3D -> nord en haut (en guidage / simulation)
+function cycleNavOrient() {
+    if (!isNavTracking()) { resetNorth(); return; }
+    // carte tournée à la main : l'appui remet d'abord le nord en haut
+    if (navFreeBearing) { navCamBearing = map.getBearing(); setNavOrient('north'); }
+    else setNavOrient(NAV_ORIENTS[(NAV_ORIENTS.indexOf(navOrient) + 1) % 3]);
+    navDisplayMode = 'CLOSE'; resumeFollow();
+    log("MAP", `Orientation : ${NAV_ORIENT_TEXT[navOrient]}.`);
+    if (navShown) navSetView([navShown.lat, navShown.lng], map.getZoom());
+}
+// Relance la boucle d'animation (transition de caméra) si elle est arrêtée
+function kickNavFrame() {
+    if (!navRaf && userMarker && navFrom && navTo) { navLastT = 0; navRaf = requestAnimationFrame(navFrame); }
+}
+
+// Prochaine étape de recharge devant la position (sinon l'arrivée)
+function nextStageTarget() {
+    if (gpxPoints.length < 2) return null;
+    const s = stageStations().filter(x => x.km > positionKm + 0.05).sort((a, b) => a.km - b.km)[0];
+    if (s) return { km: s.km, lat: s.lat, lng: s.lng, label: `étape ${stageOrder.get(String(s.id)) || ''}`.trim() };
+    const last = gpxPoints[gpxPoints.length - 1];
+    return { km: last.km, lat: last.lat, lng: last.lon, label: "l'arrivée" };
+}
 
 
+// Recadrer : en guidage / simulation, alterne trajet complet <-> jusqu'à la prochaine étape
 function handleButton1Click() {
     if (isAutoTrack || isSimulating) {
+        navOverview = (navDisplayMode === 'OVERVIEW' && navOverview === 'trip') ? 'next' : 'trip';
         navDisplayMode = 'OVERVIEW';
         resumeFollow();
-        log("MAP", "Mode Vue d'Ensemble activé.");
+        const t = navOverview === 'next' ? nextStageTarget() : null;
+        log("MAP", navOverview === 'next'
+            ? `Vue d'ensemble : jusqu'à ${t ? t.label : 'la prochaine étape'}${t ? ` (${formatDistKm(Math.max(0, t.km - positionKm))})` : ''}.`
+            : "Vue d'ensemble : trajet complet.");
+        const b = document.getElementById('recadrageBtn');
+        if (b) b.title = navOverview === 'next' ? 'Recadrer (appui : trajet complet)' : 'Recadrer (appui : jusqu\'à la prochaine étape)';
         applyNavBounds(lastValidLat, lastValidLng);
     } else {
         fitTraceBounds();
@@ -1458,8 +1540,8 @@ function handleButton1Click() {
 function handleButton2Click() {
     if (isAutoTrack || isSimulating) {
         navDisplayMode = 'CLOSE';
-        log("MAP", "Retour au Mode Suivi Rapproché (carte orientée selon le cap).");
-        resumeFollow(); userZoomOverride = false; headingUp = true;
+        log("MAP", `Retour au Mode Suivi Rapproché (orientation : ${NAV_ORIENT_TEXT[navOrient]}).`);
+        resumeFollow(); userZoomOverride = false; kickNavFrame();
         if (lastValidLat !== null && lastValidLng !== null) {
             navSetView([lastValidLat, lastValidLng], navTargetZoom());
         } else {
@@ -1483,7 +1565,7 @@ function fitTraceBounds() {
         if (gpxLinePast && gpxLinePast.getLatLngs().length > 0) {
             bounds.extend(gpxLinePast.getBounds());
         }
-        map.fitBounds(bounds, { ...FIT_BOUNDS_OPTIONS, bearing: 0 });
+        map.fitBounds(bounds, { ...FIT_BOUNDS_OPTIONS, bearing: 0, pitch: 0 });
         log("MAP", "Recadrage sur la trace.");
     } else {
         map.fitBounds(franceBounds, { padding: [10, 10] });
@@ -1493,11 +1575,19 @@ function fitTraceBounds() {
 
 function applyNavBounds(lat, lng) {
     navZoomGuardUntil = Date.now() + 1000;
-    if (gpxLineFuture && gpxLineFuture.getLatLngs().length > 0) {
+    navCamBearing = 0; navCamPitch = 0;
+    const t = navOverview === 'next' ? nextStageTarget() : null;
+    if (t) {
+        // Tronçon restant jusqu'à la prochaine étape (ou l'arrivée), position actuelle comprise
+        const b = LW.latLngBounds([t.lat, t.lng]);
+        if (lat !== null && lng !== null) b.extend([lat, lng]);
+        for (let i = firstIdxAfterKm(positionKm); i < gpxPoints.length && gpxPoints[i].km <= t.km; i++) b.extend([gpxPoints[i].lat, gpxPoints[i].lon]);
+        map.fitBounds(b, { ...FIT_BOUNDS_OPTIONS, maxZoom: NAV_MAX_OVERVIEW_ZOOM, bearing: 0, pitch: 0 });
+    } else if (gpxLineFuture && gpxLineFuture.getLatLngs().length > 0) {
         map.fitBounds(gpxLineFuture.getBounds(), { 
             ...FIT_BOUNDS_OPTIONS,
             maxZoom: NAV_MAX_OVERVIEW_ZOOM,
-            bearing: 0
+            bearing: 0, pitch: 0
         });
     } else if (lat !== null && lng !== null) {
         map.panTo([lat, lng]);
@@ -1548,7 +1638,7 @@ function toggleAutoTrack() {
         releaseWakeLock();
         if(watchId) navigator.geolocation.clearWatch(watchId);
         lastValidLat = null; lastValidLng = null;
-        resumeFollow(); resetNorth();
+        resumeFollow(); resetNorth(); updateOrientBtn();
         log("GPS", "Suivi live désactivé.");
     }
 }
@@ -1610,7 +1700,7 @@ function toggleSimulation() {
         if (speedBtn) speedBtn.style.display = 'none';
         releaseWakeLock();
         if(simInterval) clearInterval(simInterval);
-        resumeFollow(); resetNorth();
+        resumeFollow(); resetNorth(); updateOrientBtn();
         log("SIM", "Simulation arrêtée.");
     }
 }
@@ -1634,7 +1724,9 @@ function isNavTracking() { return isAutoTrack || isSimulating; }
 
 function resetNavEngine() {
     lastIdx = 0; lastDrawnKm = -1; navSnapped = false; navSpeedKmh = null; lastFixMs = 0;
-    navFirstFix = true; userZoomOverride = false; lastZoomChangeMs = 0; headingUp = true;
+    navFirstFix = true; userZoomOverride = false; lastZoomChangeMs = 0; navOverview = 'trip'; navFreeBearing = false;
+    navCamBearing = mapReady ? map.getBearing() : 0; navCamPitch = mapReady ? map.getPitch() : 0;
+    setTimeout(updateOrientBtn, 0);
     resumeFollow();
 }
 
@@ -1676,7 +1768,7 @@ function resumeFollow() {
 // Calcul géographique (et non en pixels) : valable que la carte soit orientée nord ou selon le cap.
 function followCenter(ll) {
     const size = map.getSize();
-    const off = (navSpeedKmh !== null && navSpeedKmh < 8) ? 0 : Math.min(size.x, size.y) * 0.2;
+    const off = (navSpeedKmh !== null && navSpeedKmh < 8) ? 0 : Math.min(size.x, size.y) * (navOrient === 'heading3d' ? 0.32 : 0.2);
     if (!off) return ll;
     const cosLat = Math.cos(ll.lat * Math.PI / 180), h = currentArrowRotation * Math.PI / 180;
     const d = off * 156543.03392 * cosLat / Math.pow(2, map.getZoom()); // mètres devant le pointeur
@@ -1955,14 +2047,26 @@ function navFrame(now) {
     // Cap : lissage exponentiel indépendant du framerate
     const dh = shortestAngleDelta(currentArrowRotation, headingTarget);
     currentArrowRotation = (((currentArrowRotation + dh * (1 - Math.exp(-dt / headingTau))) % 360) + 360) % 360;
+    let camMoving = false;
     if (isNavTracking() && !followPaused && navDisplayMode === 'CLOSE' && !map.isZooming()) {
-        // Suivi rapproché : la carte suit le pointeur et, si headingUp, tourne avec le cap (route à venir vers le haut)
+        // Suivi rapproché : la carte suit le pointeur ; selon l'orientation choisie, elle tourne avec le cap
+        // (route à venir vers le haut) et s'incline en 3D. Transitions lissées (≈ 0,3 s).
+        const kc = 1 - Math.exp(-dt / 300);
+        if (navFreeBearing) navCamBearing = map.getBearing();     // orientation libre : on garde celle de l'utilisateur
+        const wantB = navFreeBearing ? navCamBearing : navOrient === 'north' ? 0 : currentArrowRotation;
+        const wantP = navOrient === 'heading3d' ? NAV_PITCH_3D : 0;
+        const db = shortestAngleDelta(navCamBearing, wantB), dp = wantP - navCamPitch;
+        navCamBearing = (((navCamBearing + db * kc) % 360) + 360) % 360;
+        navCamPitch += dp * kc;
+        if (Math.abs(db) < 0.2) navCamBearing = wantB;
+        if (Math.abs(dp) < 0.2) navCamPitch = wantP;
+        camMoving = Math.abs(db) >= 0.2 || Math.abs(dp) >= 0.2;
         navRotating = true;
-        map.setView(followCenter(navShown), null, headingUp ? { bearing: currentArrowRotation } : {});
+        map.setView(followCenter(navShown), null, { bearing: navCamBearing, pitch: navCamPitch });
         navRotating = false;
     }
     if (arrowEl) arrowEl.style.transform = `rotate(${currentArrowRotation - map.getBearing()}deg)`;
-    navRaf = (k < 1 || Math.abs(dh) > 0.3) ? requestAnimationFrame(navFrame) : null;
+    navRaf = (k < 1 || Math.abs(dh) > 0.3 || camMoving) ? requestAnimationFrame(navFrame) : null;
 }
 
 function updatePosition(lat, lng, heading, speedMps, accuracy) {
