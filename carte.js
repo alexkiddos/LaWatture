@@ -111,7 +111,7 @@
         minZoom: (opts.minZoom != null ? opts.minZoom : 2) - LZ,
         maxZoom: (opts.maxZoom != null ? opts.maxZoom : 19) - LZ,
         attributionControl: { compact: true },
-        dragRotate: !!opts.rotate, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
+        dragRotate: !!opts.rotate, pitchWithRotate: false, touchPitch: false, maxPitch: opts.pitch ? 70 : 0,
         fadeDuration: 150,
       });
       if (!opts.rotate) this.gl.touchZoomRotate.disableRotation();
@@ -124,7 +124,7 @@
         lastErr = Date.now();
         opts.onError(e && e.error ? e.error.message || String(e.error) : 'erreur carte');
       });
-      if (opts.zoomControl !== false) this.gl.addControl(new global.maplibregl.NavigationControl({ showCompass: !!opts.rotate, visualizePitch: false }), 'top-left');
+      if (opts.zoomControl !== false) this.gl.addControl(new global.maplibregl.NavigationControl({ showCompass: !!opts.rotate && opts.compass !== false, visualizePitch: false }), 'top-left');
       this.setTheme(this.mode);
       darkMQ.addEventListener('change', () => this.setTheme(themeMode()));
     }
@@ -164,6 +164,7 @@
       const opts = { center: toLngLat(x) };
       if (z != null) opts.zoom = z - LZ;
       if (o.bearing != null) opts.bearing = o.bearing;
+      if (o.pitch != null) opts.pitch = o.pitch;
       if (o.animate) this.gl.easeTo({ ...opts, duration: o.duration || 400 }); else this.gl.jumpTo(opts);
       return this;
     }
@@ -184,6 +185,7 @@
       const opts = { padding, duration: o.animate ? 400 : 0 };
       if (o.maxZoom != null) opts.maxZoom = o.maxZoom - LZ;
       if (o.bearing != null) opts.bearing = o.bearing;
+      if (o.pitch != null && Math.abs(this.gl.getPitch() - o.pitch) > 0.1) this.gl.jumpTo({ pitch: o.pitch });
       try { this.gl.fitBounds(bounds.toML(), opts); } catch (e) { /* conteneur de taille nulle */ }
       return this;
     }
@@ -191,6 +193,7 @@
     isZooming() { return this.gl.isZooming(); }
     setBearing(b) { this.gl.setBearing(b); return this; }
     getBearing() { return this.gl.getBearing(); }
+    getPitch() { return this.gl.getPitch(); }
 
     /* --- projections écran --- */
     latLngToLayerPoint(x) { const p = this.gl.project(toLngLat(x)); return { x: p.x, y: p.y }; }
