@@ -12,8 +12,10 @@
     <link rel="apple-touch-icon" href="icon-192.png">
     <link rel="manifest" href="./manifest.json">
 
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
+    <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+    <link rel="stylesheet" href="./carte.css" />
+    <script src="./carte.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -355,8 +357,7 @@
       .st-pin { width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; background: #0B72E7; border: 4px solid #16a34a; color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,0.45); }
 
       /* --- Étiquette (popup) de station, compacte pour smartphone (fond Leaflet blanc, couleurs fixes) --- */
-      .st-leaflet-popup .leaflet-popup-content-wrapper { border-radius: 10px; }
-      .st-leaflet-popup .leaflet-popup-content { margin: 8px 10px; line-height: 1.3; }
+      .st-leaflet-popup .maplibregl-popup-content { border-radius: 10px; padding: 8px 10px; line-height: 1.3; }
       .st-popup { font-family: 'Inter', sans-serif; color: #111114; }
       .st-popup .pp-op { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 5px; min-width: 0; }
       .st-popup .pp-op-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -721,7 +722,7 @@ const sheetHandleZone = document.getElementById('sheetHandle');
 const sheetDragBuffer = document.getElementById('sheetDragBuffer');
 const sheetPinned = document.getElementById('sheetPinned');
 let sheetState = 'mid';
-let mapReady = false; // la carte Leaflet n'existe pas encore à ce stade du script
+let mapReady = false; // la carte (MapLibre, via carte.js) n'existe pas encore à ce stade du script
 
 // Détection auto du mode paysage (rotation téléphone OU fenêtre PC large) :
 // s'appuie sur le même media query que le CSS, aucune action utilisateur requise.
@@ -827,7 +828,8 @@ window.addEventListener('resize', () => setSheetState(sheetState));
 landscapeMQ.addEventListener('change', () => setSheetState(sheetState));
 
 let map, gpxLineFuture, gpxLinePast, userMarker, watchId = null, isAutoTrack = false, isSimulating = false, simInterval = null;
-let tileLayerRef = null; // couche de tuiles (préchargement en avant du pointeur)
+let headingUp = true;     // en suivi rapproché, la carte tourne avec le cap (désactivé si l'utilisateur la tourne lui-même)
+let navRotating = false;  // vrai pendant une rotation commandée par le suivi (pour la distinguer d'un geste)
 let currentArrowRotation = 0; // cumulatif (peut dépasser 0-360) pour que la transition CSS tourne toujours du bon côté
 let navDisplayMode = 'CLOSE';
 let gpxPoints = [], globalData = [], roadbookManeuvers = [], markers = {};
@@ -987,7 +989,7 @@ const INITIAL_LNG = 1.888334;
 const INITIAL_ZOOM = 5;
 const NAV_CLOSE_ZOOM = 11;
 const NAV_MAX_OVERVIEW_ZOOM = 16;
-const franceBounds = L.latLngBounds([41.3, -5.2], [51.1, 9.6]);
+const franceBounds = LW.latLngBounds([41.3, -5.2], [51.1, 9.6]);
 
 // Trois modules, qui défilent au fil des appuis sur le bouton central :
 // Stations -> Guidage -> Trajet -> Stations
@@ -1352,9 +1354,9 @@ function copyLogs() {
 }
 
 function initMap() {
-    map = L.map('map', {zoomControl: true});
+    map = LW.map('map', { minZoom: 4, maxZoom: 19, rotate: true, onError: (m) => log("CARTE", m, true) });
     mapReady = true;
-    setSheetState('mid'); // dimensionne carte/logs + sheet maintenant que Leaflet existe
+    setSheetState('mid'); // dimensionne carte/logs + sheet maintenant que la carte existe
 
     // Le recadrage doit attendre que le conteneur ait fini son layout (même
     // logique que le bouton recadrage, qui lui fonctionne car exécuté après coup)
@@ -1362,54 +1364,39 @@ function initMap() {
         map.invalidateSize();
         map.fitBounds(franceBounds, { padding: [10, 10] });
     });
+    map.on('themechange', (e) => log("CARTE", `Fond de carte ${e.mode === 'nuit' ? 'nuit' : 'jour'} appliqué.`));
+    map.on('error', (e) => log("CARTE", e.message, true));
 
-    tileLayerRef = L.tileLayer('https://{s}.tile.openstreetmap.de/tiles/osmde/{z}/{x}/{y}.png', { 
-      minZoom: 4,
-      maxZoom: 19,
-      keepBuffer: 4
-    }).addTo(map);
-    // Tuile en erreur (réseau lent, limitation du serveur) : jusqu'à 3 nouvelles tentatives espacées
-    let lastTileErrLog = 0;
-    tileLayerRef.on('tileerror', e => {
-        const t = e.tile, src = t.src;
-        if (Date.now() - lastTileErrLog > 10000) { lastTileErrLog = Date.now(); log("TILES", "Tuile non chargée, nouvelle tentative."); }
-        t._retries = (t._retries || 0) + 1;
-        if (t._retries > 3) return;
-        setTimeout(() => { if (t.parentNode) t.src = src; }, 700 * t._retries);
-    });
+    LW.scaleControl(map, 'bottomleft');
 
-    L.control.scale({ imperial: false, metric: true }).addTo(map);
-
-    const CustomActionControls = L.Control.extend({
-        options: { position: 'topleft' },
-        onAdd: function() {
-            let container = L.DomUtil.create('div', 'leaflet-control-zoom leaflet-bar leaflet-control');
+    const CustomActionControls = LW.control('topleft', () => {
+            let container = LW.el('div', 'maplibregl-ctrl-group');
             
-            let b1 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b1 = LW.el('a', 'brouter-ctrl-btn', container);
             b1.id = 'recadrageBtn';
             b1.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round;"><line x1="19" y1="5" x2="14" y2="10"/><polyline points="14 5 19 5 19 10"/><line x1="5" y1="19" x2="10" y2="14"/><polyline points="10 19 5 19 5 14"/></svg>';
             b1.title = "Recadrer";
             b1.onclick = (e) => { e.stopPropagation(); handleButton1Click(); };
 
-            let b2 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b2 = LW.el('a', 'brouter-ctrl-btn', container);
             b2.id = 'geolocBtn';
             b2.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>';
-            b2.title = "Géolocalisation";
+            b2.title = "Géolocalisation (en suivi : recentre et oriente la carte selon le cap)";
             b2.onclick = (e) => { e.stopPropagation(); handleButton2Click(); };
 
-            let b3 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b3 = LW.el('a', 'brouter-ctrl-btn', container);
             b3.id = 'autoTrackBtn';
             b3.innerHTML = '<svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.22.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.04 3H5.81l1.04-3zM19 17H5v-4.66l.12-.34h13.76l.12.34V17z"/><circle cx="7.5" cy="14.5" r="1.5"/><circle cx="16.5" cy="14.5" r="1.5"/></svg>';
             b3.title = "Activer/Désactiver suivi live";
             b3.onclick = (e) => { e.stopPropagation(); toggleAutoTrack(); };
 
-            let b4 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b4 = LW.el('a', 'brouter-ctrl-btn', container);
             b4.id = 'simTrackBtn';
             b4.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
             b4.title = "Simuler le trajet sur la trace";
             b4.onclick = (e) => { e.stopPropagation(); toggleSimulation(); };
 
-            let b5 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b5 = LW.el('a', 'brouter-ctrl-btn', container);
             b5.id = 'simSpeedBtn';
             b5.textContent = simSpeedMultiplier + '×';
             b5.title = "Vitesse de simulation (appui pour changer)";
@@ -1419,21 +1406,31 @@ function initMap() {
             b5.onclick = (e) => { e.stopPropagation(); cycleSimSpeed(); };
 
             return container;
-        }
     });
-    map.addControl(new CustomActionControls());
+    map.addControl(CustomActionControls);
 
     // Suivi : un geste de l'utilisateur met le recentrage auto en pause (bouton orange = appuyer pour recentrer)
     map.on('dragstart', () => pauseFollow(true));
     map.on('dragend', () => { if (followPaused) pauseFollow(false); });
     map.on('zoom zoomend', updateCursorScale);
-    map.on('zoomstart', () => {
-        if (isNavTracking() && Date.now() > navZoomGuardUntil) { userZoomOverride = true; pauseFollow(false); }
+    map.on('zoomstart', (e) => {
+        if (isNavTracking() && e.originalEvent && Date.now() > navZoomGuardUntil) { userZoomOverride = true; pauseFollow(false); }
     });
+    // Rotation par l'utilisateur (deux doigts, boussole) : la carte arrête de suivre le cap
+    // jusqu'au prochain appui sur le bouton de géolocalisation.
+    map.on('rotatestart', () => {
+        if (navRotating || !isNavTracking() || !headingUp) return;
+        headingUp = false;
+        log("MAP", "Orientation libre : la carte ne tourne plus avec le cap (bouton géoloc pour réactiver).");
+    });
+    map.on('rotate', () => { if (arrowEl) arrowEl.style.transform = `rotate(${currentArrowRotation - map.getBearing()}deg)`; });
 
-    log("INIT", "Carte Leaflet initialisée.");
+    log("INIT", "Carte MapLibre initialisée (fond vectoriel OpenFreeMap).");
     loadOrFetchCommunesDB();
 }
+
+// Remet le nord en haut (fin du suivi, vue d'ensemble)
+function resetNorth() { if (mapReady && Math.abs(map.getBearing()) > 0.5) map.gl.easeTo({ bearing: 0, duration: 400 }); }
 
 
 function handleButton1Click() {
@@ -1450,8 +1447,8 @@ function handleButton1Click() {
 function handleButton2Click() {
     if (isAutoTrack || isSimulating) {
         navDisplayMode = 'CLOSE';
-        log("MAP", "Retour au Mode Suivi Rapproché.");
-        resumeFollow(); userZoomOverride = false;
+        log("MAP", "Retour au Mode Suivi Rapproché (carte orientée selon le cap).");
+        resumeFollow(); userZoomOverride = false; headingUp = true;
         if (lastValidLat !== null && lastValidLng !== null) {
             navSetView([lastValidLat, lastValidLng], navTargetZoom());
         } else {
@@ -1462,7 +1459,7 @@ function handleButton2Click() {
     }
 }
 
-// Marge de recadrage : évite que la trace ne passe sous les boutons de contrôle Leaflet
+// Marge de recadrage : évite que la trace ne passe sous les boutons de contrôle de la carte
 // (empilés en haut à gauche : zoom + boutons custom, et la barre d'échelle en bas à gauche)
 const FIT_BOUNDS_OPTIONS = {
     paddingTopLeft: [45, 60],
@@ -1475,7 +1472,7 @@ function fitTraceBounds() {
         if (gpxLinePast && gpxLinePast.getLatLngs().length > 0) {
             bounds.extend(gpxLinePast.getBounds());
         }
-        map.fitBounds(bounds, FIT_BOUNDS_OPTIONS);
+        map.fitBounds(bounds, { ...FIT_BOUNDS_OPTIONS, bearing: 0 });
         log("MAP", "Recadrage sur la trace.");
     } else {
         map.fitBounds(franceBounds, { padding: [10, 10] });
@@ -1488,7 +1485,8 @@ function applyNavBounds(lat, lng) {
     if (gpxLineFuture && gpxLineFuture.getLatLngs().length > 0) {
         map.fitBounds(gpxLineFuture.getBounds(), { 
             ...FIT_BOUNDS_OPTIONS,
-            maxZoom: NAV_MAX_OVERVIEW_ZOOM 
+            maxZoom: NAV_MAX_OVERVIEW_ZOOM,
+            bearing: 0
         });
     } else if (lat !== null && lng !== null) {
         map.panTo([lat, lng]);
@@ -1539,7 +1537,7 @@ function toggleAutoTrack() {
         releaseWakeLock();
         if(watchId) navigator.geolocation.clearWatch(watchId);
         lastValidLat = null; lastValidLng = null;
-        resumeFollow();
+        resumeFollow(); resetNorth();
         log("GPS", "Suivi live désactivé.");
     }
 }
@@ -1601,7 +1599,7 @@ function toggleSimulation() {
         if (speedBtn) speedBtn.style.display = 'none';
         releaseWakeLock();
         if(simInterval) clearInterval(simInterval);
-        resumeFollow();
+        resumeFollow(); resetNorth();
         log("SIM", "Simulation arrêtée.");
     }
 }
@@ -1625,7 +1623,7 @@ function isNavTracking() { return isAutoTrack || isSimulating; }
 
 function resetNavEngine() {
     lastIdx = 0; lastDrawnKm = -1; navSnapped = false; navSpeedKmh = null; lastFixMs = 0;
-    navFirstFix = true; userZoomOverride = false; lastZoomChangeMs = 0;
+    navFirstFix = true; userZoomOverride = false; lastZoomChangeMs = 0; headingUp = true;
     resumeFollow();
 }
 
@@ -1663,12 +1661,15 @@ function resumeFollow() {
     const b = document.getElementById('geolocBtn'); if (b) b.classList.remove('follow-paused');
 }
 
-// Centre de la carte décalé devant le pointeur (dans le sens du cap) : on voit plus de route à venir
+// Centre de la carte décalé devant le pointeur (dans le sens du cap) : on voit plus de route à venir.
+// Calcul géographique (et non en pixels) : valable que la carte soit orientée nord ou selon le cap.
 function followCenter(ll) {
-    const z = map.getZoom(), size = map.getSize();
+    const size = map.getSize();
     const off = (navSpeedKmh !== null && navSpeedKmh < 8) ? 0 : Math.min(size.x, size.y) * 0.2;
-    const h = currentArrowRotation * Math.PI / 180;
-    return map.unproject(map.project(ll, z).add([Math.sin(h) * off, -Math.cos(h) * off]), z);
+    if (!off) return ll;
+    const cosLat = Math.cos(ll.lat * Math.PI / 180), h = currentArrowRotation * Math.PI / 180;
+    const d = off * 156543.03392 * cosLat / Math.pow(2, map.getZoom()); // mètres devant le pointeur
+    return { lat: ll.lat + d * Math.cos(h) / 111320, lng: ll.lng + d * Math.sin(h) / (111320 * cosLat) };
 }
 
 /* --- Géométrie du tracé --- */
@@ -1729,19 +1730,22 @@ function locateOnTrace(lat, lng) {
 }
 
 /* --- Préchargement des tuiles devant le pointeur ---
-   Leaflet ne charge que ce qui est visible : en avançant vite, le bord d'attaque de la carte reste gris le
-   temps que les tuiles arrivent. On demande donc en avance (au zoom courant, 3×3 tuiles autour de points
-   échantillonnés sur le tracé à venir) : le navigateur les met en cache et Leaflet les affiche instantanément. */
-const prefetchSeen = new Set(), prefetchImgs = [];
+   La carte ne charge que ce qui est visible : en avançant vite, le bord d'attaque peut rester vide le
+   temps que les tuiles arrivent. On demande donc en avance les tuiles vectorielles (512 px, zoom ≤ 14 :
+   au-delà, MapLibre agrandit les données déjà chargées) autour de points échantillonnés sur le tracé à
+   venir ; le navigateur les met en cache et la carte les affiche instantanément. */
+const prefetchSeen = new Set();
 let prefetchInflight = 0;
 function prefetchAhead(km, lat) {
-    if (!tileLayerRef || gpxPoints.length < 2 || prefetchInflight >= 4) return;
-    const z = map.getZoom(), n = Math.pow(2, z), size = map.getSize();
-    const mPerPx = 156543.03392 * Math.cos(lat * Math.PI / 180) / n;
-    const aheadKm = Math.max(0.5, Math.min(1.5 * Math.max(size.x, size.y) * mPerPx / 1000, 6));
-    const step = Math.max(0.05, 256 * mPerPx / 2000);
+    if (!mapReady || gpxPoints.length < 2 || prefetchInflight >= 4) return;
+    const zl = map.getZoom();                                         // zoom « Leaflet » (256 px)
+    const z = Math.max(0, Math.min(map.tileMaxZoom(), Math.floor(zl - LW.LZ)));
+    const n = Math.pow(2, z), size = map.getSize(), cosLat = Math.cos(lat * Math.PI / 180);
+    const mPerPx = 156543.03392 * cosLat / Math.pow(2, zl);
+    const aheadKm = Math.max(0.5, Math.min(1.5 * Math.max(size.x, size.y) * mPerPx / 1000, 8));
+    const step = Math.max(0.05, 40075.017 * cosLat / n / 2);          // demi-largeur de tuile
     if (prefetchSeen.size > 3000) prefetchSeen.clear();
-    let budget = 10;
+    let budget = 6;
     for (let d = 0; d <= aheadKm && budget > 0; d += step) {
         const p = pointAtKm(km + d); if (!p) break;
         const px = Math.floor((p.lon + 180) / 360 * n);
@@ -1752,11 +1756,9 @@ function prefetchAhead(km, lat) {
             if (y < 0 || y >= n) continue;
             const key = z + '/' + x + '/' + y;
             if (prefetchSeen.has(key)) continue;
+            const url = map.tileUrl(z, x, y); if (!url) return;
             prefetchSeen.add(key); budget--; prefetchInflight++;
-            const img = new Image(), done = () => { prefetchInflight--; };
-            img.onload = done; img.onerror = done;
-            img.src = tileLayerRef.getTileUrl({ x, y, z });
-            prefetchImgs.push(img); if (prefetchImgs.length > 60) prefetchImgs.shift(); // garde les requêtes en cours référencées
+            fetch(url, { credentials: 'omit' }).catch(() => {}).finally(() => { prefetchInflight--; });
         }
     }
 }
@@ -1782,10 +1784,10 @@ function shortestAngleDelta(fromDeg, toDeg) {
 function ensureUserMarker(lat, lng) {
     if (userMarker) return;
     const html = `<div class="user-loc-wrap"><div class="user-loc-halo"></div><div class="user-loc-disc"></div><svg class="user-loc-arrow" viewBox="0 0.7 24 24"><path fill="#fff" d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg></div>`;
-    userMarker = L.marker([lat, lng], { icon: L.divIcon({ html, iconSize: [42, 42], iconAnchor: [21, 21], className: 'user-loc-icon' }), zIndexOffset: 2000, interactive: false, keyboard: false }).addTo(map);
+    userMarker = LW.marker([lat, lng], { html, className: 'user-loc-icon', zIndex: 2000, interactive: false }).addTo(map);
     const el = userMarker.getElement();
     wrapEl = el.querySelector('.user-loc-wrap'); arrowEl = el.querySelector('.user-loc-arrow');
-    arrowEl.style.transform = `rotate(${currentArrowRotation}deg)`;
+    arrowEl.style.transform = `rotate(${currentArrowRotation - map.getBearing()}deg)`;
     navShown = { lat, lng }; navStateCur = '';
     updateCursorScale();
 }
@@ -1805,7 +1807,7 @@ function updateCursorScale() {
 }
 function updateAccuracyCircle(acc) {
     if (acc > 0) {
-        if (!accCircle) accCircle = L.circle([navShown.lat, navShown.lng], { radius: acc, color: '#0B72E7', weight: 1, opacity: 0.35, fillColor: '#0B72E7', fillOpacity: 0.08, interactive: false });
+        if (!accCircle) accCircle = LW.circle([navShown.lat, navShown.lng], { radius: acc, z: 300, color: '#0B72E7', weight: 1, opacity: 0.35, fillColor: '#0B72E7', fillOpacity: 0.08 });
         accCircle.setRadius(acc);
         if (!map.hasLayer(accCircle)) accCircle.addTo(map);
     } else if (accCircle && map.hasLayer(accCircle)) map.removeLayer(accCircle);
@@ -1825,13 +1827,16 @@ function navFrame(now) {
     navShown = { lat: navFrom.lat + (navTo.lat - navFrom.lat) * k, lng: navFrom.lng + (navTo.lng - navFrom.lng) * k };
     userMarker.setLatLng(navShown);
     if (accCircle) accCircle.setLatLng(navShown);
-    if (isNavTracking() && !followPaused && navDisplayMode === 'CLOSE' && !map._animatingZoom) {
-        map.panTo(followCenter(navShown), { animate: false });
-    }
     // Cap : lissage exponentiel indépendant du framerate
     const dh = shortestAngleDelta(currentArrowRotation, headingTarget);
     currentArrowRotation = (((currentArrowRotation + dh * (1 - Math.exp(-dt / headingTau))) % 360) + 360) % 360;
-    if (arrowEl) arrowEl.style.transform = `rotate(${currentArrowRotation}deg)`;
+    if (isNavTracking() && !followPaused && navDisplayMode === 'CLOSE' && !map.isZooming()) {
+        // Suivi rapproché : la carte suit le pointeur et, si headingUp, tourne avec le cap (route à venir vers le haut)
+        navRotating = true;
+        map.setView(followCenter(navShown), null, headingUp ? { bearing: currentArrowRotation } : {});
+        navRotating = false;
+    }
+    if (arrowEl) arrowEl.style.transform = `rotate(${currentArrowRotation - map.getBearing()}deg)`;
     navRaf = (k < 1 || Math.abs(dh) > 0.3) ? requestAnimationFrame(navFrame) : null;
 }
 
@@ -2883,8 +2888,8 @@ function processTraceContent(content, filename) {
 
     const allCoords = gpxPoints.map(p => [p.lat, p.lon]);
 
-    gpxLineFuture = L.polyline(allCoords, {color: '#0B72E7', weight: 4, opacity: 1.0}).addTo(map);
-    gpxLinePast = L.polyline([], {color: '#16a34a', weight: 4, opacity: 0.5}).addTo(map);
+    gpxLineFuture = LW.polyline(allCoords, {id: 'trace-future', z: 400, color: '#0B72E7', weight: 4, opacity: 1.0}).addTo(map);
+    gpxLinePast = LW.polyline([], {id: 'trace-past', z: 401, color: '#16a34a', weight: 4, opacity: 0.5}).addTo(map);
 
     // Épingles de départ (verte) et d'arrivée (rouge, damier)
     const pinFirst = gpxPoints[0], pinLast = gpxPoints[gpxPoints.length - 1];
@@ -3810,27 +3815,14 @@ function makeTracePin(pt, kind) {
         ? '<rect x="9" y="9" width="6" height="6" fill="#111"/><rect x="15" y="15" width="6" height="6" fill="#111"/><rect x="15" y="9" width="6" height="6" fill="#fff"/><rect x="9" y="15" width="6" height="6" fill="#fff"/>'
         : '<path d="M12 9.5v11l9-5.5z" fill="#fff"/>';
     const html = `<svg viewBox="0 0 30 40" width="30" height="40" aria-hidden="true"><path d="M15 1C7.3 1 1 7.3 1 15c0 10.5 14 24 14 24s14-13.5 14-24C29 7.3 22.7 1 15 1z" fill="${fill}" stroke="#fff" stroke-width="2"/>${glyph}</svg>`;
-    const m = L.marker([pt.lat, pt.lon], {
-        icon: L.divIcon({ className: 'trace-pin', html, iconSize: [30, 40], iconAnchor: [15, 39], popupAnchor: [0, -36] }),
-        zIndexOffset: 1200, keyboard: false
-    });
-    m.bindPopup(() => isEnd ? buildEndPopup() : '<b>Départ</b>', { className: 'st-leaflet-popup', autoPanPadding: [12, 12] });
+    const m = LW.marker([pt.lat, pt.lon], { className: 'trace-pin', html, anchor: 'bottom', offset: [0, 1], zIndex: 1200 });
+    m.bindPopup(() => isEnd ? buildEndPopup() : '<b>Départ</b>', { className: 'st-leaflet-popup', offset: 38 });
     return m;
 }
 
 function makeStationIcon(color, n) {
-    if (n) {
-        return L.divIcon({
-            className: 'st-icon',
-            html: `<div class="st-pin" style="border-color:${color}">${n}</div>`,
-            iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -14]
-        });
-    }
-    return L.divIcon({
-        className: 'st-icon',
-        html: `<div class="st-dot" style="background:${color}"></div>`,
-        iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -8]
-    });
+    if (n) return { className: 'st-icon', html: `<div class="st-pin" style="border-color:${color}">${n}</div>` };
+    return { className: 'st-icon', html: `<div class="st-dot" style="background:${color}"></div>` };
 }
 
 // Les marqueurs sont CONSERVÉS d'un rendu à l'autre (on ne met à jour que ce qui change) :
@@ -3846,12 +3838,12 @@ function syncStationMarkers(list) {
         const sig = color + '|' + n;
         let m = markers[sid];
         if (!m) {
-            m = L.marker([s.lat, s.lng], { icon: makeStationIcon(color, n), zIndexOffset: n ? 1000 : 0 });
+            m = LW.marker([s.lat, s.lng], { ...makeStationIcon(color, n), zIndex: n ? 1000 : 0 });
             m.bindPopup(() => buildStationPopup(sid), {
                 className: 'st-leaflet-popup',
                 minWidth: 150,
                 maxWidth: Math.round(Math.min(200, window.innerWidth * 0.62)),
-                autoPanPadding: [12, 12]
+                offset: 14
             });
             m._sig = sig;
             m.addTo(map);

@@ -60,7 +60,7 @@ Point d'entrée : tracer un nouvel itinéraire (GeoRouter), importer une trace e
   - **Stations** : bornes le long du tracé (filtres opérateur, puissance mini, rayon, nombre de PDC, km mini avant la 1ʳᵉ borne), disponibilité en direct Qualicharge, détail par point de charge, liens navigation GPS / Google Maps
   - **Guidage** : instructions de conduite à venir (icônes de manœuvre, code couleur selon la distance)
   - **Trajet** : vue d'ensemble étapes + arrivée, distance, heure et SoC prévus
-- **Suivi GPS** : recollage sur le tracé, lissage du pointeur et du cap, zoom selon la vitesse, préchargement des tuiles en avant, écran maintenu allumé (Wake Lock)
+- **Suivi GPS** : recollage sur le tracé, lissage du pointeur et du cap, **carte orientée selon le cap** en suivi rapproché (une rotation à deux doigts ou la boussole repasse en orientation libre ; le bouton géoloc la réactive), zoom selon la vitesse, préchargement des tuiles en avant, écran maintenu allumé (Wake Lock)
 - **Mode simulation** (1×, 2×, 3×, 5×) pour tester sans rouler
 - **Prévision de SoC** par **modèle d'énergie** (voir *Modèle de consommation* ci-dessous) : conso de référence à 90 km/h, ajustée selon la vitesse prévue et le relief de chaque tronçon, puis corrigée par un facteur mesuré à partir des relevés de SoC
 - **Profils véhicule** : chaque véhicule garde sa capacité utile, sa conso à 90 km/h, sa masse, sa puissance de recharge et le **facteur appris** pendant les trajets ; on passe de l'un à l'autre par une liste. À la création, la conso WLTP suffit (conso à 90 km/h ≈ WLTP × 1,1). Un bouton **« Intégrer à la conso à 90 km/h »** reporte le facteur appris dans la conso de référence
@@ -122,7 +122,7 @@ Si le serveur GraphHopper n'a pas de modèle de terrain (erreur « Elevation not
 
 ## Stack technique
 
-- **Cartographie** : [Leaflet](https://leafletjs.com/), tuiles OpenStreetMap.de
+- **Cartographie** : [MapLibre GL JS](https://maplibre.org/) (rendu vectoriel WebGL), tuiles vectorielles [OpenFreeMap](https://openfreemap.org/) (schéma OpenMapTiles, sans clé). Styles LaWatture jour / nuit dans `styles/` : fond Positron / Dark Matter, routes du style « OSM OpenMapTiles » de MapTiler retravaillées (hiérarchie, contraste), bascule automatique selon le thème système. `carte.js` fournit aux deux pages une petite API commune de type Leaflet ([lat, lng], niveaux de zoom habituels)
 - **Itinéraire** : [GraphHopper](https://www.graphhopper.com/) auto-hébergé (`api.lawatture.fr`)
 - **Géocodage** : [Photon](https://photon.komoot.io/) / [Base Adresse Nationale](https://adresse.data.gouv.fr/) ; communes via [geo.api.gouv.fr](https://geo.api.gouv.fr/)
 - **Bornes de recharge** : fichier IRVE statique de [data.gouv.fr](https://www.data.gouv.fr/fr/datasets/infrastructures-de-recharge-pour-vehicules-electriques-donnees-ouvertes/) + disponibilité dynamique [Qualicharge](https://www.data.gouv.fr/dataservices/api-qualicharge/)
@@ -143,6 +143,8 @@ georouter.html                Calcul d'itinéraire
 roadbook.html                 Suivi live
 manifest.json                 Manifeste PWA (dont share_target Android)
 sw.js                         Service Worker
+carte.js / carte.css          Couche carte commune (MapLibre) : carte, marqueurs, popups, tracés, contrôles
+styles/                       Styles de carte jour / nuit + sprites (icônes) ; styles/outils/ : scripts de génération
 icon-192.png / icon-512.png   Icônes PWA
 synthese_par_route.csv        Tarifs de péage par autoroute (calcul du coût)
 troncons_filtres.geojson      Surcouche visuelle des routes payantes (GeoRouter)
@@ -154,7 +156,7 @@ icons/dark/ , icons/light/    Pictogrammes de manœuvre (Roadbook)
 
 ## Déploiement (GitHub Pages)
 
-1. Poussez tous les fichiers ci-dessus **à la racine** du dépôt (pas de sous-dossier, sauf `icons/`)
+1. Poussez tous les fichiers ci-dessus **à la racine** du dépôt (pas de sous-dossier, sauf `icons/` et `styles/`)
 2. Paramètres du dépôt → **Pages** → branche `main`, dossier `/ (root)`
 3. Le site est servi à `https://<utilisateur>.github.io/<repo>/` — tous les liens internes sont en chemins relatifs, donc indépendants du nom du dépôt
 
