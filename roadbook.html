@@ -215,6 +215,17 @@
 
       /* --- Barre SoC intégrée aux réglages, à la même hauteur que l'entête --- */
       .soc-bar { margin: 4px 0 12px; }
+      /* L'attribut hidden doit toujours l'emporter (des éléments OBD ont un display inline ou de classe) */
+      [hidden] { display: none !important; }
+      /* --- Profils véhicule --- */
+      .veh-row { display: flex; gap: 6px; align-items: center; margin: 2px 0 10px; }
+      .veh-select { flex: 1; min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--input-bg); color: var(--text); font-family: 'Inter', sans-serif; font-weight: 600; font-size: 13px; -webkit-appearance: menulist; appearance: menulist; }
+      .veh-row .refresh-btn.confirm { background: var(--dispo-alert); border-color: var(--dispo-alert); color: #fff; width: auto; padding: 0 10px; font-size: 12px; }
+      .batt-grid .veh-name { grid-column: 1 / -1; }
+      .batt-grid .veh-name .input-field { text-align: left; font-family: 'Inter', sans-serif; font-weight: 600; padding: 5px 10px; }
+      .veh-learn { margin: 10px 0 4px; padding: 9px 10px; border: 1px solid var(--line-strong); border-radius: 10px; font-size: 12px; line-height: 1.45; }
+      .veh-learn b { font-family: 'Space Grotesk', sans-serif; }
+      .veh-learn .btn-tool-wide { margin-top: 8px; width: 100%; }
       /* --- Bandeau « Reprendre le suivi batterie » (après fermeture / rechargement de la page) --- */
       .resume-banner { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--pdc-bg); font-size: 12px; }
       .resume-banner[hidden] { display: none; }
@@ -560,13 +571,25 @@
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="settings-group-body" hidden>
+            <div class="veh-row">
+              <select id="vehSelect" class="veh-select" onchange="selectVehicule(this.value)" aria-label="Véhicule actif"></select>
+              <button type="button" class="refresh-btn" onclick="nouveauVehicule()" title="Nouveau véhicule" aria-label="Nouveau véhicule">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+              <button type="button" class="refresh-btn" id="vehDelBtn" onclick="supprimerVehicule()" title="Supprimer ce véhicule" aria-label="Supprimer ce véhicule">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>
+              </button>
+            </div>
 <div class="batt-grid">
-              <label>Capacité utile (kWh)<input type="number" inputmode="decimal" step="0.5" min="0" id="battKwhInput" class="input-field" oninput="onBattChange()"></label>
+              <label class="veh-name">Nom du véhicule<input type="text" id="vehNomInput" class="input-field" maxlength="40" oninput="onVehNomChange()"></label>
+              <label title="Capacité UTILE (nette), pas la capacité brute annoncée : ex. 37,3 kWh pour une Fiat 500e « 42 kWh »">Capacité utile (kWh)<input type="number" inputmode="decimal" step="0.5" min="0" id="battKwhInput" class="input-field" oninput="onBattChange()"></label>
+              <label title="Masse en ordre de marche, occupants et bagages compris : sert au calcul de l'énergie en montée et de la récupération en descente">Masse (kg)<input type="number" inputmode="numeric" step="50" min="500" id="masseInput" class="input-field" value="1500" oninput="onBattChange()"></label>
+              <label title="Consommation WLTP mixte (carte grise, fiche technique). Sert à estimer la conso à 90 km/h (× 1,1) : le facteur appris corrige ensuite l'écart.">Conso WLTP (kWh/100)<input type="number" inputmode="decimal" step="0.1" min="0" id="wltpInput" class="input-field" placeholder="facultatif" oninput="onWltpChange()"></label>
               <label title="Consommation à 90 km/h sur le plat. La vitesse et le relief de chaque tronçon sont pris en compte à partir de cette valeur.">Conso à 90 km/h (kWh/100)<input type="number" inputmode="decimal" step="0.5" min="0" id="consoDefInput" class="input-field" value="18" oninput="onBattChange()"></label>
               <label title="Puissance moyenne de recharge entre 10 et 80 %">Recharge moy. (kW)<input type="number" inputmode="decimal" step="5" min="0" id="pChargeInput" class="input-field" oninput="onBattChange()"></label>
-              <label title="Masse en ordre de marche, occupants et bagages compris : sert au calcul de l'énergie en montée et de la récupération en descente">Masse (kg)<input type="number" inputmode="numeric" step="50" min="500" id="masseInput" class="input-field" value="1500" oninput="onBattChange()"></label>
             </div>
-            <p class="settings-hint">La prévision part de la conso à 90 km/h, l'ajuste selon la vitesse prévue et le relief de chaque tronçon, puis la corrige par un facteur mesuré à partir de vos relevés de SoC.</p>
+            <p class="settings-hint">Capacité <b>utile</b> (nette). La conso WLTP suffit pour démarrer : la conso à 90 km/h en est déduite (WLTP × 1,1). La prévision l'ajuste ensuite selon la vitesse et le relief, et la corrige par un facteur appris à partir de vos relevés de SoC, mémorisé pour chaque véhicule.</p>
+            <div class="veh-learn" id="vehLearn"></div>
             <div class="settings-section-label">Dongle OBD</div>
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
           <button type="button" class="btn-tool-wide" id="obdBtn" onclick="obdToggle()">Connecter le dongle OBD</button>
@@ -1049,7 +1072,8 @@ function openSettingsGroup(id) {
 function updateGroupSummaries() {
     const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
     set('sumFiltres', PUISSANCE_MIN_KW + ' kW · ' + RAYON_RECHERCHE_KM + ' km' + (STAGE_ONLY ? ' · étapes' : ''));
-    set('sumVehicule', BATT_KWH ? BATT_KWH + ' kWh · ' + CONSO_DEFAUT + ' /100 km' : 'À renseigner');
+    const veh = vehActif();
+    set('sumVehicule', (veh && vehicules.length > 1 ? veh.nom + ' · ' : '') + (BATT_KWH ? BATT_KWH + ' kWh · ' + CONSO_DEFAUT + ' /100 km à 90' : 'À renseigner'));
     set('sumStrategie', (PLAN_AUTO ? 'Auto' : 'Fixe') + ' · cible ' + SOC_CIBLE + ' % · arrivée ' + SOC_RESERVE + ' % (arrêts) / ' + SOC_ARR_DEST + ' % (dest.)');
     set('sumTemps', AVG_SPEED_KMH + ' km/h · ' + STOP_OVERHEAD_MIN + ' min/arrêt');
     const last = socReadings[socReadings.length - 1];
@@ -2085,6 +2109,7 @@ function socPillFromValue(v) {
 function updateBattStatus(msg) {
     updateSocBar();
     updateGroupSummaries();
+    updateVehLearn();
     const el = document.getElementById('battStatus');
     if (!el) return;
     if (msg) { el.textContent = msg; return; }
@@ -2096,8 +2121,10 @@ function updateBattStatus(msg) {
 }
 function onBattChange() {
     BATT_KWH = parseFloat(document.getElementById('battKwhInput').value) || 0;
+    const oldRef = CONSO_DEFAUT;
     CONSO_DEFAUT = parseFloat(document.getElementById('consoDefInput').value) || 18;
     MASSE_KG = Math.max(500, parseFloat(document.getElementById('masseInput').value) || 1500);
+    if (oldRef > 0 && Math.abs(CONSO_DEFAUT - oldRef) > 1e-9) rebaseConsoRef(oldRef, CONSO_DEFAUT, false);
     buildEnergyModel();
     P_CHARGE_KW = parseFloat(document.getElementById('pChargeInput').value) || 0;
     SOC_CIBLE = Math.min(100, Math.max(20, parseFloat(document.getElementById('socCibleInput').value) || 80));
@@ -2107,6 +2134,7 @@ function onBattChange() {
     STOP_OVERHEAD_MIN = num('stopMinInput', 4, 0);
     DETOUR_KMH = num('detourKmhInput', 50, 10);
     SMALL_SITE_MIN = num('smallSiteInput', 3, 0);
+    storeVehiculeFields();
     sauvegarderReglages();
     updateBattStatus();
     renderList();
@@ -2129,6 +2157,7 @@ function recordSoc(soc) {
     }
     socReadings.push({ soc, km, odo: odoKm, m, t: Date.now() });
     log("SOC", `Relevé ${soc} % au km ${km.toFixed(1)} · facteur ×${currentRatio().toFixed(2)} (≈ ${currentConso().toFixed(1)} kWh/100 km à 90 km/h)`);
+    learnRatio();
     saveSuivi();
     updateBattStatus();
     renderList(positionKm);
@@ -2158,6 +2187,7 @@ function undoLastSocReading() {
     ratioCalib = socUndo.ratioCalib;
     socUndo = null;
     log("SOC", "Dernier relevé annulé.");
+    learnRatio();
     saveSuivi();
     updateBattStatus();
     renderList(positionKm);
@@ -2211,10 +2241,207 @@ function setPlanAuto(v) {
 function resetSocReadings() {
     socUndo = null;
     socReadings = [];
-    ratioCalib = null;
+    ratioCalib = vehPriorRatio();
     saveSuivi();
     updateBattStatus();
     renderList(positionKm);
+}
+
+/* ===================== PROFILS VÉHICULE =====================
+   Chaque véhicule garde ses caractéristiques (capacité utile, conso à 90 km/h, masse, puissance de recharge,
+   conso WLTP saisie) ET le facteur appris pendant les trajets. Changer de voiture = choisir dans la liste.
+   - Facteur appris : mis à jour à chaque relevé de SoC, il sert de point de départ (ratioCalib) au trajet suivant.
+   - « Intégrer à la conso à 90 » : reporte le facteur dans la conso de référence, qui repart à ×1,00. */
+const VEHICULES_KEY = 'roadbook_vehicules';
+const WLTP_TO_90 = 1.1;            // conso à 90 km/h ≈ conso WLTP mixte × 1,1 (ordre de grandeur, ±15 % selon les modèles)
+let vehicules = [];                // [{ id, nom, battKwh, consoRef, pCharge, masseKg, wltp, ratio }]
+let vehActifId = '';
+let vehDelArmed = null;
+const suiviParVehicule = {};       // relevés mis de côté quand on change de véhicule (retrouvés en y revenant)
+
+function vehActif() { return vehicules.find(v => v.id === vehActifId) || null; }
+function vehPriorRatio() { const v = vehActif(); return v && Number.isFinite(v.ratio) ? v.ratio : null; }
+function saveVehicules() {
+    try { localStorage.setItem(VEHICULES_KEY, JSON.stringify({ actif: vehActifId, liste: vehicules })); }
+    catch (err) { log("VÉHICULE", "Échec de sauvegarde des véhicules : " + err.message, true); }
+}
+function makeVehicule(nom) {
+    return { id: 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nom,
+             battKwh: 0, consoRef: 18, pCharge: 0, masseKg: 1500, wltp: null, ratio: null };
+}
+function loadVehicules() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(VEHICULES_KEY) || 'null'); } catch (err) {}
+    if (d && Array.isArray(d.liste) && d.liste.length) {
+        vehicules = d.liste;
+        vehActifId = vehicules.some(v => v.id === d.actif) ? d.actif : vehicules[0].id;
+    } else {
+        // Première utilisation : le véhicule déjà réglé devient le premier profil.
+        const v = makeVehicule('Mon véhicule');
+        Object.assign(v, { battKwh: BATT_KWH, consoRef: CONSO_DEFAUT, pCharge: P_CHARGE_KW, masseKg: MASSE_KG });
+        vehicules = [v];
+        vehActifId = v.id;
+        saveVehicules();
+    }
+    applyVehicule();
+}
+// Recopie le véhicule actif dans les réglages et les champs.
+function applyVehicule() {
+    const v = vehActif();
+    if (!v) return;
+    BATT_KWH = v.battKwh || 0;
+    CONSO_DEFAUT = v.consoRef || 18;
+    P_CHARGE_KW = v.pCharge || 0;
+    MASSE_KG = v.masseKg || 1500;
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+    setVal('vehNomInput', v.nom || '');
+    setVal('battKwhInput', BATT_KWH || '');
+    setVal('consoDefInput', CONSO_DEFAUT);
+    setVal('pChargeInput', P_CHARGE_KW || '');
+    setVal('masseInput', MASSE_KG);
+    setVal('wltpInput', Number.isFinite(v.wltp) ? v.wltp : '');
+    if (!socReadings.length) ratioCalib = vehPriorRatio();
+    renderVehSelect();
+    buildEnergyModel();
+    sauvegarderReglages();
+    updateBattStatus();
+}
+function renderVehSelect() {
+    const sel = document.getElementById('vehSelect');
+    if (!sel) return;
+    sel.innerHTML = vehicules.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.nom || 'Véhicule')}</option>`).join('');
+    sel.value = vehActifId;
+    disarmVehDelete();
+}
+// Enregistre les champs (appelée par onBattChange).
+function storeVehiculeFields() {
+    const v = vehActif();
+    if (!v) return;
+    Object.assign(v, { battKwh: BATT_KWH, consoRef: CONSO_DEFAUT, pCharge: P_CHARGE_KW, masseKg: MASSE_KG });
+    saveVehicules();
+}
+function onVehNomChange() {
+    const v = vehActif();
+    if (!v) return;
+    v.nom = document.getElementById('vehNomInput').value.trim() || 'Véhicule';
+    saveVehicules();
+    const opt = document.querySelector(`#vehSelect option[value="${CSS.escape(v.id)}"]`);
+    if (opt) opt.textContent = v.nom;
+    updateGroupSummaries();
+}
+// Conso WLTP saisie : on en déduit la conso à 90 km/h.
+function onWltpChange() {
+    const v = vehActif();
+    if (!v) return;
+    const w = parseFloat(document.getElementById('wltpInput').value);
+    v.wltp = w > 0 ? w : null;
+    saveVehicules();
+    if (w > 0) {
+        document.getElementById('consoDefInput').value = Math.round(w * WLTP_TO_90 * 10) / 10;
+        onBattChange();
+    }
+}
+function selectVehicule(id) {
+    if (id === vehActifId || !vehicules.some(v => v.id === id)) return;
+    // Les relevés en cours appartiennent à l'autre voiture : mis de côté, pas effacés (changement par erreur,
+    // retour au véhicule précédent). La sauvegarde du suivi n'est réécrite que si ce véhicule a des relevés.
+    if (vehActifId && socReadings.length) suiviParVehicule[vehActifId] = { readings: socReadings, ratioCalib, undo: socUndo };
+    vehActifId = id;
+    const st = suiviParVehicule[id];
+    delete suiviParVehicule[id];
+    socReadings = st ? st.readings : []; socUndo = st ? st.undo : null; ratioCalib = st ? st.ratioCalib : null;
+    saveVehicules();
+    applyVehicule();
+    if (socReadings.length) saveSuivi();
+    renderList();
+    log("VÉHICULE", `Véhicule actif : ${vehActif().nom}.`);
+}
+function nouveauVehicule() {
+    const v = makeVehicule(`Véhicule ${vehicules.length + 1}`);
+    vehicules.push(v);
+    selectVehicule(v.id);
+    const nom = document.getElementById('vehNomInput');
+    if (nom) { nom.focus(); nom.select(); }
+}
+function disarmVehDelete() {
+    clearTimeout(vehDelArmed); vehDelArmed = null;
+    const b = document.getElementById('vehDelBtn');
+    if (b) { b.classList.remove('confirm'); b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>'; }
+}
+// Suppression en deux appuis (pas de boîte de dialogue) : le 1er arme le bouton 4 s.
+function supprimerVehicule() {
+    const b = document.getElementById('vehDelBtn');
+    if (vehicules.length <= 1) { updateBattStatus('Il faut garder au moins un véhicule.'); return; }
+    if (!vehDelArmed) {
+        b.classList.add('confirm'); b.textContent = 'Supprimer ?';
+        vehDelArmed = setTimeout(disarmVehDelete, 4000);
+        return;
+    }
+    const nom = (vehActif() || {}).nom, gone = vehActifId;
+    vehicules = vehicules.filter(v => v.id !== gone);
+    delete suiviParVehicule[gone];
+    try { const sv = JSON.parse(localStorage.getItem(SUIVI_KEY) || 'null'); if (sv && sv.vehId === gone) localStorage.removeItem(SUIVI_KEY); } catch (e) {}
+    socReadings = []; socUndo = null; ratioCalib = null;
+    vehActifId = '';
+    selectVehicule(vehicules[0].id);
+    log("VÉHICULE", `Véhicule « ${nom} » supprimé.`);
+}
+// Mémorise dans le profil le facteur mesuré (point de départ du prochain trajet).
+function learnRatio() {
+    const v = vehActif(), f = ratioFit();
+    if (!v || !f) return;
+    v.ratio = Math.round(f.ratio * 1000) / 1000;
+    saveVehicules();
+}
+// Change la conso de référence en gardant les mesures du trajet : le compteur d'énergie des relevés est
+// réexprimé avec la nouvelle référence (k). keepFactor = false : saisie manuelle, l'ancien facteur ne vaut plus.
+function rebaseConsoRef(oldRef, newRef, keepFactor) {
+    const k = newRef / oldRef;
+    socReadings.forEach(r => { r.m *= k; });
+    if (socUndo) socUndo.readings = socUndo.readings.map(r => ({ ...r, m: r.m * k }));
+    const v = vehActif();
+    if (keepFactor) {
+        // Le point de départ du facteur (1 par défaut) est réexprimé lui aussi dans la nouvelle référence.
+        ratioCalib = (ratioCalib !== null ? ratioCalib : 1) / k;
+        if (v && Number.isFinite(v.ratio)) v.ratio = Math.round(v.ratio / k * 1000) / 1000;
+    } else {
+        ratioCalib = null;
+        if (v) v.ratio = null;
+    }
+    ratioCache.key = '';
+}
+// « Intégrer à la conso à 90 » : la conso de référence absorbe le facteur appris, qui repart à ×1,00.
+function integrerFacteur() {
+    const r = currentRatio();
+    if (Math.abs(r - 1) < 0.01) { updateBattStatus('Facteur déjà à ×1,00 : rien à intégrer.'); return; }
+    const oldRef = CONSO_DEFAUT;
+    const newRef = Math.round(oldRef * r * 10) / 10;
+    rebaseConsoRef(oldRef, newRef, true);
+    CONSO_DEFAUT = newRef;
+    document.getElementById('consoDefInput').value = newRef;
+    buildEnergyModel();
+    storeVehiculeFields();
+    learnRatio();
+    sauvegarderReglages();
+    saveSuivi();
+    log("VÉHICULE", `Facteur ×${r.toFixed(2)} intégré : conso à 90 km/h ${oldRef} → ${newRef} kWh/100 km.`);
+    updateBattStatus(`Conso à 90 km/h mise à jour : ${oldRef} → ${newRef} kWh/100 km.`);
+    renderList();
+}
+function updateVehLearn() {
+    const el = document.getElementById('vehLearn');
+    if (!el) return;
+    const v = vehActif();
+    const f = ratioFit();
+    const r = currentRatio();
+    if (!f && !(v && Number.isFinite(v.ratio))) {
+        el.innerHTML = 'Aucun facteur appris pour ce véhicule : il se mesure pendant vos trajets, à partir de deux relevés de SoC espacés d\'au moins 15 km.';
+        return;
+    }
+    const pct = Math.round((r - 1) * 100);
+    const sens = Math.abs(pct) < 1 ? 'conforme au réglage' : (pct > 0 ? `${pct} % de plus que le réglage` : `${-pct} % de moins que le réglage`);
+    el.innerHTML = `Facteur appris : <b>×${r.toFixed(2)}</b> (${sens}), soit ≈ <b>${currentConso().toFixed(1)} kWh/100 km</b> à 90 km/h.`
+        + (Math.abs(r - 1) >= 0.01 ? `<button type="button" class="btn-tool-wide" onclick="integrerFacteur()">Intégrer à la conso à 90 km/h (${CONSO_DEFAUT} → ${(Math.round(CONSO_DEFAUT * r * 10) / 10)})</button>` : '');
 }
 
 /* ===================== SAUVEGARDE DU SUIVI BATTERIE =====================
@@ -2234,7 +2461,7 @@ function saveSuivi() {
         if (!socReadings.length && ratioCalib === null) { localStorage.removeItem(SUIVI_KEY); return; }
         localStorage.setItem(SUIVI_KEY, JSON.stringify({
             v: 1, traceKey: currentTraceKey, ts: lastSuiviSave,
-            readings: socReadings, ratioCalib, odoKm, positionKm
+            readings: socReadings, ratioCalib, odoKm, positionKm, vehId: vehActifId
         }));
     } catch (err) {
         log("SOC", "Échec de sauvegarde du suivi : " + err.message, true);
@@ -2271,6 +2498,10 @@ function resumeSuivi() {
     const s = pendingSuivi;
     if (!s) return;
     pendingSuivi = null;
+    // Le suivi appartient au véhicule avec lequel il a été fait : on le resélectionne s'il a changé entre-temps.
+    if (s.vehId && s.vehId !== vehActifId && vehicules.some(v => v.id === s.vehId)) {
+        vehActifId = s.vehId; saveVehicules(); applyVehicule();
+    }
     // Le compteur GPS repart de zéro à chaque ouverture : on décale les anciens relevés pour qu'ils restent
     // comparables au compteur actuel (la distance roulée app fermée est couverte par les km de trace).
     const delta = odoKm - (s.odoKm || 0);
@@ -2372,6 +2603,7 @@ function exportItineraryInner() {
         roadbook: {
             version: 2, exportedAt: new Date().toISOString(), traceName: currentTraceName || null,
             vehicle: {
+                name: (vehActif() || {}).nom || null,
                 batteryUsableKwh: BATT_KWH || null,
                 consumptionKwhPer100km: r1(currentConso()), consumptionRefKwhPer100km: CONSO_DEFAUT, refSpeedKmh: V_REF_KMH,
                 correctionFactor: Math.round(currentRatio() * 1000) / 1000, massKg: MASSE_KG, stopOverheadMin: STOP_OVERHEAD_MIN, detourKmh: DETOUR_KMH,
@@ -2608,7 +2840,7 @@ function processTraceContent(content, filename) {
     importedStops = [];
     importedRaw = null;
     traceHasTime = false;
-    socReadings = []; ratioCalib = null; socUndo = null; traceHasEle = false; energyCum = [];
+    socReadings = []; ratioCalib = vehPriorRatio(); socUndo = null; traceHasEle = false; energyCum = [];
     updateBattStatus();
     globalData = []; // les stations de la trace précédente (km/étapes) ne doivent pas survivre
 
@@ -3972,6 +4204,7 @@ function renderStationsList(kmFilter) {
 // Restaure les réglages bornes de la dernière session (objet JSON unique, même
 // mécanique que GeoRouter) et synchronise l'affichage du panneau réglages en conséquence.
 restaurerReglages();
+loadVehicules();
 
 // Initialisation de la carte
 initMap();

@@ -63,6 +63,7 @@ Point d'entrée : tracer un nouvel itinéraire (GeoRouter), importer une trace e
 - **Suivi GPS** : recollage sur le tracé, lissage du pointeur et du cap, zoom selon la vitesse, préchargement des tuiles en avant, écran maintenu allumé (Wake Lock)
 - **Mode simulation** (1×, 2×, 3×, 5×) pour tester sans rouler
 - **Prévision de SoC** par **modèle d'énergie** (voir *Modèle de consommation* ci-dessous) : conso de référence à 90 km/h, ajustée selon la vitesse prévue et le relief de chaque tronçon, puis corrigée par un facteur mesuré à partir des relevés de SoC
+- **Profils véhicule** : chaque véhicule garde sa capacité utile, sa conso à 90 km/h, sa masse, sa puissance de recharge et le **facteur appris** pendant les trajets ; on passe de l'un à l'autre par une liste. À la création, la conso WLTP suffit (conso à 90 km/h ≈ WLTP × 1,1). Un bouton **« Intégrer à la conso à 90 km/h »** reporte le facteur appris dans la conso de référence
 - **Sauvegarde du suivi** : relevés de SoC, facteur mesuré et compteur GPS sont enregistrés pour la trace en cours ; si l'application est fermée (Android en arrière-plan, rechargement), un bandeau propose de **reprendre le suivi** à la réouverture de la même trace (moins de 12 h)
 - **Stratégie de recharge** : SoC cible, SoC d'arrivée aux arrêts et à destination, mode Auto (charge juste nécessaire) ou Fixe ; fin de charge réglable étape par étape ; modèle de charge à puissance constante jusqu'à 80 % puis réduite
 - **Suggestion automatique des arrêts** : programmation dynamique sur les stations du tracé, minimisant charge + temps fixe par arrêt + détours + pénalité des petits sites
@@ -113,6 +114,7 @@ L'énergie de chaque tronçon de la trace est calculée à partir de quatre rég
 - **Relief** : montée = `masse × g × Δh / 0,9` ; descente = récupération de 60 % de l'énergie potentielle. Les altitudes sont lissées sur ±150 m pour ne pas compter le bruit du modèle de terrain. Elles viennent de la 3ᵉ coordonnée du JSON GraphHopper (GeoRouter demande `elevation: true`) ou des balises `<ele>` d'un GPX. Sans altitudes, le relief est ignoré.
 - **Facteur de correction mesuré** : les relevés de SoC (manuels ou OBD) sont comparés au compteur d'énergie du modèle. La pente (moindres carrés sur les 50 derniers km) donne un facteur réel / modèle, mélangé au facteur connu avant selon la distance mesurée. Il absorbe le vent, la température, le chauffage, le style de conduite ou une conso de référence mal réglée, sans qu'une montée déjà passée rende pessimiste la prévision d'une portion plate. Il est conservé après une recharge.
 - Les détours trace → borne sont comptés au plat, à la vitesse de détour réglée.
+- **Par véhicule** : le facteur appris est mémorisé dans le profil du véhicule et sert de point de départ au trajet suivant. Changer de véhicule met de côté les relevés en cours (retrouvés en revenant au véhicule). Modifier à la main la conso à 90 km/h efface le facteur appris, devenu sans objet ; « Intégrer à la conso à 90 km/h » le reporte au contraire dans la référence, qui repart à ×1,00.
 
 Si le serveur GraphHopper n'a pas de modèle de terrain (erreur « Elevation not supported »), GeoRouter recalcule sans altitude et ne la redemande qu'à la prochaine ouverture de l'app.
 
@@ -125,7 +127,7 @@ Si le serveur GraphHopper n'a pas de modèle de terrain (erreur « Elevation not
 - **Géocodage** : [Photon](https://photon.komoot.io/) / [Base Adresse Nationale](https://adresse.data.gouv.fr/) ; communes via [geo.api.gouv.fr](https://geo.api.gouv.fr/)
 - **Bornes de recharge** : fichier IRVE statique de [data.gouv.fr](https://www.data.gouv.fr/fr/datasets/infrastructures-de-recharge-pour-vehicules-electriques-donnees-ouvertes/) + disponibilité dynamique [Qualicharge](https://www.data.gouv.fr/dataservices/api-qualicharge/)
 - **Parsing CSV** : [PapaParse](https://www.papaparse.com/)
-- **Stockage local** : IndexedDB (bases IRVE et communes, liste des opérateurs), `localStorage` (transfert de trace, réglages, étapes par trace, suivi batterie en cours, calage OBD)
+- **Stockage local** : IndexedDB (bases IRVE et communes, liste des opérateurs), `localStorage` (transfert de trace, réglages, profils véhicule, étapes par trace, suivi batterie en cours, calage OBD)
 - **OBD** : Web Bluetooth (Chrome Android, Bluefy sur iPhone)
 - **PWA** : Service Worker (cache hors-ligne + réception de partage Android), Web App Manifest
 
