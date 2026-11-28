@@ -10,8 +10,10 @@
   <title>GeoRouter - GraphHopper</title>
 
   <!-- Leaflet CSS & JS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+  <link rel="stylesheet" href="./carte.css" />
+  <script src="./carte.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 
 
@@ -550,8 +552,16 @@
     .irve-popup .irve-breakdown { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 4px 0 0; white-space: nowrap; }
     .irve-popup .irve-row { display: inline-flex; align-items: center; gap: 3px; }
     .irve-popup .irve-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid rgba(0,0,0,.35); flex: none; }
-    .leaflet-popup-content:has(.irve-popup) { margin: 8px 10px; }
-    .leaflet-popup-content-wrapper:has(.irve-popup) { border-radius: 10px; }
+    .maplibregl-popup-content:has(.irve-popup) { padding: 8px 10px; border-radius: 10px; }
+    /* Menu des calques (remplace L.control.layers) */
+    .lw-layers .lw-layers-btn { width: 36px; height: 36px; }
+    .lw-layers .lw-layers-btn svg { width: 20px; height: 20px; }
+    .lw-layers .lw-layers-panel { display: none; padding: 8px 10px; font-size: 13px; color: #222; min-width: 210px; }
+    .lw-layers.expanded .lw-layers-btn { display: none; }
+    .lw-layers.expanded .lw-layers-panel { display: block; }
+    .lw-layers-panel .lw-layers-title { font-size: 11px; color: #666; margin-bottom: 6px; }
+    .lw-layers-panel label { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
+    .lw-layers-panel input { -webkit-appearance: auto; appearance: auto; margin: 0; }
     .irve-popup .irve-proj { margin-top: 6px; color: #6B6B72; font-size: 11px; }
     .irve-popup .irve-proj b { color: #1f2937; font-size: 12.5px; }
     .irve-popup .pt-popup-add { margin-top: 8px; }
@@ -1208,21 +1218,17 @@
       }
     });
 
-    const map = L.map('map', { minZoom: 2, maxZoom: 18 });
+    // Carte MapLibre (fond vectoriel OpenFreeMap, jour/nuit automatique) via carte.js
+    const map = LW.map('map', { minZoom: 2, maxZoom: 19, onError: (m) => log('CARTE', m, true) });
     mapReady = true;
-    setSheetState('mid'); // dimensionne carte + sheet maintenant que Leaflet existe
-    const franceBounds = L.latLngBounds([41.3, -5.2], [51.1, 9.6]);
-    map.fitBounds(franceBounds, { padding: [10, 10] });
+    setSheetState('mid'); // dimensionne carte + sheet maintenant que la carte existe
+    const franceBounds = LW.latLngBounds([41.3, -5.2], [51.1, 9.6]);
+    requestAnimationFrame(() => { map.invalidateSize(); map.fitBounds(franceBounds, { padding: [10, 10] }); });
+    map.on('themechange', (e) => log('CARTE', `Fond de carte ${e.mode} appliqué.`));
+    map.on('error', (e) => log('CARTE', e.message, true));
 
-    const osmDeLayer = L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', {
-      minZoom: 2,
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
-
-    /* --- CREATION DU PANE POUR PÉAGES --- */
-    map.createPane('tollPane');
-    map.getPane('tollPane').style.zIndex = 350;
+    // Ordre d'empilement des surcouches (z croissant = au-dessus) : péages < tracé < surbrillance péage ;
+    // les bornes IRVE passent au-dessus des noms de lieux pour rester cliquables.
 
     /* --- SURCOUCHE TRONÇONS PAYANTS (GEOJSON, rendu Canvas) ---
        Rendu en Canvas plutôt que SVG (défaut Leaflet) : nettement plus
@@ -1231,15 +1237,8 @@
        Chargée À LA DEMANDE uniquement (pas au démarrage) : soit quand
        l'utilisateur active la couche "Routes payantes" dans le menu calques,
        soit dès qu'un calcul d'itinéraire a besoin du coût péage. */
-    const tollLayer = L.geoJSON(null, {
-      pane: 'tollPane',
-      renderer: L.canvas({ pane: 'tollPane' }),
-      style: {
-        color: '#e74c3c',
-        weight: 5,
-        opacity: 0.9
-      }
-    });
+    const tollLayer = LW.geojson({ id: 'toll', z: 350, layers: [{ type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#e74c3c', 'line-width': 5, 'line-opacity': 0.9 } }] });
 
     /* --- SURCOUCHE BORNES DE RECHARGE (IRVE) ---
        Même base de données que Roadbook VE : IndexedDB "IRVEDatabase",
@@ -1262,15 +1261,18 @@
     const IRVE_FAST_KW = 150;
     const IRVE_SPLIT_KW = 50;           // seuil entre les deux surcouches
 
-    map.createPane('irvePane');
-    map.getPane('irvePane').style.zIndex = 450;
-
-    const irveRenderer = L.canvas({ pane: 'irvePane', tolerance: 6 });
-    const irveLayerHigh = L.layerGroup();   // stations >= 50 kW
-    const irveLayerLow  = L.layerGroup();   // stations < 50 kW
+    // Bornes : une source GeoJSON par surcouche, dessinée par la carte graphique (couche "circle").
+    // Une 1re couche invisible, plus large, sert de zone de clic confortable au doigt.
+    const irveCircleLayers = () => [
+      { type: 'circle', paint: { 'circle-radius': ['+', ['get', 'r'], 7], 'circle-opacity': 0, 'circle-stroke-opacity': 0 } },
+      { type: 'circle', paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['get', 'c'], 'circle-opacity': 0.95, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } },
+    ];
+    const irveLayerHigh = LW.geojson({ id: 'irve-high', z: 460, before: 'top', layers: irveCircleLayers() });   // stations >= 50 kW
+    const irveLayerLow  = LW.geojson({ id: 'irve-low',  z: 450, before: 'top', layers: irveCircleLayers() });   // stations < 50 kW
+    const IRVE_EMPTY = { type: 'FeatureCollection', features: [] };
     const irveStatus = { high: '', low: '' };
     let irveOpenSt = null;            // station dont l'étiquette est ouverte (réouverte après chaque rafraîchissement)
-    let irveRefreshing = false;       // vrai pendant la reconstruction des marqueurs
+    let irveRefreshing = false;       // (Leaflet) gardé pour compatibilité : l'étiquette ne se ferme plus au rafraîchissement
     let irveStations = null;            // tableau compact, trié par puissance décroissante
     let irveLoadingPromise = null;
 
@@ -1510,7 +1512,7 @@
     }
     // Même logique que le clic sur la carte : départ, puis arrivée, puis étapes
     function irveAddToRoute(st) {
-      const latlng = L.latLng(st.lat, st.lon);
+      const latlng = LW.latLng(st.lat, st.lon);
       latlng.irveStation = st;   // retrouvé dans le détail du trajet (opérateur, commune)
       const label = st.nom || st.op || (st.lat.toFixed(5) + ', ' + st.lon.toFixed(5));
       if (!routePoints.start) setPoint('start', latlng, label);
@@ -1541,7 +1543,7 @@
         '<div class="irve-breakdown">' + breakdown + '</div>';
       // Trace affichée : distance depuis l'étape précédente, projetée sur le tracé
       if (routeIsDisplayed()) {
-        const snap = snapToRoute(L.latLng(st.lat, st.lon));
+        const snap = snapToRoute(LW.latLng(st.lat, st.lon));
         if (snap) {
           const info = locateOnRoute(snap);
           const proj = document.createElement('div');
@@ -1555,18 +1557,19 @@
     }
 
     function irveRefresh() {
-      irveRefreshing = true;          // la suppression des marqueurs ferme l'étiquette : on la rouvrira
-      irveLayerHigh.clearLayers();
-      irveLayerLow.clearLayers();
-      let reopen = null;
       const highOn = map.hasLayer(irveLayerHigh), lowOn = map.hasLayer(irveLayerLow);
-      if (!irveStations || (!highOn && !lowOn)) { irveRefreshing = false; irveOpenSt = null; irveUpdateLegend(); return; }
+      if (!irveStations || (!highOn && !lowOn)) {
+        irveLayerHigh.setData(IRVE_EMPTY); irveLayerLow.setData(IRVE_EMPTY);
+        irveUpdateLegend(); return;
+      }
       const zoom = map.getZoom();
       const fastOnly = zoom < IRVE_FAST_ONLY_ZOOM;
       const bounds = map.getBounds().pad(0.1);
       const radius = zoom < 9 ? 4 : zoom < 12 ? 5 : 7;
       const shown = { high: 0, low: 0 }, truncated = { high: false, low: false };
-      for (const st of irveStations) {            // trié par puissance décroissante
+      const feats = { high: [], low: [] };
+      for (let i = 0; i < irveStations.length; i++) {   // trié par puissance décroissante
+        const st = irveStations[i];
         const isHigh = st.pwr >= IRVE_SPLIT_KW;
         const key = isHigh ? 'high' : 'low';
         if (isHigh ? !highOn : !lowOn) { if (isHigh) continue; else break; }
@@ -1574,34 +1577,31 @@
         if (isHigh && fastOnly && st.pwr < IRVE_FAST_KW) continue;
         if (!bounds.contains([st.lat, st.lon])) continue;
         if (shown[key] >= IRVE_MAX_MARKERS && st !== irveOpenSt) { truncated[key] = true; continue; }
-        const marker = L.circleMarker([st.lat, st.lon], {
-          renderer: irveRenderer, pane: 'irvePane',
-          radius, color: '#fff', weight: 1, fillColor: irveColor(st.pwr), fillOpacity: 0.95,
-          bubblingMouseEvents: false     // un clic sur une borne ne doit pas poser un point d'itinéraire
-        }).bindPopup(() => irvePopup(st), { maxWidth: 230, minWidth: 0, autoPan: false })
-          .on('click', () => {
-            irveOpenSt = st;
-            map.panTo([st.lat, st.lon], { animate: true });   // centre la carte sur la station
-          })
-          .addTo(isHigh ? irveLayerHigh : irveLayerLow);
-        if (st === irveOpenSt) reopen = marker;
+        feats[key].push({ type: 'Feature', geometry: { type: 'Point', coordinates: [st.lon, st.lat] },
+                          properties: { i, c: irveColor(st.pwr), r: radius } });
         shown[key]++;
       }
-      if (reopen) reopen.openPopup(); else irveOpenSt = null;
-      irveRefreshing = false;
+      irveLayerHigh.setData({ type: 'FeatureCollection', features: feats.high });
+      irveLayerLow.setData({ type: 'FeatureCollection', features: feats.low });
       const txt = (key, hint) => shown[key] + ' station' + (shown[key] > 1 ? 's' : '') + (hint ? ' ' + hint : '');
       irveStatus.high = txt('high', fastOnly ? '(≥ 150 kW, zoomez)' : truncated.high ? '(zoomez)' : '');
       irveStatus.low  = fastOnly ? 'zoomez pour afficher' : txt('low', truncated.low ? '(zoomez)' : '');
       irveUpdateLegend();
     }
+    // Clic sur une borne : étiquette (elle reste ouverte quand les bornes sont redessinées)
+    function irveOnClick(e) {
+      const st = irveStations && irveStations[e.feature.properties.i];
+      if (!st) return;
+      closeAllSuggestions();
+      irveOpenSt = st;
+      map.panTo([st.lat, st.lon], { animate: true });   // centre la carte sur la station
+      LW.popup({ maxWidth: 230, offset: 9 }).setLatLng([st.lat, st.lon]).setContent(irvePopup(st)).openOn(map);
+    }
+    irveLayerHigh.on('click', irveOnClick);
+    irveLayerLow.on('click', irveOnClick);
 
     // Légende unique, sur UNE seule ligne, qui ne montre que les entrées des surcouches actives
-    const irveLegend = L.control({ position: 'bottomright' });
-    irveLegend.onAdd = function () {
-      const div = L.DomUtil.create('div', 'irve-legend');
-      L.DomEvent.disableClickPropagation(div);
-      return div;
-    };
+    const irveLegend = LW.control('bottomright', () => LW.el('div', 'irve-legend'));
     function irveUpdateLegend() {
       const el = irveLegend.getContainer && irveLegend.getContainer();
       if (!el) return;
@@ -1628,7 +1628,7 @@
     });
     map.on('overlayremove', (e) => {
       if (!isIrveLayer(e.layer)) return;
-      e.layer.clearLayers();
+      e.layer.setData(IRVE_EMPTY);
       if (!map.hasLayer(irveLayerHigh) && !map.hasLayer(irveLayerLow)) {
         map.removeControl(irveLegend);
       } else {
@@ -1638,17 +1638,34 @@
     map.on('moveend', () => { if (map.hasLayer(irveLayerHigh) || map.hasLayer(irveLayerLow)) irveRefresh(); });
 
     /* --- CONTRÔLE DES CALQUES & ÉCHELLE --- */
-    const baseLayers = { "OpenStreetMap.de": osmDeLayer };
     const overlayLayers = {
       "Routes payantes (Péages)": tollLayer,
       "Bornes de recharge ≥ 50 kW (IRVE)": irveLayerHigh,
       "Bornes de recharge < 50 kW (IRVE)": irveLayerLow
     };
 
-    const layerControl = L.control.layers(baseLayers, overlayLayers, { 
-      position: 'topright', 
-      collapsed: true 
+    // Menu des calques (fond LaWatture automatique jour/nuit + surcouches à cocher)
+    const layerControl = LW.control('topright', () => {
+      const c = LW.el('div', 'maplibregl-ctrl-group lw-layers');
+      const btn = LW.el('a', 'lw-layers-btn', c);
+      btn.title = 'Calques';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg>';
+      btn.onclick = (e) => { e.preventDefault(); c.classList.add('expanded'); };
+      c.addEventListener('mouseleave', () => c.classList.remove('expanded'));   // comme Leaflet sur ordinateur
+      const panel = LW.el('div', 'lw-layers-panel', c);
+      LW.el('div', 'lw-layers-title', panel).textContent = 'Fond : LaWatture (jour / nuit automatique)';
+      Object.entries(overlayLayers).forEach(([name, layer]) => {
+        const lab = LW.el('label', '', panel);
+        const cb = LW.el('input', '', lab); cb.type = 'checkbox';
+        lab.appendChild(document.createTextNode(name));
+        cb.onchange = () => {
+          if (cb.checked) { layer.addTo(map); map._emit('overlayadd', { layer }); }
+          else { map.removeLayer(layer); map._emit('overlayremove', { layer }); }
+        };
+      });
+      return c;
     }).addTo(map);
+    layerControl.collapse = () => { const c = layerControl.getContainer(); if (c) c.classList.remove('expanded'); };
 
     // Chargement à la demande : dès que l'utilisateur coche "Routes payantes"
     map.on('overlayadd', (e) => {
@@ -1663,26 +1680,15 @@
 
     const layerContainer = layerControl.getContainer();
 
-    L.DomEvent.disableClickPropagation(layerContainer);
-    L.DomEvent.disableScrollPropagation(layerContainer);
-
-    layerContainer.addEventListener('pointerdown', (e) => {
-      if (!layerContainer.classList.contains('leaflet-control-layers-expanded')) {
-        ignoreNextMapClick = true;
-      }
-    });
-
-    L.control.scale({ metric: true, imperial: false, position: 'bottomleft' }).addTo(map);
+    LW.scaleControl(map, 'bottomleft');
 
     restaurerReglages();
     chargerTarifsRoutes();
 
     /* --- BOUTON DE RECADRAGE AUTOMATIQUE --- */
-    const FitBoundsControl = L.Control.extend({
-      options: { position: 'topleft' },
-      onAdd: function(map) {
-        const container = L.DomUtil.create('div', 'leaflet-bar');
-        const button = L.DomUtil.create('a', 'btn-fit-bounds', container);
+    const FitBoundsControl = LW.control('topleft', () => {
+        const container = LW.el('div', 'maplibregl-ctrl-group');
+        const button = LW.el('a', 'btn-fit-bounds', container);
         
         button.innerHTML = `
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -1692,17 +1698,14 @@
         button.href = '#';
         button.title = "Recadrer sur l'itinéraire ou les marqueurs";
 
-        L.DomEvent.disableClickPropagation(container);
-
         button.onclick = function(e) {
           e.preventDefault();
           fitMapToContent();
         };
 
         return container;
-      }
     });
-    map.addControl(new FitBoundsControl());
+    map.addControl(FitBoundsControl);
 
     function fitMapToContent() {
       if (routeLayer && routeLayer.getBounds().isValid()) {
@@ -1711,9 +1714,9 @@
       }
 
       if (markers.length > 0) {
-        const group = L.featureGroup(markers);
-        if (group.getBounds().isValid()) {
-          map.fitBounds(group.getBounds(), { padding: [50, 50], maxZoom: 15 });
+        const groupBounds = LW.latLngBounds(markers.map(m => m.getLatLng()));
+        if (groupBounds.isValid()) {
+          map.fitBounds(groupBounds, { padding: [50, 50], maxZoom: 15 });
           return;
         }
       }
@@ -1722,17 +1725,15 @@
     }
 
     let routeOpacity = 0.85;
-    const opacityControl = L.control({ position: 'topleft' });
-    opacityControl.onAdd = function() {
-      const container = L.DomUtil.create('div', 'leaflet-bar');
-      const div = L.DomUtil.create('div', 'btn-opacity-slider', container);
+    const opacityControl = LW.control('topleft', () => {
+      const container = LW.el('div', 'maplibregl-ctrl-group');
+      const div = LW.el('div', 'btn-opacity-slider', container);
       div.title = "Opacité de la surcouche péages";
       div.innerHTML = `
         <input type="range" id="opacity-slider" min="0" max="1" step="0.05" value="${routeOpacity}" orient="vertical" aria-label="Opacité de la surcouche péages">
       `;
-      L.DomEvent.disableClickPropagation(container);
       return container;
-    };
+    });
     opacityControl.addTo(map);
 
     document.getElementById('opacity-slider').addEventListener('input', (e) => {
@@ -1752,7 +1753,7 @@
     }
     let markers = [];
     let routeLayer = null;
-    let peageHighlightLayer = L.polyline([], { color: '#ff1493', weight: 7, opacity: routeOpacity, interactive: false }); // portions payantes réellement empruntées, en surbrillance sur le tracé (même principe que gpxLinePast dans Roadbook VE)
+    let peageHighlightLayer = LW.polyline([], { id: 'peage-highlight', z: 420, color: '#ff1493', weight: 7, opacity: routeOpacity }); // portions payantes réellement empruntées, en surbrillance sur le tracé (même principe que gpxLinePast dans Roadbook VE)
     let decodedRouteCoords = [];
     let routeSummary = null;
     let currentPath = null;        // path GraphHopper courant (instructions, details, points)
@@ -1775,7 +1776,7 @@
     map.on('click', function(e) {
       closeAllSuggestions();
 
-      if (layerContainer.classList.contains('leaflet-control-layers-expanded')) {
+      if (layerContainer.classList.contains('expanded')) {
         layerControl.collapse();
         ignoreNextMapClick = false;
         return;
@@ -1857,7 +1858,7 @@
       }
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          const latlng = L.latLng(position.coords.latitude, position.coords.longitude);
+          const latlng = LW.latLng(position.coords.latitude, position.coords.longitude);
           const coordsString = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
           exitSearchMode(() => {
             setPoint('start', latlng, coordsString);
@@ -1881,7 +1882,7 @@
         }
         navigator.geolocation.getCurrentPosition(
           (position) => {
-            const latlng = L.latLng(position.coords.latitude, position.coords.longitude);
+            const latlng = LW.latLng(position.coords.latitude, position.coords.longitude);
             const coordsString = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
             setPoint('start', latlng, coordsString); // remplit visiblement le champ, pas de magie silencieuse
             log('GEOLOC', `Départ auto-renseigné : ${coordsString}`);
@@ -2065,13 +2066,7 @@
           <div class="pin-label">${label}</div>
         </div>
       `;
-      return L.divIcon({
-        className: 'custom-pin-icon',
-        html: svg,
-        iconSize: [32, 42],
-        iconAnchor: [16, 42],
-        popupAnchor: [0, -38]
-      });
+      return { className: 'custom-pin-icon', html: svg, anchor: 'bottom' };
     }
 
     function updateMarkers() {
@@ -2079,9 +2074,9 @@
       markers = [];
 
       if (routePoints.start) {
-        const m = L.marker(routePoints.start, { icon: createPinIcon('D', '#2ecc71'), draggable: true })
+        const m = LW.marker(routePoints.start, { ...createPinIcon('D', '#2ecc71'), draggable: true, zIndex: 3 })
           .addTo(map)
-          .bindPopup(`<div class="pt-popup"><b>Départ</b><button type="button" class="pt-popup-del" onclick="supprimerDepart()">🗑️ Supprimer ce point</button></div>`);
+          .bindPopup(`<div class="pt-popup"><b>Départ</b><button type="button" class="pt-popup-del" onclick="supprimerDepart()">🗑️ Supprimer ce point</button></div>`, { offset: 40 });
         m.on('dragend', function(e) {
           const latlng = e.target.getLatLng();
           const coordsStr = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
@@ -2094,13 +2089,13 @@
         if (v) {
           const pass = viaKind(i) === 'pass';
           const icon = pass
-            ? L.divIcon({ className: 'pass-marker-icon', html: '<div class="pass-marker"></div>', iconSize: [16, 16], iconAnchor: [8, 8], popupAnchor: [0, -10] })
+            ? { className: 'pass-marker-icon', html: '<div class="pass-marker"></div>', anchor: 'center' }
             : createPinIcon(stopNumberOf(i), '#e67e22');
-          const m = L.marker(v, { icon, draggable: true })
+          const m = LW.marker(v, { ...icon, draggable: true, zIndex: 2 })
             .addTo(map)
             .bindPopup(`<div class="pt-popup"><b>${pass ? 'Point de passage' : `Étape N°${stopNumberOf(i)}`}</b>
               <button type="button" class="pt-popup-btn" onclick="basculerTypeDepuisCarte(${i})">${pass ? '📍 Convertir en étape' : '〰️ Convertir en point de passage'}</button>
-              <button type="button" class="pt-popup-del" onclick="supprimerEtapeDepuisCarte(${i})">🗑️ Supprimer ce point</button></div>`);
+              <button type="button" class="pt-popup-del" onclick="supprimerEtapeDepuisCarte(${i})">🗑️ Supprimer ce point</button></div>`, { offset: pass ? 10 : 40 });
           m.on('dragend', function(e) {
             const latlng = e.target.getLatLng();
             routePoints.vias[i] = latlng;
@@ -2115,9 +2110,9 @@
       });
 
       if (routePoints.end) {
-        const m = L.marker(routePoints.end, { icon: createPinIcon('A', '#e74c3c'), draggable: true })
+        const m = LW.marker(routePoints.end, { ...createPinIcon('A', '#e74c3c'), draggable: true, zIndex: 3 })
           .addTo(map)
-          .bindPopup(`<div class="pt-popup"><b>Arrivée</b><button type="button" class="pt-popup-del" onclick="supprimerArrivee()">🗑️ Supprimer ce point</button></div>`);
+          .bindPopup(`<div class="pt-popup"><b>Arrivée</b><button type="button" class="pt-popup-del" onclick="supprimerArrivee()">🗑️ Supprimer ce point</button></div>`, { offset: 40 });
         m.on('dragend', function(e) {
           const latlng = e.target.getLatLng();
           const coordsStr = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
@@ -2208,7 +2203,7 @@
 
                   suggestionsEl.innerHTML = '';
                   inputEl.blur();
-                  exitSearchMode(() => onSelect(L.latLng(lat, lng), fullLabel));
+                  exitSearchMode(() => onSelect(LW.latLng(lat, lng), fullLabel));
                 };
                 suggestionsEl.appendChild(div);
               });
@@ -2377,11 +2372,11 @@
       decodedRouteCoords = (path.points.coordinates || []).map(([lon, lat]) => [lat, lon]); // -> [lat,lng]
 
       if (routeLayer) map.removeLayer(routeLayer);
-      routeLayer = L.polyline(decodedRouteCoords, { color: '#2980b9', weight: 6, opacity: routeOpacity, interactive: false }).addTo(map);
+      routeLayer = LW.polyline(decodedRouteCoords, { id: 'route', z: 400, color: '#2980b9', weight: 6, opacity: routeOpacity }).addTo(map);
 
       // Zone de clic invisible, plus large que le trait : confortable au doigt
       if (routeHitLayer) map.removeLayer(routeHitLayer);
-      routeHitLayer = L.polyline(decodedRouteCoords, { color: '#000', weight: 24, opacity: 0, bubblingMouseEvents: false })
+      routeHitLayer = LW.polyline(decodedRouteCoords, { id: 'route-hit', z: 410, color: '#000', weight: 24, opacity: 0 })
         .addTo(map)
         .on('click', onRouteClick);
       if (peageHighlightLayer && map.hasLayer(peageHighlightLayer)) peageHighlightLayer.bringToFront();
@@ -2436,8 +2431,8 @@
       for (let i = 1; i < pts.length; i++) {
         const cur = map.latLngToLayerPoint(pts[i]);
         if (routePolyCum[i] >= minDist) {
-          const d = L.LineUtil.pointToSegmentDistance(p, prev, cur);
-          if (d < best.d) best = { d, seg: i - 1, pt: L.LineUtil.closestPointOnSegment(p, prev, cur) };
+          const d = LW.pointToSegmentDistance(p, prev, cur);
+          if (d < best.d) best = { d, seg: i - 1, pt: LW.closestPointOnSegment(p, prev, cur) };
         }
         prev = cur;
       }
@@ -2488,8 +2483,8 @@
       let prev = map.latLngToLayerPoint(pts[0]);
       for (let i = 1; i < pts.length; i++) {
         const cur = map.latLngToLayerPoint(pts[i]);
-        const d = L.LineUtil.pointToSegmentDistance(p, prev, cur);
-        if (d < best.d) best = { d, seg: i - 1, pt: L.LineUtil.closestPointOnSegment(p, prev, cur) };
+        const d = LW.pointToSegmentDistance(p, prev, cur);
+        if (d < best.d) best = { d, seg: i - 1, pt: LW.closestPointOnSegment(p, prev, cur) };
         prev = cur;
       }
       const snapped = map.layerPointToLatLng(best.pt);
@@ -2546,11 +2541,10 @@
             `Étape ajoutée depuis ${offRoute ? 'la carte (hors tracé)' : 'le tracé'} (≈ ${fmtDistKm(info.distFromPrev)} après ${info.prevName}).`)));
       }
 
-      L.popup({ closeButton: true }).setLatLng(popupLatLng).setContent(el).openOn(map);
+      LW.popup({ closeButton: true }).setLatLng(popupLatLng).setContent(el).openOn(map);
     }
 
     function onRouteClick(e) {
-      L.DomEvent.stopPropagation(e);
       closeAllSuggestions();
       const snap = snapToRoute(e.latlng);
       if (!snap) return;
@@ -2771,7 +2765,7 @@
       const mids = wps.filter(w => (w.kind === 'stop' || w.kind === 'pass') && valid(w));
       if (!start || !end) return false;
 
-      const ll = w => L.latLng(w.lat, w.lon);
+      const ll = w => LW.latLng(w.lat, w.lon);
       const label = w => w.name || `${w.lat.toFixed(5)}, ${w.lon.toFixed(5)}`;
 
       routePoints.vias = [];
