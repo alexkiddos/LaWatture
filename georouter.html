@@ -1773,7 +1773,10 @@
     // Uniquement sur un geste de l'utilisateur : avec MapLibre, un simple redimensionnement de la carte
     // (le panneau s'agrandit quand un champ prend le focus) déclenche aussi « movestart », ce qui
     // retirait aussitôt le focus du champ de saisie.
-    map.on('movestart dragstart', (e) => { if (e && e.originalEvent) closeAllSuggestions(); });
+    // N'accepte que les vrais gestes (doigt, souris, molette, clavier) : sur certains smartphones, le
+    // redimensionnement dû au clavier virtuel arrive avec un originalEvent de type « resize ».
+    const isUserGesture = (e) => !!(e && e.originalEvent && /^(touch|pointer|mouse|wheel|key)/.test(e.originalEvent.type || ''));
+    map.on('movestart dragstart', (e) => { if (isUserGesture(e)) closeAllSuggestions(); });
     // Fermeture des suggestions quand l'utilisateur fait défiler le panneau (doigt, molette) — et non sur
     // l'événement « scroll » : sur smartphone, le navigateur fait défiler le panneau tout seul à chaque
     // lettre tapée pour garder le champ visible au-dessus du clavier, ce qui retirait le focus (le clavier
