@@ -1238,7 +1238,7 @@
        l'utilisateur active la couche "Routes payantes" dans le menu calques,
        soit dès qu'un calcul d'itinéraire a besoin du coût péage. */
     const tollLayer = LW.geojson({ id: 'toll', z: 350, layers: [{ type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#e74c3c', 'line-width': 5, 'line-opacity': 0.9 } }] });
+      paint: { 'line-color': '#ff00ff', 'line-width': 5, 'line-opacity': 0.9 }   // fuchsia : distinct du rose des autoroutes }] });
 
     /* --- SURCOUCHE BORNES DE RECHARGE (IRVE) ---
        Même base de données que Roadbook VE : IndexedDB "IRVEDatabase",
