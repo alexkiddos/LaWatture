@@ -62,7 +62,8 @@ Point d'entrée : tracer un nouvel itinéraire (GeoRouter), importer une trace e
   - **Trajet** : vue d'ensemble étapes + arrivée, distance, heure et SoC prévus
 - **Suivi GPS** : recollage sur le tracé, lissage du pointeur et du cap, zoom selon la vitesse, préchargement des tuiles en avant, écran maintenu allumé (Wake Lock)
 - **Mode simulation** (1×, 2×, 3×, 5×) pour tester sans rouler
-- **Prévision de SoC** : à partir de la capacité utile, de la conso par défaut et des relevés de SoC saisis en route ; la conso réelle est mesurée par régression sur les 50 derniers km (compteur GPS, détours compris)
+- **Prévision de SoC** par **modèle d'énergie** (voir *Modèle de consommation* ci-dessous) : conso de référence à 90 km/h, ajustée selon la vitesse prévue et le relief de chaque tronçon, puis corrigée par un facteur mesuré à partir des relevés de SoC
+- **Sauvegarde du suivi** : relevés de SoC, facteur mesuré et compteur GPS sont enregistrés pour la trace en cours ; si l'application est fermée (Android en arrière-plan, rechargement), un bandeau propose de **reprendre le suivi** à la réouverture de la même trace (moins de 12 h)
 - **Stratégie de recharge** : SoC cible, SoC d'arrivée aux arrêts et à destination, mode Auto (charge juste nécessaire) ou Fixe ; fin de charge réglable étape par étape ; modèle de charge à puissance constante jusqu'à 80 % puis réduite
 - **Suggestion automatique des arrêts** : programmation dynamique sur les stations du tracé, minimisant charge + temps fixe par arrêt + détours + pénalité des petits sites
 - **Module OBD** (dongle ELM327 Bluetooth LE, Web Bluetooth) : lecture du SoC BMS (réglé pour **Fiat 500e 2020+**), calage sur le tableau de bord, estimation de la capacité et du SoH
@@ -104,6 +105,19 @@ La couche **« Routes payantes (Péages) »** du menu calques (`troncons_filtres
 
 ---
 
+## 🔋 Modèle de consommation (Roadbook VE)
+
+L'énergie de chaque tronçon de la trace est calculée à partir de quatre réglages du véhicule (capacité utile, conso à 90 km/h, puissance de recharge, masse) :
+
+- **Vitesse** : `conso(v) = conso_90 × (0,55 + 0,45 × (v / 90)²)` — la part aérodynamique croît avec le carré de la vitesse (ex. 18 kWh/100 km à 90 → ≈ 26,8 à 130). La vitesse de chaque tronçon vient des durées de l'itinéraire GraphHopper ; à défaut (GPX), de la vitesse moyenne réglée.
+- **Relief** : montée = `masse × g × Δh / 0,9` ; descente = récupération de 60 % de l'énergie potentielle. Les altitudes sont lissées sur ±150 m pour ne pas compter le bruit du modèle de terrain. Elles viennent de la 3ᵉ coordonnée du JSON GraphHopper (GeoRouter demande `elevation: true`) ou des balises `<ele>` d'un GPX. Sans altitudes, le relief est ignoré.
+- **Facteur de correction mesuré** : les relevés de SoC (manuels ou OBD) sont comparés au compteur d'énergie du modèle. La pente (moindres carrés sur les 50 derniers km) donne un facteur réel / modèle, mélangé au facteur connu avant selon la distance mesurée. Il absorbe le vent, la température, le chauffage, le style de conduite ou une conso de référence mal réglée, sans qu'une montée déjà passée rende pessimiste la prévision d'une portion plate. Il est conservé après une recharge.
+- Les détours trace → borne sont comptés au plat, à la vitesse de détour réglée.
+
+Si le serveur GraphHopper n'a pas de modèle de terrain (erreur « Elevation not supported »), GeoRouter recalcule sans altitude et ne la redemande pas pendant 7 jours.
+
+---
+
 ## Stack technique
 
 - **Cartographie** : [Leaflet](https://leafletjs.com/), tuiles OpenStreetMap.de
@@ -111,7 +125,7 @@ La couche **« Routes payantes (Péages) »** du menu calques (`troncons_filtres
 - **Géocodage** : [Photon](https://photon.komoot.io/) / [Base Adresse Nationale](https://adresse.data.gouv.fr/) ; communes via [geo.api.gouv.fr](https://geo.api.gouv.fr/)
 - **Bornes de recharge** : fichier IRVE statique de [data.gouv.fr](https://www.data.gouv.fr/fr/datasets/infrastructures-de-recharge-pour-vehicules-electriques-donnees-ouvertes/) + disponibilité dynamique [Qualicharge](https://www.data.gouv.fr/dataservices/api-qualicharge/)
 - **Parsing CSV** : [PapaParse](https://www.papaparse.com/)
-- **Stockage local** : IndexedDB (bases IRVE et communes, liste des opérateurs), `localStorage` (transfert de trace, réglages, étapes par trace, calage OBD)
+- **Stockage local** : IndexedDB (bases IRVE et communes, liste des opérateurs), `localStorage` (transfert de trace, réglages, étapes par trace, suivi batterie en cours, calage OBD)
 - **OBD** : Web Bluetooth (Chrome Android, Bluefy sur iPhone)
 - **PWA** : Service Worker (cache hors-ligne + réception de partage Android), Web App Manifest
 
@@ -146,7 +160,8 @@ icons/dark/ , icons/light/    Pictogrammes de manœuvre (Roadbook)
 - Le serveur GraphHopper (`GRAPHHOPPER_BASE_URL` dans `georouter.html`) doit accepter les requêtes CORS depuis le domaine d'hébergement et avoir le mode flexible activé (`custom_model`, `pass_through`)
 - Si vous modifiez un fichier, incrémentez `CACHE_NAME` dans `sw.js` pour forcer le rafraîchissement du cache chez les utilisateurs déjà installés
 - Au premier lancement, Roadbook VE télécharge la base IRVE (rafraîchie après 7 jours) et la base des communes, stockées en IndexedDB
-- La liste `APP_SHELL` de `sw.js` référence encore `autoroutes_payantes_surcouche.geojson` (ancien pipeline) et n'inclut pas `synthese_par_route.csv` ni `troncons_filtres.geojson` : à corriger pour un calcul de péage fiable hors-ligne
+- `cache.addAll()` échoue en bloc si un seul fichier de `APP_SHELL` est introuvable : gardez cette liste synchronisée avec le dépôt
+- Le serveur GraphHopper doit idéalement avoir un modèle de terrain configuré (`graph.elevation.provider`) pour que le relief soit pris en compte
 
 ---
 
@@ -154,6 +169,6 @@ icons/dark/ , icons/light/    Pictogrammes de manœuvre (Roadbook)
 
 - Le coût des péages est une estimation basée sur un tarif moyen par autoroute (pas de granularité par gare de péage individuelle)
 - Il dépend de la qualité des tags `toll` et `ref` d'OpenStreetMap dans les données GraphHopper : un tronçon mal étiqueté est compté à 0 €
-- La prévision de SoC repose sur des relevés manuels (ou OBD) et un modèle de charge simplifié
+- La prévision de SoC repose sur un modèle physique simplifié (part aérodynamique et rendements fixes, pas de météo) corrigé par les relevés manuels ou OBD ; la courbe de charge reste simplifiée (puissance constante jusqu'à 80 %)
 - Le module OBD n'est validé que pour la Fiat 500e 2020+ (adresses BMS spécifiques)
 - La disponibilité Qualicharge dépend de la remontée des opérateurs (certains points restent « INCONNU »)

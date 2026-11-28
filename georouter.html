@@ -2306,7 +2306,8 @@
         details: ["street_ref", "toll"],
         instructions: true,
         locale: "fr",
-        elevation: false
+        // Altitudes : 3e coordonnée de chaque point, utilisée par Roadbook VE pour la conso en montée / descente.
+        elevation: elevationWanted()
       };
       if (customModel) {
         payload.custom_model = customModel;
@@ -2324,13 +2325,15 @@
 
       try {
         const t0 = performance.now();
-        const response = await fetch(`${GRAPHHOPPER_BASE_URL}/route`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
+        let { response, data } = await postRoute(payload);
 
-        const data = await response.json();
+        // Serveur sans données d'altitude : on recalcule sans, et on ne redemande pas avant ELEVATION_RETRY_DAYS.
+        if (!response.ok && payload.elevation && /elevation/i.test((data && data.message) || '')) {
+          log('ROUTE', `Altitudes non disponibles sur le serveur (${data.message}) : calcul sans relief.`, true);
+          try { localStorage.setItem(ELEVATION_OFF_KEY, String(Date.now())); } catch (e) {}
+          payload.elevation = false;
+          ({ response, data } = await postRoute(payload));
+        }
 
         if (!response.ok || !data.paths || data.paths.length === 0) {
           throw new Error(data.message || "Impossible de calculer l'itinéraire.");
@@ -2347,6 +2350,27 @@
       } finally {
         document.getElementById('loading').style.display = 'none';
       }
+    }
+
+    async function postRoute(payload) {
+      const response = await fetch(`${GRAPHHOPPER_BASE_URL}/route`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      let data = {};
+      try { data = await response.json(); } catch (e) {}
+      return { response, data };
+    }
+
+    // Altitudes demandées au serveur, sauf s'il les a refusées récemment (serveur sans modèle de terrain).
+    const ELEVATION_OFF_KEY = 'georouter_elevation_off';
+    const ELEVATION_RETRY_DAYS = 7;
+    function elevationWanted() {
+      try {
+        const off = parseInt(localStorage.getItem(ELEVATION_OFF_KEY) || '0', 10);
+        return !(off && Date.now() - off < ELEVATION_RETRY_DAYS * 86400000);
+      } catch (e) { return true; }
     }
 
     async function processRouteResponse(path, opts = {}) {
@@ -2563,6 +2587,10 @@
       const peage = calculerCoutPeage(currentPath, tarifsRoutes);
       const peageValue = evitementActif ? 'Sans péage' : (peage.total > 0.01 ? `${Math.ceil(peage.total)} €` : 'Gratuit');
 
+      const hasEle = (currentPath.points.coordinates || []).some(c => c.length > 2);
+      const eleLine = hasEle && (currentPath.ascend || currentPath.descend)
+        ? `<div style="font-size:0.72rem;color:var(--muted);margin:2px 0 6px;">Dénivelé : +${Math.round(currentPath.ascend || 0)} m / −${Math.round(currentPath.descend || 0)} m</div>`
+        : '';
       statsDiv.innerHTML = `
         <div class="stats-row">
           <div class="stat-block">
@@ -2578,6 +2606,7 @@
             <div class="stat-value">${peageValue}</div>
           </div>
         </div>
+        ${eleLine}
       `;
 
       // Coloration magenta : les mêmes segments GraphHopper utilisés pour
@@ -2803,7 +2832,11 @@
     function exportGPX() {
       if (!decodedRouteCoords || decodedRouteCoords.length === 0) return;
       let gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="GeoRouter"><trk><name>Itinéraire</name><trkseg>\n`;
-      decodedRouteCoords.forEach(c => gpx += `  <trkpt lat="${c[0]}" lon="${c[1]}"></trkpt>\n`);
+      const raw3d = (currentPath && currentPath.points && currentPath.points.coordinates) || [];
+      decodedRouteCoords.forEach((c, i) => {
+        const ele = raw3d[i] && raw3d[i].length > 2 ? `<ele>${raw3d[i][2]}</ele>` : '';
+        gpx += `  <trkpt lat="${c[0]}" lon="${c[1]}">${ele}</trkpt>\n`;
+      });
       gpx += `</trkseg></trk></gpx>`;
 
       const blob = new Blob([gpx], { type: 'application/gpx+xml' });

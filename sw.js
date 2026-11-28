@@ -2,7 +2,7 @@
 // - Met en cache l'app shell pour un fonctionnement hors-ligne
 // - Intercepte les partages Android (Web Share Target API) et les redirige vers Roadbook VE
 
-const CACHE_NAME = 'roadbook-hub-v30';
+const CACHE_NAME = 'roadbook-hub-v31';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,7 +10,9 @@ const APP_SHELL = [
   './roadbook.html',
   './manifest.json',
   './operateurs_principaux.csv',
-  './autoroutes_payantes_surcouche.geojson',
+  // Tarifs de péage (calcul du coût dans GeoRouter). troncons_filtres.geojson (~8 Mo, purement
+  // visuel) n'est pas pré-chargé : il est mis en cache à sa première utilisation (stratégie réseau d'abord).
+  './synthese_par_route.csv',
   './icon-192.png',
   './icon-512.png',
   // Icônes de manœuvre GraphHopper (cf. GRAPHHOPPER_MANEUVER_ICON_FILES dans

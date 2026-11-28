@@ -215,6 +215,12 @@
 
       /* --- Barre SoC intégrée aux réglages, à la même hauteur que l'entête --- */
       .soc-bar { margin: 4px 0 12px; }
+      /* --- Bandeau « Reprendre le suivi batterie » (après fermeture / rechargement de la page) --- */
+      .resume-banner { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--pdc-bg); font-size: 12px; }
+      .resume-banner[hidden] { display: none; }
+      .resume-banner span { flex: 1; min-width: 0; line-height: 1.35; }
+      .resume-banner button { flex-shrink: 0; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-family: 'Inter', sans-serif; font-weight: 600; font-size: 12px; cursor: pointer; }
+      .resume-banner button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
       .soc-quick { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; -webkit-overflow-scrolling: touch; }
       .soc-quick::-webkit-scrollbar { display: none; }
       .soc-quick[hidden], .soc-bar-status[hidden], .soc-undo[hidden], .soc-bar-setup[hidden] { display: none; }
@@ -433,6 +439,11 @@
     </div>
 
     <div class="sheet-pinned" id="sheetPinned">
+      <div class="resume-banner" id="resumeBanner" hidden>
+        <span id="resumeText"></span>
+        <button type="button" class="main" onclick="resumeSuivi()">Reprendre</button>
+        <button type="button" onclick="dismissResume()">Ignorer</button>
+      </div>
       <div class="header-controls">
         <input type='number' id='kmInput' class='input-field' value="0" step="1" oninput='onKmInputChange()' max="9999">
         <button id="btnToggleMode" class="mode-switch-btn" onclick="toggleViewMode()" title="Passer au guidage">
@@ -551,9 +562,11 @@
           <div class="settings-group-body" hidden>
 <div class="batt-grid">
               <label>Capacité utile (kWh)<input type="number" inputmode="decimal" step="0.5" min="0" id="battKwhInput" class="input-field" oninput="onBattChange()"></label>
-              <label>Conso (kWh/100 km)<input type="number" inputmode="decimal" step="0.5" min="0" id="consoDefInput" class="input-field" value="18" oninput="onBattChange()"></label>
+              <label title="Consommation à 90 km/h sur le plat. La vitesse et le relief de chaque tronçon sont pris en compte à partir de cette valeur.">Conso à 90 km/h (kWh/100)<input type="number" inputmode="decimal" step="0.5" min="0" id="consoDefInput" class="input-field" value="18" oninput="onBattChange()"></label>
               <label title="Puissance moyenne de recharge entre 10 et 80 %">Recharge moy. (kW)<input type="number" inputmode="decimal" step="5" min="0" id="pChargeInput" class="input-field" oninput="onBattChange()"></label>
+              <label title="Masse en ordre de marche, occupants et bagages compris : sert au calcul de l'énergie en montée et de la récupération en descente">Masse (kg)<input type="number" inputmode="numeric" step="50" min="500" id="masseInput" class="input-field" value="1500" oninput="onBattChange()"></label>
             </div>
+            <p class="settings-hint">La prévision part de la conso à 90 km/h, l'ajuste selon la vitesse prévue et le relief de chaque tronçon, puis la corrige par un facteur mesuré à partir de vos relevés de SoC.</p>
             <div class="settings-section-label">Dongle OBD</div>
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
           <button type="button" class="btn-tool-wide" id="obdBtn" onclick="obdToggle()">Connecter le dongle OBD</button>
@@ -833,8 +846,10 @@ const EMPTY_STATE_HTML = document.getElementById('stationsContainer').innerHTML;
 /* --- Prévision de SoC : relevés {soc, km} gardés en mémoire seulement (pas de persistance,
    un SoC mémorisé serait périmé à la réouverture). Conso déduite des relevés, sans horodatage. --- */
 let BATT_KWH = 0;              // capacité utile (persistée)
-let CONSO_DEFAUT = 18;         // kWh/100 km, repli tant qu'aucune mesure fiable (persistée)
-let socReadings = [];          // [{soc, km, odo}] : km = position sur la trace, odo = compteur GPS au moment du relevé
+let CONSO_DEFAUT = 18;         // kWh/100 km à V_REF_KMH sur le plat : base du modèle d'énergie (persistée)
+let MASSE_KG = 1500;           // masse en ordre de marche, occupants compris : énergie potentielle du relief (persistée)
+let socReadings = [];          // [{soc, km, odo, m, t}] : km = position sur la trace, odo = compteur GPS au moment du relevé,
+                               // m = compteur d'énergie MODÈLE (kWh, facteur 1) au moment du relevé, t = horodatage (ms)
 
 /* --- Compteur kilométrique GPS : distance réellement roulée, sur la trace ou non (détours, déviations).
    Sert à MESURER la conso ; la PRÉVISION reste en km de trace (ce qu'il reste à rouler). --- */
@@ -861,10 +876,11 @@ function odoUpdate(lat, lng, accuracy, speedMps) {
     if (dt > 0 && d / dt * 3.6 > ODO_MAX_KMH) return;                       // point aberrant
     odoKm += d / 1000;
     odoLast = { lat, lng, t };
+    if (socReadings.length && t - lastSuiviSave > SUIVI_SAVE_EVERY_MS) saveSuivi();   // garde le compteur à jour en cas de fermeture
 }
-let socUndo = null;            // état {readings, consoCalib} juste avant le dernier relevé, pour l'annuler
-let consoCalib = null;         // dernière conso mesurée (conservée après une recharge)
-const CONSO_MIN_KM = 15;       // distance mini couverte par les relevés pour calculer une conso
+let socUndo = null;            // état {readings, ratioCalib} juste avant le dernier relevé, pour l'annuler
+let ratioCalib = null;         // dernier facteur de correction mesuré (réel / modèle), conservé après une recharge
+const CONSO_MIN_KM = 15;       // distance mini couverte par les relevés pour mesurer le facteur
 const CONSO_WINDOW_KM = 50;    // fenêtre glissante : relevés des N derniers km (régression linéaire)
                                // et distance à partir de laquelle la mesure seule fait foi
 const SOC_WARN = 20, SOC_ALERT = 10;
@@ -891,6 +907,7 @@ function sauvegarderReglages() {
         vitesseMoy: AVG_SPEED_KMH,
         battKwh: BATT_KWH,
         consoDefaut: CONSO_DEFAUT,
+        masseKg: MASSE_KG,
         pCharge: P_CHARGE_KW,
         socCible: SOC_CIBLE,
         socReserve: SOC_RESERVE,
@@ -925,6 +942,7 @@ function restaurerReglages() {
     if (typeof reglages.vitesseMoy === 'number') setAvgSpeed(reglages.vitesseMoy);
     if (typeof reglages.battKwh === 'number') { BATT_KWH = reglages.battKwh; document.getElementById('battKwhInput').value = BATT_KWH || ''; }
     if (typeof reglages.consoDefaut === 'number') { CONSO_DEFAUT = reglages.consoDefaut; document.getElementById('consoDefInput').value = CONSO_DEFAUT; }
+    if (typeof reglages.masseKg === 'number' && reglages.masseKg > 0) { MASSE_KG = reglages.masseKg; document.getElementById('masseInput').value = MASSE_KG; }
     if (typeof reglages.pCharge === 'number') { P_CHARGE_KW = reglages.pCharge; document.getElementById('pChargeInput').value = P_CHARGE_KW || ''; }
     if (typeof reglages.socCible === 'number') { SOC_CIBLE = reglages.socCible; document.getElementById('socCibleInput').value = SOC_CIBLE; }
     if (typeof reglages.socReserve === 'number') { SOC_RESERVE = reglages.socReserve; document.getElementById('socReserveInput').value = SOC_RESERVE; }
@@ -1095,6 +1113,7 @@ function setAvgSpeed(val) {
     AVG_SPEED_KMH = val;
     updateSegmentedActive('avgSpeedSegmented', 'avgspeed', val);
     sauvegarderReglages();
+    if (!traceHasTime) buildEnergyModel();   // la vitesse par défaut sert au modèle d'énergie quand la trace n'a pas de durée
     renderList();
 }
 
@@ -1849,48 +1868,154 @@ function updatePosition(lat, lng, heading, speedMps, accuracy) {
     }
 }
 
+/* ===================== MODÈLE D'ÉNERGIE =====================
+   La conso n'est plus une valeur unique appliquée au km : chaque tronçon de la trace reçoit une énergie
+   (kWh) qui dépend de sa vitesse prévue et de son dénivelé.
+   - Vitesse : conso(v) = CONSO_DEFAUT × (1 − AERO_SHARE + AERO_SHARE × (v / V_REF_KMH)²).
+     CONSO_DEFAUT est la conso à 90 km/h sur le plat ; la part aérodynamique croît avec le carré de la vitesse.
+     Vitesse du tronçon = durées GraphHopper (gpxPoints[i].t) ; sans durée, vitesse moyenne réglée.
+   - Relief : montée = m·g·Δh / DRIVE_EFF ; descente = − m·g·Δh × REGEN_EFF (récupération partielle).
+     Altitudes lissées sur ±ELE_SMOOTH_KM pour ne pas compter le bruit du modèle de terrain comme du dénivelé.
+   energyCum[i] = énergie modèle cumulée du départ au point i, avec un facteur de correction de 1. */
+const V_REF_KMH = 90;          // vitesse de référence de CONSO_DEFAUT
+const AERO_SHARE = 0.45;       // part aérodynamique de la conso à V_REF_KMH (le reste : roulement + auxiliaires)
+const DRIVE_EFF = 0.9;         // rendement batterie → roues en montée
+const REGEN_EFF = 0.6;         // part de l'énergie potentielle récupérée en descente
+const SPEED_MIN_KMH = 15, SPEED_MAX_KMH = 140;
+const ELE_SMOOTH_KM = 0.15;
+let energyCum = [];
+let traceHasEle = false;
+let traceClimbM = 0, traceDescentM = 0;
+
+function consoAtSpeed(kmh) {
+    const r = Math.max(SPEED_MIN_KMH, Math.min(SPEED_MAX_KMH, kmh || V_REF_KMH)) / V_REF_KMH;
+    return CONSO_DEFAUT * (1 - AERO_SHARE + AERO_SHARE * r * r);
+}
+// Altitudes lissées (moyenne glissante en distance, sommes cumulées), ou null si la trace n'en a pas assez.
+function smoothedElevations() {
+    const n = gpxPoints.length;
+    const valid = gpxPoints.filter(p => Number.isFinite(p.ele)).length;
+    if (n < 2 || valid < n * 0.9) return null;
+    let last = null;
+    const raw = gpxPoints.map(p => { if (Number.isFinite(p.ele)) last = p.ele; return last; });
+    const firstValid = raw.find(v => v !== null);
+    for (let i = 0; i < n && raw[i] === null; i++) raw[i] = firstValid;
+    const pre = [0];
+    for (let i = 0; i < n; i++) pre.push(pre[i] + raw[i]);
+    const out = new Array(n);
+    let lo = 0, hi = 0;
+    for (let i = 0; i < n; i++) {
+        const km = gpxPoints[i].km;
+        while (gpxPoints[lo].km < km - ELE_SMOOTH_KM) lo++;
+        while (hi + 1 < n && gpxPoints[hi + 1].km <= km + ELE_SMOOTH_KM) hi++;
+        out[i] = (pre[hi + 1] - pre[lo]) / (hi - lo + 1);
+    }
+    return out;
+}
+function buildEnergyModel() {
+    const n = gpxPoints.length;
+    energyCum = new Array(n).fill(0);
+    traceClimbM = 0; traceDescentM = 0;
+    if (n < 2) return;
+    const ele = smoothedElevations();
+    traceHasEle = !!ele;
+    const g = MASSE_KG * 9.81 / 3.6e6;     // kWh par mètre de dénivelé
+    for (let i = 1; i < n; i++) {
+        const a = gpxPoints[i - 1], b = gpxPoints[i], dkm = b.km - a.km;
+        let v = AVG_SPEED_KMH;
+        if (traceHasTime && dkm > 0 && b.t > a.t) v = dkm / ((b.t - a.t) / 3600000);
+        let e = dkm * consoAtSpeed(v) / 100;
+        if (ele) {
+            const dh = ele[i] - ele[i - 1];
+            if (dh > 0) { e += g * dh / DRIVE_EFF; traceClimbM += dh; }
+            else { e += g * dh * REGEN_EFF; traceDescentM -= dh; }
+        }
+        energyCum[i] = energyCum[i - 1] + e;
+    }
+    const tot = energyCum[n - 1], totKm = gpxPoints[n - 1].km;
+    log("ÉNERGIE", `Modèle : ${tot.toFixed(1)} kWh sur ${totKm.toFixed(0)} km (≈ ${(tot / totKm * 100).toFixed(1)} kWh/100 km)`
+        + (traceHasEle ? ` · relief +${Math.round(traceClimbM)} m / −${Math.round(traceDescentM)} m` : ' · sans relief (pas d\'altitudes dans la trace)')
+        + (traceHasTime ? ' · vitesses de l\'itinéraire' : ` · vitesse fixe ${AVG_SPEED_KMH} km/h`));
+}
+// Énergie modèle cumulée (kWh) au point km de la trace (interpolée).
+function energyAtKm(km) {
+    const n = gpxPoints.length;
+    if (n < 2 || energyCum.length !== n) return km * CONSO_DEFAUT / 100;
+    if (km <= 0) return 0;
+    if (km >= gpxPoints[n - 1].km) return energyCum[n - 1] + (km - gpxPoints[n - 1].km) * CONSO_DEFAUT / 100;
+    const j = Math.max(1, Math.min(firstIdxAfterKm(km), n - 1));
+    const a = gpxPoints[j - 1], b = gpxPoints[j], span = b.km - a.km;
+    return energyCum[j - 1] + (energyCum[j] - energyCum[j - 1]) * (span > 0 ? (km - a.km) / span : 0);
+}
+function traceKwh(kmA, kmB) { return energyAtKm(kmB) - energyAtKm(kmA); }
+// Détour trace → borne (ou écart à la trace) : roulé sur le plat à la vitesse de détour.
+function flatKwh(distKm) { return (distKm || 0) * consoAtSpeed(DETOUR_KMH) / 100; }
+
+/* ===================== FACTEUR DE CORRECTION MESURÉ =====================
+   Les relevés de SoC ne donnent plus une conso brute, mais un facteur réel / modèle : pente du SoC en fonction
+   du compteur d'énergie modèle (moindres carrés sur les CONSO_WINDOW_KM derniers km). Une montée mesurée ne rend
+   donc plus pessimiste la prévision d'une portion plate : seul l'écart au modèle (vent, température, chauffage,
+   style de conduite, conso de référence mal réglée) est reporté sur la suite. Le facteur mesuré est mélangé au
+   facteur connu avant (dernière mesure, sinon 1) selon la distance couverte. */
+let ratioCache = { key: '', fit: null };
+function ratioFit() {
+    if (!BATT_KWH || socReadings.length < 2) return null;
+    const last = socReadings[socReadings.length - 1];
+    const key = socReadings.length + '|' + last.soc + '|' + last.m + '|' + last.odo + '|' + ratioCalib + '|' + BATT_KWH;
+    if (ratioCache.key === key) return ratioCache.fit;
+    const prior = ratioCalib !== null ? ratioCalib : 1;
+    const spanOf = r => Math.max(last.odo - r.odo, last.km - r.km);
+    const w = socReadings.filter(r => spanOf(r) <= CONSO_WINDOW_KM);
+    if (w.length < 2) w.unshift(socReadings[socReadings.length - 2]);
+    const span = spanOf(w[0]);
+    let fit = null;
+    if (span >= CONSO_MIN_KM) {
+        const n = w.length;
+        const mx = w.reduce((s, r) => s + r.m, 0) / n, my = w.reduce((s, r) => s + r.soc, 0) / n;
+        let num = 0, den = 0;
+        w.forEach(r => { num += (r.m - mx) * (r.soc - my); den += (r.m - mx) ** 2; });
+        if (den > 0) {
+            const raw = -(num / den) * BATT_KWH / 100;      // pente en %/kWh modèle → facteur réel / modèle
+            if (raw > 0) {
+                const wt = Math.min(1, span / CONSO_WINDOW_KM);
+                const ratio = Math.max(0.4, Math.min(3, wt * raw + (1 - wt) * prior));
+                fit = { ratio, raw, km: span, full: wt >= 1 };
+            }
+        }
+    }
+    ratioCache = { key, fit };
+    return fit;
+}
+function currentRatio() {
+    const f = ratioFit();
+    return f ? f.ratio : (ratioCalib !== null ? ratioCalib : 1);
+}
+// Conso équivalente à 90 km/h sur le plat (affichage, export) : référence × facteur.
+function currentConso() { return CONSO_DEFAUT * currentRatio(); }
+// Coût en points de SoC d'un trajet sur la trace (kmA → kmB) et d'une distance roulée sur le plat.
+function socTrace(kmA, kmB) { return currentRatio() * traceKwh(kmA, kmB) * 100 / BATT_KWH; }
+function socFlat(distKm) { return currentRatio() * flatKwh(distKm) * 100 / BATT_KWH; }
+
+// Compteur d'énergie modèle (kWh) à la position actuelle, à partir du relevé précédent :
+// trace parcourue depuis + écart à la trace (compteur GPS au-delà des km de trace), compté au plat à 90 km/h.
+function modelCounterNow(last) {
+    if (!last) return 0;
+    const dTrace = positionKm >= last.km ? traceKwh(last.km, positionKm) : 0;
+    const off = Math.max(0, (odoKm - last.odo) - Math.max(0, positionKm - last.km));
+    return (last.m || 0) + dTrace + off * CONSO_DEFAUT / 100;
+}
+
 /* ===================== PRÉVISION DE SoC ===================== */
 
-// Conso mesurée (kWh/100 km), mélangée avec la conso connue avant (dernière mesure, sinon défaut)
-// selon la distance mesurée (poids = distance / CONSO_WINDOW_KM, plafonné à 1). Retourne { conso, raw, km, full } ou null.
-// Pente SoC / km GPS (compteur odoKm, détours compris) par moindres carrés sur les CONSO_WINDOW_KM derniers km.
-function consoFit() {
-    if (!BATT_KWH) return null;
-    const prior = consoCalib !== null ? consoCalib : CONSO_DEFAUT;
-    if (socReadings.length < 2) return null;
-    const last = socReadings[socReadings.length - 1];
-    const w = socReadings.filter(r => r.odo >= last.odo - CONSO_WINDOW_KM);
-    if (w.length < 2) w.unshift(socReadings[socReadings.length - 2]);
-    const span = last.odo - w[0].odo;
-    if (span < CONSO_MIN_KM) return null;
-    const n = w.length;
-    const mx = w.reduce((s, r) => s + r.odo, 0) / n, my = w.reduce((s, r) => s + r.soc, 0) / n;
-    let num = 0, den = 0;
-    w.forEach(r => { num += (r.odo - mx) * (r.soc - my); den += (r.odo - mx) ** 2; });
-    if (!(den > 0)) return null;
-    const raw = -(num / den) * BATT_KWH;      // pente en %/km → kWh/100 km
-    if (!(raw > 0)) return null;
-    const wt = Math.min(1, span / CONSO_WINDOW_KM);
-    return { conso: wt * raw + (1 - wt) * prior, raw, km: span, full: wt >= 1 };
-}
-function measuredConso() {
-    const f = consoFit();
-    return f ? f.conso : null;
-}
-function currentConso() {
-    const m = measuredConso();
-    return m !== null ? m : (consoCalib !== null ? consoCalib : CONSO_DEFAUT);
-}
 // SoC prévu (%) à un point km de la trace + détour aller ; null si prévision impossible.
 function predictSoc(km, detour) {
     const a = socReadings[socReadings.length - 1];
     if (!a || !BATT_KWH || km < a.km) return null;
-    // Point devant la position : distance réellement roulée depuis le relevé (compteur GPS, détours
-    // compris ; km de trace si plus grand, ex. km saisi à la main) + reste de trace jusqu'au point.
-    const d = (km >= positionKm && positionKm >= a.km)
-        ? Math.max(odoKm - a.odo, positionKm - a.km) + (km - positionKm) + (detour || 0)
-        : (km - a.km) + (detour || 0);
-    return a.soc - (d * currentConso() / BATT_KWH);
+    // Point devant la position : énergie de la trace depuis le relevé, plus l'écart à la trace mesuré par le
+    // compteur GPS (détours, déviations), plus le reste de trace jusqu'au point et le détour aller.
+    const off = (km >= positionKm && positionKm >= a.km) ? Math.max(0, (odoKm - a.odo) - (positionKm - a.km)) : 0;
+    const e = traceKwh(a.km, km) + off * CONSO_DEFAUT / 100 + flatKwh(detour);
+    return a.soc - currentRatio() * e * 100 / BATT_KWH;
 }
 // Durée de charge (ms) de socFrom à socTo : P jusqu'à 80 %, P × TAIL_FACTOR au-delà ; P plafonnée par la borne.
 function chargeDurationMs(socFrom, socTo, stationKw) {
@@ -1910,19 +2035,19 @@ function computePlan() {
     if (!gpxPoints.length || !BATT_KWH) return null;
     const soc0 = predictSoc(positionKm, 0);
     if (soc0 === null) return null;
-    const c = currentConso() / BATT_KWH;       // % de batterie par km
     const endKm = gpxPoints[gpxPoints.length - 1].km;
     const stages = stageStations().filter(s => s.km >= positionKm);
     const nodes = [];
     let km = positionKm, soc = soc0, backDetour = 0, t = 0;
     stages.forEach((s, i) => {
         const dist = (s.km - km) + backDetour + s.detour;
-        const socArr = soc - dist * c;
+        const socArr = soc - socTrace(km, s.km) - socFlat(backDetour + s.detour);
         const next = stages[i + 1];
         const nextD = next ? (next.km - s.km) + s.detour + next.detour : (endKm - s.km) + s.detour;
+        const nextCost = next ? socTrace(s.km, next.km) + socFlat(s.detour + next.detour) : socTrace(s.km, endKm) + socFlat(s.detour);
         // SoC visé à l'arrivée suivante : réglage « arrêts » ; réglage « destination » pour la dernière.
         const nextTarget = next ? SOC_RESERVE : SOC_ARR_DEST;
-        const need = Math.ceil(nextTarget + nextD * c);
+        const need = Math.ceil(nextTarget + nextCost);
         // Fin de charge saisie à la main : suivie à la lettre (jusqu'à 100 %), quel que soit le mode.
         const depManual = stageDep[String(s.id)] !== undefined;
         const socDep = depManual ? Math.max(socArr, Math.min(stageDep[String(s.id)], 100))
@@ -1936,7 +2061,7 @@ function computePlan() {
         km = s.km; soc = socDep; backDetour = s.detour;
     });
     t += travelMs(km, endKm);
-    const endSoc = soc - ((endKm - km) + backDetour) * c;
+    const endSoc = soc - socTrace(km, endKm) - socFlat(backDetour);
     return { nodes, endKm, endSoc, endMs: t, startSoc: soc0 };
 }
 // SoC prévu à une station quelconque, en tenant compte des recharges prévues avant elle.
@@ -1945,7 +2070,7 @@ function predictSocPlanned(km, detour, plan) {
     let n = null;
     for (const x of plan.nodes) if (x.km < km) n = x;
     if (!n) return predictSoc(km, detour);
-    return n.socDep - ((km - n.km) + n.s.detour + (detour || 0)) * currentConso() / BATT_KWH;
+    return n.socDep - socTrace(n.km, km) - socFlat(n.s.detour + (detour || 0));
 }
 function socPillHtml(km, detour, plan) {
     return socPillFromValue(predictSocPlanned(km, detour, plan));
@@ -1963,14 +2088,17 @@ function updateBattStatus(msg) {
     const el = document.getElementById('battStatus');
     if (!el) return;
     if (msg) { el.textContent = msg; return; }
-    const f = consoFit();
-    const src = f ? `mesurée sur ${Math.round(f.km)} km GPS` + (f.full ? '' : `, brute ${f.raw.toFixed(1)}`)
-                  : (consoCalib !== null ? 'dernière mesure' : 'par défaut');
-    el.textContent = `${socReadings.length} relevé(s) · conso ${currentConso().toFixed(1)} kWh/100 km (${src})`;
+    const f = ratioFit();
+    const src = f ? `mesuré sur ${Math.round(f.km)} km` + (f.full ? '' : `, brut ×${f.raw.toFixed(2)}`)
+                  : (ratioCalib !== null ? 'dernière mesure' : 'modèle seul');
+    const relief = gpxPoints.length ? (traceHasEle ? ` · relief +${Math.round(traceClimbM)} m` : ' · sans relief') : '';
+    el.textContent = `${socReadings.length} relevé(s) · facteur ×${currentRatio().toFixed(2)} (${src}) · ≈ ${currentConso().toFixed(1)} kWh/100 km à 90 km/h${relief}`;
 }
 function onBattChange() {
     BATT_KWH = parseFloat(document.getElementById('battKwhInput').value) || 0;
     CONSO_DEFAUT = parseFloat(document.getElementById('consoDefInput').value) || 18;
+    MASSE_KG = Math.max(500, parseFloat(document.getElementById('masseInput').value) || 1500);
+    buildEnergyModel();
     P_CHARGE_KW = parseFloat(document.getElementById('pChargeInput').value) || 0;
     SOC_CIBLE = Math.min(100, Math.max(20, parseFloat(document.getElementById('socCibleInput').value) || 80));
     SOC_RESERVE = Math.max(0, parseFloat(document.getElementById('socReserveInput').value) || 0);
@@ -1987,19 +2115,21 @@ function onBattChange() {
 function recordSoc(soc) {
     if (!BATT_KWH) return "Renseignez d'abord la capacité utile.";
     if (isNaN(soc) || soc < 0 || soc > 100) return 'SoC invalide (0 à 100).';
-    socUndo = { readings: socReadings.slice(), consoCalib: consoCalib };
+    socUndo = { readings: socReadings.slice(), ratioCalib: ratioCalib };
     const km = positionKm;
     // Retour en arrière sur la trace, ou même endroit (même km de trace ET compteur GPS quasi inchangé) :
     // on écarte les relevés postérieurs ou égaux. Même km de trace mais GPS avancé = détour : on garde.
     socReadings = socReadings.filter(r => r.km < km || (r.km <= km + 0.05 && odoKm - r.odo >= 0.2));
     const last = socReadings[socReadings.length - 1];
+    const m = modelCounterNow(last);                 // compteur d'énergie modèle à cet endroit
     if (last && soc > last.soc) { // SoC en hausse = recharge : on repart d'un nouvel ancrage
-        const m = measuredConso();
-        if (m !== null) consoCalib = m;
+        const f = ratioFit();
+        if (f) ratioCalib = f.ratio;
         socReadings = [];
     }
-    socReadings.push({ soc, km, odo: odoKm });
-    log("SOC", `Relevé ${soc} % au km ${km.toFixed(1)} · conso ${currentConso().toFixed(1)} kWh/100 km`);
+    socReadings.push({ soc, km, odo: odoKm, m, t: Date.now() });
+    log("SOC", `Relevé ${soc} % au km ${km.toFixed(1)} · facteur ×${currentRatio().toFixed(2)} (≈ ${currentConso().toFixed(1)} kWh/100 km à 90 km/h)`);
+    saveSuivi();
     updateBattStatus();
     renderList(positionKm);
     prefillSoc();
@@ -2025,9 +2155,10 @@ function validateSocBar() {
 function undoLastSocReading() {
     if (!socUndo) return;
     socReadings = socUndo.readings;
-    consoCalib = socUndo.consoCalib;
+    ratioCalib = socUndo.ratioCalib;
     socUndo = null;
     log("SOC", "Dernier relevé annulé.");
+    saveSuivi();
     updateBattStatus();
     renderList(positionKm);
 }
@@ -2080,9 +2211,91 @@ function setPlanAuto(v) {
 function resetSocReadings() {
     socUndo = null;
     socReadings = [];
-    consoCalib = null;
+    ratioCalib = null;
+    saveSuivi();
     updateBattStatus();
     renderList(positionKm);
+}
+
+/* ===================== SAUVEGARDE DU SUIVI BATTERIE =====================
+   Les relevés de SoC, le facteur mesuré et le compteur GPS sont enregistrés pour la trace en cours : si Android
+   ferme l'application en arrière-plan (ou si la page est rechargée), un bandeau propose de reprendre le suivi
+   à la réouverture de la même trace, tant que le dernier enregistrement date de moins de SUIVI_MAX_AGE_H heures. */
+const SUIVI_KEY = 'roadbook_suivi';
+const SUIVI_MAX_AGE_H = 12;
+const SUIVI_SAVE_EVERY_MS = 30000;
+let lastSuiviSave = 0;
+let pendingSuivi = null;
+
+function saveSuivi() {
+    if (!currentTraceKey || pendingSuivi) return;   // tant qu'une reprise est proposée, on n'écrase pas la sauvegarde
+    lastSuiviSave = Date.now();
+    try {
+        if (!socReadings.length && ratioCalib === null) { localStorage.removeItem(SUIVI_KEY); return; }
+        localStorage.setItem(SUIVI_KEY, JSON.stringify({
+            v: 1, traceKey: currentTraceKey, ts: lastSuiviSave,
+            readings: socReadings, ratioCalib, odoKm, positionKm
+        }));
+    } catch (err) {
+        log("SOC", "Échec de sauvegarde du suivi : " + err.message, true);
+    }
+}
+function fmtAgo(ms) {
+    const min = Math.round(ms / 60000);
+    if (min < 1) return "à l'instant";
+    if (min < 60) return `il y a ${min} min`;
+    return `il y a ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+}
+function showResumeBanner(text) {
+    const b = document.getElementById('resumeBanner');
+    if (!b) return;
+    document.getElementById('resumeText').textContent = text || '';
+    b.hidden = !text;
+    if (sheetState === 'low') setSheetState('low');   // la hauteur de la zone épinglée vient de changer
+}
+// Appelée au chargement d'une trace : propose de reprendre un suivi interrompu sur cette même trace.
+function checkResumeSuivi() {
+    pendingSuivi = null;
+    showResumeBanner('');
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(SUIVI_KEY) || 'null'); } catch (err) { return; }
+    if (!s || s.traceKey !== currentTraceKey || !Array.isArray(s.readings) || !s.readings.length) return;
+    const age = Date.now() - (s.ts || 0);
+    if (age > SUIVI_MAX_AGE_H * 3600000) { try { localStorage.removeItem(SUIVI_KEY); } catch (e) {} return; }
+    const last = s.readings[s.readings.length - 1];
+    pendingSuivi = s;
+    showResumeBanner(`Suivi batterie interrompu ${fmtAgo(age)} : ${Math.round(last.soc)} % au km ${Math.round(last.km)}.`);
+    log("SOC", `Suivi batterie sauvegardé trouvé pour cette trace (${s.readings.length} relevé(s), ${fmtAgo(age)}).`);
+}
+function resumeSuivi() {
+    const s = pendingSuivi;
+    if (!s) return;
+    pendingSuivi = null;
+    // Le compteur GPS repart de zéro à chaque ouverture : on décale les anciens relevés pour qu'ils restent
+    // comparables au compteur actuel (la distance roulée app fermée est couverte par les km de trace).
+    const delta = odoKm - (s.odoKm || 0);
+    socReadings = s.readings
+        .filter(r => Number.isFinite(r.soc) && Number.isFinite(r.km))
+        .map(r => ({ soc: r.soc, km: r.km, odo: (r.odo || 0) + delta, m: Number.isFinite(r.m) ? r.m : 0, t: r.t || s.ts }));
+    ratioCalib = Number.isFinite(s.ratioCalib) ? s.ratioCalib : null;
+    socUndo = null;
+    // Sans GPS actif, on replace aussi la position sur la trace là où le suivi s'était arrêté.
+    if (!isNavTracking() && Number.isFinite(s.positionKm) && s.positionKm > positionKm) {
+        positionKm = s.positionKm;
+        document.getElementById('kmInput').value = Math.round(positionKm);
+        updateTraceDisplay(positionKm);
+    }
+    showResumeBanner('');
+    log("SOC", `Suivi repris : ${socReadings.length} relevé(s), facteur ×${currentRatio().toFixed(2)}.`);
+    saveSuivi();
+    updateBattStatus();
+    renderList(positionKm);
+}
+function dismissResume() {
+    pendingSuivi = null;
+    showResumeBanner('');
+    try { localStorage.removeItem(SUIVI_KEY); } catch (e) {}
+    log("SOC", "Suivi sauvegardé ignoré.");
 }
 
 /* ===================== EXPORT JSON ===================== */
@@ -2144,7 +2357,11 @@ function exportItineraryInner() {
             distance: totalM, time: timeMs, points_encoded: false,
             bbox: [Math.min(...gpxPoints.map(p => p.lon)), Math.min(...gpxPoints.map(p => p.lat)),
                    Math.max(...gpxPoints.map(p => p.lon)), Math.max(...gpxPoints.map(p => p.lat))],
-            points: { type: 'LineString', coordinates: gpxPoints.map(p => [Math.round(p.lon * 1e6) / 1e6, Math.round(p.lat * 1e6) / 1e6]) },
+            points: { type: 'LineString', coordinates: gpxPoints.map(p => {
+                const c = [Math.round(p.lon * 1e6) / 1e6, Math.round(p.lat * 1e6) / 1e6];
+                if (Number.isFinite(p.ele)) c.push(Math.round(p.ele * 10) / 10);
+                return c;
+            }) },
             instructions: instr, details: {}
         }];
     }
@@ -2156,7 +2373,8 @@ function exportItineraryInner() {
             version: 2, exportedAt: new Date().toISOString(), traceName: currentTraceName || null,
             vehicle: {
                 batteryUsableKwh: BATT_KWH || null,
-                consumptionKwhPer100km: r1(currentConso()), stopOverheadMin: STOP_OVERHEAD_MIN, detourKmh: DETOUR_KMH,
+                consumptionKwhPer100km: r1(currentConso()), consumptionRefKwhPer100km: CONSO_DEFAUT, refSpeedKmh: V_REF_KMH,
+                correctionFactor: Math.round(currentRatio() * 1000) / 1000, massKg: MASSE_KG, stopOverheadMin: STOP_OVERHEAD_MIN, detourKmh: DETOUR_KMH,
                 chargePowerAvg10to80Kw: P_CHARGE_KW || null,
                 targetSocPct: SOC_CIBLE, reserveSocPct: SOC_RESERVE, arrivalStopSocPct: SOC_RESERVE, arrivalDestinationSocPct: SOC_ARR_DEST, chargeMode: PLAN_AUTO ? 'auto' : 'fixed'
             },
@@ -2249,7 +2467,6 @@ function stopCostMs(n, socArr, socDep) {
 // Retourne { ids, costMs } (ids dans l'ordre du trajet, éventuellement vide) ou null si aucun plan n'atteint l'arrivée avec la réserve R.
 function optimizeStops(soc0, R, Rend) {
     if (Rend === undefined) Rend = R;
-    const c = currentConso() / BATT_KWH;       // % de batterie par km
     const endKm = gpxPoints[gpxPoints.length - 1].km;
     const cand = globalData.filter(s => s.km > positionKm && s.km < endKm && s.dispo !== 0 && s.pwr > 0);
     const N = [{ start: true, km: positionKm, detour: 0 }, ...cand, { end: true, km: endKm, detour: 0 }];
@@ -2262,14 +2479,15 @@ function optimizeStops(soc0, R, Rend) {
         for (const [key, st] of states[i]) {
             for (let j = i + 1; j <= last; j++) {
                 const nj = N[j];
-                if ((nj.km - ni.km) * c > 100) break;      // hors de portée même avec une batterie pleine
-                const d = (nj.km - ni.km) + ni.detour + nj.detour;
+                const legSoc = socTrace(ni.km, nj.km);
+                if (legSoc > 115) break;                   // hors de portée même avec une batterie pleine (marge : descentes plus loin)
+                const d = legSoc + socFlat(ni.detour + nj.detour);   // coût du tronçon en points de SoC
                 let dep = st.a;
                 if (i > 0) {
-                    const need = Math.ceil((j === last ? Rend : R) + d * c);
+                    const need = Math.ceil((j === last ? Rend : R) + d);
                     dep = Math.max(st.a, PLAN_AUTO ? Math.min(need, SOC_CIBLE) : SOC_CIBLE);
                 }
-                const arr = dep - d * c;
+                const arr = dep - d;
                 if (arr < (j === last ? Rend : R) - 1e-9) continue;
                 const cost = st.cost + (i > 0 ? stopCostMs(ni, st.a, dep) : 0);
                 const k = j === last ? 'e' : String(Math.round(arr));
@@ -2390,7 +2608,8 @@ function processTraceContent(content, filename) {
     importedStops = [];
     importedRaw = null;
     traceHasTime = false;
-    socReadings = []; consoCalib = null; socUndo = null; updateBattStatus();
+    socReadings = []; ratioCalib = null; socUndo = null; traceHasEle = false; energyCum = [];
+    updateBattStatus();
     globalData = []; // les stations de la trace précédente (km/étapes) ne doivent pas survivre
 
     if (filename.endsWith('.json') || filename.endsWith('.geojson') || content.trim().startsWith('{')) {
@@ -2419,6 +2638,9 @@ function processTraceContent(content, filename) {
     currentTraceName = filename || '';
     loadStages();
     loadStageDep();
+    buildEnergyModel();
+    checkResumeSuivi();
+    updateBattStatus();
     syncStationMarkers([]);
     resolveTripPlaces();
 
@@ -2514,8 +2736,10 @@ function parseGPXTrace(xmlString) {
     for(let i=0; i<trkpts.length; i++) {
         let lat = parseFloat(trkpts[i].getAttribute("lat"));
         let lon = parseFloat(trkpts[i].getAttribute("lon"));
+        const eleEl = trkpts[i].getElementsByTagName("ele")[0];
+        const ele = eleEl ? parseFloat(eleEl.textContent) : NaN;
         if(prev) km += distanceHaversine(prev.lat, prev.lon, lat, lon);
-        gpxPoints.push({lat, lon, km});
+        gpxPoints.push(Number.isFinite(ele) ? {lat, lon, km, ele} : {lat, lon, km});
         prev = {lat, lon};
     }
 }
@@ -2562,7 +2786,7 @@ function parseJSONTrace(jsonString) {
             // --- Format GraphHopper (seul format JSON supporté) ---
             log("IMPORT", "Analyse au format GraphHopper...");
             const path = data.paths[0];
-            coords = (path.points && path.points.coordinates || []).map(([lon, lat]) => [lat, lon]);
+            coords = (path.points && path.points.coordinates || []).map(([lon, lat, ele]) => [lat, lon, ele]);
             totalTimeMs = path.time || 0;
 
             (path.instructions || []).forEach((step, i) => {
@@ -2588,15 +2812,15 @@ function parseJSONTrace(jsonString) {
         else if (data.features && data.features[0] && data.features[0].geometry) {
             const geom = data.features[0].geometry;
             if (geom.type === "LineString") {
-                coords = geom.coordinates.map(c => [c[1], c[0]]);
+                coords = geom.coordinates.map(c => [c[1], c[0], c[2]]);
             }
         }
 
         let km = 0, prev = null;
         coords.forEach(pt => {
-            let lat = pt[0], lon = pt[1];
+            let lat = pt[0], lon = pt[1], ele = pt[2];
             if (prev) km += distanceHaversine(prev.lat, prev.lon, lat, lon);
-            gpxPoints.push({ lat, lon, km });
+            gpxPoints.push(Number.isFinite(ele) ? { lat, lon, km, ele } : { lat, lon, km });
             prev = { lat, lon };
         });
 
