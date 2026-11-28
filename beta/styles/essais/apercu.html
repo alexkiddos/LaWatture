@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai de style — ligne centrale</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; font-family: -apple-system, 'Inter', sans-serif; }
+  #map { position: absolute; inset: 0; }
+  .barre { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; gap: 6px;
+           background: rgba(255,255,255,.95); padding: 6px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+  .barre button { border: 1px solid #ccc; background: #fff; border-radius: 7px; padding: 7px 12px; font-size: 14px; }
+  .barre button.on { background: #0B72E7; color: #fff; border-color: #0B72E7; }
+</style>
+</head>
+<body>
+<div class="barre">
+  <button id="b-essai-jour" class="on" onclick="charger('essai', 'jour')">Essai jour</button>
+  <button id="b-essai-nuit" onclick="charger('essai', 'nuit')">Essai nuit</button>
+  <button id="b-actuel-jour" onclick="charger('actuel', 'jour')">Actuel</button>
+</div>
+<div id="map"></div>
+<script>
+  const URLS = {
+    essai: (m) => `./essai-centre-${m}.json`,
+    actuel: (m) => `../lawatture-${m}.json`,
+  };
+  const map = new maplibregl.Map({ container: 'map', style: URLS.essai('jour'), center: [4.85, 45.75], zoom: 10, hash: true });
+  map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+  async function charger(quoi, mode) {
+    document.querySelectorAll('.barre button').forEach(b => b.classList.toggle('on', b.id === `b-${quoi}-${mode}`));
+    const st = await (await fetch(URLS[quoi](mode))).json();
+    // sprite relatif du style « actuel » -> absolu
+    if (Array.isArray(st.sprite)) st.sprite.forEach(s => { s.url = new URL(s.url.replace('./styles/', '../'), location.href).href; });
+    map.setStyle(st);
+  }
+</script>
+</body>
+</html>
