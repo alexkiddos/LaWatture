@@ -114,7 +114,7 @@ L'énergie de chaque tronçon de la trace est calculée à partir de quatre rég
 - **Facteur de correction mesuré** : les relevés de SoC (manuels ou OBD) sont comparés au compteur d'énergie du modèle. La pente (moindres carrés sur les 50 derniers km) donne un facteur réel / modèle, mélangé au facteur connu avant selon la distance mesurée. Il absorbe le vent, la température, le chauffage, le style de conduite ou une conso de référence mal réglée, sans qu'une montée déjà passée rende pessimiste la prévision d'une portion plate. Il est conservé après une recharge.
 - Les détours trace → borne sont comptés au plat, à la vitesse de détour réglée.
 
-Si le serveur GraphHopper n'a pas de modèle de terrain (erreur « Elevation not supported »), GeoRouter recalcule sans altitude et ne la redemande pas pendant 7 jours.
+Si le serveur GraphHopper n'a pas de modèle de terrain (erreur « Elevation not supported »), GeoRouter recalcule sans altitude et ne la redemande qu'à la prochaine ouverture de l'app.
 
 ---
 

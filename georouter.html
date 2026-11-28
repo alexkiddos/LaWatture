@@ -2327,10 +2327,10 @@
         const t0 = performance.now();
         let { response, data } = await postRoute(payload);
 
-        // Serveur sans données d'altitude : on recalcule sans, et on ne redemande pas avant ELEVATION_RETRY_DAYS.
+        // Serveur sans données d'altitude : on recalcule sans, et on ne redemande plus jusqu'à la prochaine ouverture de l'app.
         if (!response.ok && payload.elevation && /elevation/i.test((data && data.message) || '')) {
           log('ROUTE', `Altitudes non disponibles sur le serveur (${data.message}) : calcul sans relief.`, true);
-          try { localStorage.setItem(ELEVATION_OFF_KEY, String(Date.now())); } catch (e) {}
+          try { sessionStorage.setItem(ELEVATION_OFF_KEY, '1'); } catch (e) {}
           payload.elevation = false;
           ({ response, data } = await postRoute(payload));
         }
@@ -2363,14 +2363,12 @@
       return { response, data };
     }
 
-    // Altitudes demandées au serveur, sauf s'il les a refusées récemment (serveur sans modèle de terrain).
+    // Altitudes demandées au serveur, sauf s'il les a déjà refusées depuis l'ouverture de l'app (serveur sans
+    // modèle de terrain). Mémorisé pour la session seulement : dès que le serveur est configuré, le relief revient
+    // à la réouverture suivante.
     const ELEVATION_OFF_KEY = 'georouter_elevation_off';
-    const ELEVATION_RETRY_DAYS = 7;
     function elevationWanted() {
-      try {
-        const off = parseInt(localStorage.getItem(ELEVATION_OFF_KEY) || '0', 10);
-        return !(off && Date.now() - off < ELEVATION_RETRY_DAYS * 86400000);
-      } catch (e) { return true; }
+      try { return sessionStorage.getItem(ELEVATION_OFF_KEY) !== '1'; } catch (e) { return true; }
     }
 
     async function processRouteResponse(path, opts = {}) {
