@@ -1774,7 +1774,19 @@
     // (le panneau s'agrandit quand un champ prend le focus) déclenche aussi « movestart », ce qui
     // retirait aussitôt le focus du champ de saisie.
     map.on('movestart dragstart', (e) => { if (e && e.originalEvent) closeAllSuggestions(); });
-    document.getElementById('sheetBody').addEventListener('scroll', closeAllSuggestions, { passive: true });
+    // Fermeture des suggestions quand l'utilisateur fait défiler le panneau (doigt, molette) — et non sur
+    // l'événement « scroll » : sur smartphone, le navigateur fait défiler le panneau tout seul à chaque
+    // lettre tapée pour garder le champ visible au-dessus du clavier, ce qui retirait le focus (le clavier
+    // se refermait à chaque lettre).
+    {
+      const sb = document.getElementById('sheetBody');
+      let touchY = null;
+      sb.addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
+      sb.addEventListener('touchmove', (e) => {
+        if (touchY !== null && Math.abs(e.touches[0].clientY - touchY) > 8) { touchY = null; closeAllSuggestions(); }
+      }, { passive: true });
+      sb.addEventListener('wheel', closeAllSuggestions, { passive: true });
+    }
 
     map.on('click', function(e) {
       closeAllSuggestions();
