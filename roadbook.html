@@ -3154,8 +3154,8 @@ function processTraceContent(content, filename) {
 
     const allCoords = gpxPoints.map(p => [p.lat, p.lon]);
 
-    gpxLineFuture = LW.polyline(allCoords, {id: 'trace-future', z: 400, color: '#0B72E7', weight: 4, opacity: 1.0}).addTo(map);
-    gpxLinePast = LW.polyline([], {id: 'trace-past', z: 401, color: '#16a34a', weight: 4, opacity: 0.5}).addTo(map);
+    gpxLineFuture = LW.polyline(allCoords, {id: 'trace-future', before: 'top', z: 400, color: '#0B72E7', weight: 4, opacity: 1.0}).addTo(map);
+    gpxLinePast = LW.polyline([], {id: 'trace-past', before: 'top', z: 401, color: '#16a34a', weight: 4, opacity: 0.5}).addTo(map);
 
     // Épingles de départ (verte) et d'arrivée (rouge, damier)
     const pinFirst = gpxPoints[0], pinLast = gpxPoints[gpxPoints.length - 1];

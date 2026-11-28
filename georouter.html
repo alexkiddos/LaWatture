@@ -1227,8 +1227,8 @@
     map.on('themechange', (e) => log('CARTE', `Fond de carte ${e.mode} appliqué.`));
     map.on('error', (e) => log('CARTE', e.message, true));
 
-    // Ordre d'empilement des surcouches (z croissant = au-dessus) : péages < tracé < surbrillance péage ;
-    // les bornes IRVE passent au-dessus des noms de lieux pour rester cliquables.
+    // Ordre d'empilement des surcouches (z croissant = au-dessus) : péages < tracé < surbrillance péage < bornes IRVE.
+    // Toutes passent au-dessus des noms de lieux et numéros de routes : le texte du fond ne masque jamais le tracé.
 
     /* --- SURCOUCHE TRONÇONS PAYANTS (GEOJSON, rendu Canvas) ---
        Rendu en Canvas plutôt que SVG (défaut Leaflet) : nettement plus
@@ -1237,7 +1237,7 @@
        Chargée À LA DEMANDE uniquement (pas au démarrage) : soit quand
        l'utilisateur active la couche "Routes payantes" dans le menu calques,
        soit dès qu'un calcul d'itinéraire a besoin du coût péage. */
-    const tollLayer = LW.geojson({ id: 'toll', z: 350, layers: [{ type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    const tollLayer = LW.geojson({ id: 'toll', before: 'top', z: 350, layers: [{ type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': '#ff00ff', 'line-width': 5, 'line-opacity': 0.9 } }] });   // fuchsia : distinct du rose des autoroutes
 
     /* --- SURCOUCHE BORNES DE RECHARGE (IRVE) ---
@@ -1753,7 +1753,7 @@
     }
     let markers = [];
     let routeLayer = null;
-    let peageHighlightLayer = LW.polyline([], { id: 'peage-highlight', z: 420, color: '#ff1493', weight: 7, opacity: routeOpacity }); // portions payantes réellement empruntées, en surbrillance sur le tracé (même principe que gpxLinePast dans Roadbook VE)
+    let peageHighlightLayer = LW.polyline([], { id: 'peage-highlight', before: 'top', z: 420, color: '#ff1493', weight: 7, opacity: routeOpacity }); // portions payantes réellement empruntées, en surbrillance sur le tracé (même principe que gpxLinePast dans Roadbook VE)
     let decodedRouteCoords = [];
     let routeSummary = null;
     let currentPath = null;        // path GraphHopper courant (instructions, details, points)
@@ -2375,11 +2375,11 @@
       decodedRouteCoords = (path.points.coordinates || []).map(([lon, lat]) => [lat, lon]); // -> [lat,lng]
 
       if (routeLayer) map.removeLayer(routeLayer);
-      routeLayer = LW.polyline(decodedRouteCoords, { id: 'route', z: 400, color: '#2980b9', weight: 6, opacity: routeOpacity }).addTo(map);
+      routeLayer = LW.polyline(decodedRouteCoords, { id: 'route', before: 'top', z: 400, color: '#2980b9', weight: 6, opacity: routeOpacity }).addTo(map);
 
       // Zone de clic invisible, plus large que le trait : confortable au doigt
       if (routeHitLayer) map.removeLayer(routeHitLayer);
-      routeHitLayer = LW.polyline(decodedRouteCoords, { id: 'route-hit', z: 410, color: '#000', weight: 24, opacity: 0 })
+      routeHitLayer = LW.polyline(decodedRouteCoords, { id: 'route-hit', before: 'top', z: 410, color: '#000', weight: 24, opacity: 0 })
         .addTo(map)
         .on('click', onRouteClick);
       if (peageHighlightLayer && map.hasLayer(peageHighlightLayer)) peageHighlightLayer.bringToFront();
