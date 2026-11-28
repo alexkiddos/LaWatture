@@ -421,18 +421,6 @@
       .tn-km { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 14px; white-space: nowrap; }
       .tn-time { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; }
       .trip-leg { margin-left: 22px; padding: 4px 0 4px 14px; border-left: 2px dashed var(--line-strong); font-size: 11.5px; font-weight: 600; color: var(--muted); }
-      .user-loc-icon { background: transparent !important; border: none !important; }
-      .user-loc-wrap { transition: transform 0.2s ease-out; position: relative; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; }
-      .user-loc-arrow { position: relative; width: 31px; height: 31px; will-change: transform; }
-      .user-loc-disc { position: absolute; inset: 0; border-radius: 50%; background: rgba(27,94,224,0.62); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
-      .user-loc-disc::after { content: ''; position: absolute; inset: 24%; border-radius: 50%; background: rgba(255,255,255,0.12); }
-      .user-loc-halo { position: absolute; inset: 0; border-radius: 50%; background: rgba(11,114,231,0.35); animation: ulPulse 2s ease-out infinite; }
-      .user-loc-wrap.st-off .user-loc-disc { background: rgba(245,158,11,0.68); }
-      .user-loc-wrap.st-off .user-loc-halo { background: rgba(245,158,11,0.35); }
-      .user-loc-wrap.st-poor .user-loc-disc { background: rgba(120,130,148,0.68); }
-      .user-loc-wrap.st-poor .user-loc-halo { background: rgba(138,148,166,0.35); }
-      @keyframes ulPulse { 0% { transform: scale(0.6); opacity: 0.8; } 100% { transform: scale(1.7); opacity: 0; } }
-      @media (prefers-reduced-motion: reduce) { .user-loc-halo { animation: none; } }
       .brouter-ctrl-btn.follow-paused { background-color: #F59E0B !important; color: #fff !important; }
     </style>
 </head>
@@ -1450,7 +1438,6 @@ function initMap() {
     // Suivi : un geste de l'utilisateur met le recentrage auto en pause (bouton orange = appuyer pour recentrer)
     map.on('dragstart', () => pauseFollow(true));
     map.on('dragend', () => { if (followPaused) pauseFollow(false); });
-    map.on('zoom zoomend', updateCursorScale);
     map.on('zoomstart', (e) => {
         if (isNavTracking() && e.originalEvent && Date.now() > navZoomGuardUntil) { userZoomOverride = true; pauseFollow(false); }
     });
@@ -1463,7 +1450,7 @@ function initMap() {
         if (navOrient !== 'north') setNavOrient('north', true);
         log("MAP", "Orientation libre : la carte garde l'orientation choisie à la main (boussole pour remettre le nord en haut).");
     });
-    map.on('rotate', () => { if (arrowEl) arrowEl.style.transform = `rotate(${currentArrowRotation - map.getBearing()}deg)`; updateOrientBtn(); });
+    map.on('rotate', updateOrientBtn);
     map.on('pitch', updateOrientBtn);
 
     log("INIT", "Carte MapLibre initialisée (fond vectoriel OpenFreeMap).");
@@ -1718,7 +1705,7 @@ let lastIdx = 0, lastDrawnKm = -1, navSnapped = false, navStateCur = '';
 let followPaused = false, followResumeTimer = null, userZoomOverride = false, navZoomGuardUntil = 0, lastZoomChangeMs = 0;
 let navFrom = null, navTo = null, navShown = null, navT0 = 0, navDur = 1000, navRaf = null, navLastT = 0;
 let headingTarget = 0, headingTau = 150, headingInit = false, navSpeedKmh = null, lastFixMs = 0, navFirstFix = true;
-let wrapEl = null, arrowEl = null, accCircle = null, gpxLatLngs = [], gpxLatLngsSrc = null;
+let accCircle = null, gpxLatLngs = [], gpxLatLngsSrc = null;
 
 function isNavTracking() { return isAutoTrack || isSimulating; }
 
@@ -1998,30 +1985,79 @@ function shortestAngleDelta(fromDeg, toDeg) {
     if (diff < -180) diff += 360;
     return diff;
 }
+/* --- Curseur de position, dessiné par la carte (couche WebGL) ---
+   Disque opaque (bleu sur le tracé, orange hors tracé, gris si GPS imprécis) à liseré blanc, avec une
+   flèche blanche inscrite qui pointe vers le cap. Orienté et couché sur la carte par MapLibre : il tourne
+   avec elle et suit la perspective en 3D. Taille selon le zoom définie dans le style de la couche.
+   Halo discret dessous, qui ne pulse que hors guidage. */
+const PUCK_COLORS = { track: '#1B5EE0', off: '#E08A00', poor: '#7A8394' };
+function makePuckImage(color) {
+    const pr = 2, size = 46, c = document.createElement('canvas');
+    c.width = c.height = size * pr;
+    const g = c.getContext('2d'); g.scale(pr, pr);
+    const m = size / 2;
+    g.beginPath(); g.arc(m, m, 19, 0, Math.PI * 2);
+    g.fillStyle = color; g.fill();
+    g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
+    // flèche de navigation inscrite dans le disque, pointe vers le haut (= cap 0°, rotation par la carte)
+    g.beginPath(); g.moveTo(m, m - 12); g.lineTo(m + 8.5, m + 10); g.lineTo(m, m + 5); g.lineTo(m - 8.5, m + 10); g.closePath();
+    g.fillStyle = '#fff'; g.fill();
+    const img = g.getImageData(0, 0, c.width, c.height);
+    return { width: img.width, height: img.height, data: img.data, pixelRatio: pr };
+}
+const PUCK_SIZE = ['interpolate', ['linear'], ['zoom'], 7, 0.45, 13, 1];   // zooms MapLibre (= 8 et 14 habituels)
+const PUCK_HALO_R = ['interpolate', ['linear'], ['zoom'], 7, 12, 13, 26];
 function ensureUserMarker(lat, lng) {
     if (userMarker) return;
-    const html = `<div class="user-loc-wrap"><div class="user-loc-halo"></div><div class="user-loc-disc"></div><svg class="user-loc-arrow" viewBox="0 0.7 24 24"><path fill="#fff" d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg></div>`;
-    userMarker = LW.marker([lat, lng], { html, className: 'user-loc-icon', zIndex: 2000, interactive: false }).addTo(map);
-    const el = userMarker.getElement();
-    wrapEl = el.querySelector('.user-loc-wrap'); arrowEl = el.querySelector('.user-loc-arrow');
-    arrowEl.style.transform = `rotate(${currentArrowRotation - map.getBearing()}deg)`;
-    navShown = { lat, lng }; navStateCur = '';
-    updateCursorScale();
+    navShown = { lat, lng }; navStateCur = 'track';
+    userMarker = LW.geojson({
+        id: 'user-puck', before: 'top', z: 900,
+        images: { 'puck-track': () => makePuckImage(PUCK_COLORS.track), 'puck-off': () => makePuckImage(PUCK_COLORS.off), 'puck-poor': () => makePuckImage(PUCK_COLORS.poor) },
+        layers: [
+            { type: 'circle', paint: {
+                'circle-radius': PUCK_HALO_R, 'circle-pitch-alignment': 'map', 'circle-pitch-scale': 'map',
+                'circle-color': ['match', ['get', 'st'], 'off', PUCK_COLORS.off, 'poor', PUCK_COLORS.poor, PUCK_COLORS.track],
+                'circle-opacity': 0.22 } },
+            { type: 'symbol', layout: {
+                'icon-image': ['match', ['get', 'st'], 'off', 'puck-off', 'poor', 'puck-poor', 'puck-track'],
+                'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
+                'icon-size': PUCK_SIZE, 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
+        ],
+    }).addTo(map);
+    updatePuck();
+    startPuckPulse();
+}
+// Position, cap et état du curseur -> source GeoJSON (une seule entité)
+function updatePuck() {
+    if (!userMarker || !navShown) return;
+    userMarker.setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [navShown.lng, navShown.lat] },
+        properties: { rot: currentArrowRotation, st: navStateCur === 'off' ? 'off' : navStateCur === 'poor' ? 'poor' : 'track' } });
 }
 // 'track' / 'free' : bleu ; 'off' (hors tracé) : orange ; 'poor' (GPS imprécis) : gris
 function setNavState(state) {
-    if (!wrapEl || state === navStateCur) return;
+    if (!userMarker || state === navStateCur) return;
     navStateCur = state;
-    wrapEl.classList.toggle('st-off', state === 'off');
-    wrapEl.classList.toggle('st-poor', state === 'poor');
+    updatePuck();
 }
-// Taille du curseur selon le zoom : 100 % (42 px) à partir du zoom 14, décroît linéairement jusqu'à 45 % (≈ 19 px) au zoom 8 et en dessous
-const CURSOR_ZOOM_FULL = 14, CURSOR_ZOOM_MIN = 8, CURSOR_SCALE_MIN = 0.45;
-function updateCursorScale() {
-    if (!wrapEl || !map) return;
-    const t = Math.max(0, Math.min(1, (map.getZoom() - CURSOR_ZOOM_MIN) / (CURSOR_ZOOM_FULL - CURSOR_ZOOM_MIN)));
-    wrapEl.style.transform = `scale(${(CURSOR_SCALE_MIN + (1 - CURSOR_SCALE_MIN) * t).toFixed(3)})`;
+// Halo pulsé, seulement hors guidage / simulation (en conduite, il distrairait)
+let puckPulseRaf = null;
+function startPuckPulse() {
+    if (puckPulseRaf || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    const loop = (t) => {
+        puckPulseRaf = null;
+        if (!userMarker || !mapReady || !map.gl.getLayer('user-puck-0')) return;
+        if (isNavTracking()) { map.gl.setPaintProperty('user-puck-0', 'circle-opacity', 0.22); map.gl.setPaintProperty('user-puck-0', 'circle-radius', PUCK_HALO_R); }
+        else {
+            const k = (t % 2000) / 2000;   // cycle de 2 s
+            map.gl.setPaintProperty('user-puck-0', 'circle-opacity', 0.35 * (1 - k));
+            map.gl.setPaintProperty('user-puck-0', 'circle-radius', ['interpolate', ['linear'], ['zoom'], 7, 10 + 8 * k, 13, 21 + 17 * k]);
+        }
+        puckPulseRaf = requestAnimationFrame(loop);
+    };
+    puckPulseRaf = requestAnimationFrame(loop);
 }
+// (ancien réglage de taille en JS : désormais porté par le style de la couche, cf. PUCK_SIZE)
+function updateCursorScale() {}
 function updateAccuracyCircle(acc) {
     if (acc > 0) {
         if (!accCircle) accCircle = LW.circle([navShown.lat, navShown.lng], { radius: acc, z: 300, color: '#0B72E7', weight: 1, opacity: 0.35, fillColor: '#0B72E7', fillOpacity: 0.08 });
@@ -2042,7 +2078,6 @@ function navFrame(now) {
     const dt = navLastT ? Math.min(now - navLastT, 100) : 16; navLastT = now;
     const k = Math.min((now - navT0) / navDur, 1);
     navShown = { lat: navFrom.lat + (navTo.lat - navFrom.lat) * k, lng: navFrom.lng + (navTo.lng - navFrom.lng) * k };
-    userMarker.setLatLng(navShown);
     if (accCircle) accCircle.setLatLng(navShown);
     // Cap : lissage exponentiel indépendant du framerate
     const dh = shortestAngleDelta(currentArrowRotation, headingTarget);
@@ -2065,7 +2100,7 @@ function navFrame(now) {
         map.setView(followCenter(navShown), null, { bearing: navCamBearing, pitch: navCamPitch });
         navRotating = false;
     }
-    if (arrowEl) arrowEl.style.transform = `rotate(${currentArrowRotation - map.getBearing()}deg)`;
+    updatePuck();   // position et cap (la carte se charge de l'orienter selon sa propre rotation)
     navRaf = (k < 1 || Math.abs(dh) > 0.3 || camMoving) ? requestAnimationFrame(navFrame) : null;
 }
 

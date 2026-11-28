@@ -373,6 +373,7 @@
       this._before = opts.before;              // 'labels' (défaut : sous les étiquettes), 'top', ou id de couche
       this._sourceOpts = opts.sourceOpts || {};
       this._z = opts.z || 0;
+      this._images = opts.images || {};       // { nom: () => ImageData } : icônes ajoutées au style (réajoutées après bascule jour/nuit)
       this._clicks = [];
     }
     _layerIds() { return this._layers.map((l, i) => this._id + (l.suffix || ('-' + i))); }
@@ -388,6 +389,9 @@
     }
     _install() {
       const gl = this._map && this._map.gl; if (!gl || !gl.getStyle()) return;
+      Object.entries(this._images).forEach(([name, make]) => {
+        if (!gl.hasImage(name)) { const img = make(); gl.addImage(name, img, { pixelRatio: img.pixelRatio || 1 }); }
+      });
       if (!gl.getSource(this._id)) gl.addSource(this._id, { type: 'geojson', data: this._data, ...this._sourceOpts });
       const before = this._beforeId();
       this._layers.forEach((l, i) => {
@@ -396,6 +400,7 @@
         const spec = { id, type: l.type, source: this._id, paint: l.paint || {}, layout: l.layout || {} };
         if (l.filter) spec.filter = l.filter;
         if (l.minzoom != null) spec.minzoom = l.minzoom;
+        if (l.maxzoom != null) spec.maxzoom = l.maxzoom;
         gl.addLayer(spec, before);
       });
     }
