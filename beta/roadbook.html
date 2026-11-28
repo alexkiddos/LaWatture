@@ -357,6 +357,9 @@
       .st-pin { width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; background: #0B72E7; border: 4px solid #16a34a; color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,0.45); }
 
       /* --- Étiquette (popup) de station, compacte pour smartphone (fond Leaflet blanc, couleurs fixes) --- */
+      .offline-trip-status { font-size: 0.78rem; color: var(--muted); line-height: 1.4; margin: 2px 2px 8px; }
+      .offline-trip-status:empty { display: none; }
+      .offline-trip-status.ok { color: var(--dispo-ok, #16a34a); }
       .st-leaflet-popup .maplibregl-popup-content { border-radius: 10px; padding: 8px 10px; line-height: 1.3; }
       .st-popup { font-family: 'Inter', sans-serif; color: #111114; }
       .st-popup .pp-op { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 5px; min-width: 0; }
@@ -678,6 +681,13 @@
 <div class="settings-actions single">
               <button type="button" class="btn-tool-wide" onclick="exportItinerary()">Exporter (JSON)</button>
             </div>
+            <div class="settings-actions single" id="offlineTripRow" hidden>
+              <button type="button" class="btn-tool-wide" id="offlineTripBtn" onclick="prepareOfflineTrip()">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>
+                Préparer le trajet hors ligne
+              </button>
+            </div>
+            <div class="offline-trip-status" id="offlineTripStatus"></div>
             <div class="settings-actions" id="settingsToolsRow" hidden>
               <button class="btn-tool-wide" onclick="handleInlineImportClick()">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
@@ -1365,6 +1375,7 @@ function initMap() {
         map.fitBounds(franceBounds, { padding: [10, 10] });
     });
     map.on('themechange', (e) => log("CARTE", `Fond de carte ${e.mode === 'nuit' ? 'nuit' : 'jour'} appliqué.`));
+    map.gl.on('sourcedata', (e) => { if (e.sourceId === 'openmaptiles' && e.isSourceLoaded && e.sourceDataType === 'metadata') checkOfflineTripVersion(); });
     map.on('error', (e) => log("CARTE", e.message, true));
 
     LW.scaleControl(map, 'bottomleft');
@@ -1760,6 +1771,120 @@ function prefetchAhead(km, lat) {
             prefetchSeen.add(key); budget--; prefetchInflight++;
             fetch(url, { credentials: 'omit' }).catch(() => {}).finally(() => { prefetchInflight--; });
         }
+    }
+}
+
+/* ===================== TRAJET HORS LIGNE (zones blanches) =====================
+   Télécharge à l'avance, dans un cache dédié, les tuiles vectorielles d'un couloir le long de la trace
+   (zooms 6 à 14 ; au-delà, MapLibre agrandit les données du zoom 14), plus les polices. Le Service
+   Worker sert ensuite ces tuiles sans réseau. Le cache est remplacé à chaque nouvelle préparation. */
+const OFFLINE_TRIP_CACHE = location.pathname.includes('/beta/') ? 'lawatture-beta-trajet' : 'lawatture-trajet';
+const OFFLINE_TRIP_KEY = 'offline_trip';
+const OFFLINE_ZMIN = 6, OFFLINE_ZMAX = 14;
+const OFFLINE_KB_PER_TILE = 25;           // estimation moyenne (campagne ≈ 10-20 Ko, ville jusqu'à 60 Ko)
+const OFFLINE_FONTS = ['Noto Sans Regular', 'Noto Sans Bold', 'Noto Sans Italic'];
+const OFFLINE_GLYPH_RANGES = ['0-255', '256-511', '8192-8447'];   // latin, accents, ponctuation (’ « » …)
+let offlineTripBusy = false;
+
+function offlineTripSetStatus(txt, ok) {
+    const el = document.getElementById('offlineTripStatus'); if (!el) return;
+    el.textContent = txt || ''; el.classList.toggle('ok', !!ok);
+}
+function offlineTripInfo() { try { return JSON.parse(localStorage.getItem(OFFLINE_TRIP_KEY) || 'null'); } catch (e) { return null; } }
+function showOfflineTripStatus() {
+    const info = offlineTripInfo();
+    if (!info || info.trace !== currentTraceKey) { offlineTripSetStatus(''); return; }
+    const d = new Date(info.date);
+    offlineTripSetStatus(`✓ Trajet disponible hors ligne : ${info.tiles} tuiles, ${info.mb.toFixed(0)} Mo, préparé le ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+        + (info.failed ? ` (${info.failed} échec(s))` : ''), true);
+    checkOfflineTripVersion();
+}
+// OpenFreeMap publie une nouvelle version des tuiles chaque semaine : si la carte affichée utilise une
+// autre version que celle du trajet préparé, les tuiles en cache ne correspondent plus.
+function checkOfflineTripVersion() {
+    const info = offlineTripInfo();
+    if (!info || info.trace !== currentTraceKey || !mapReady) return;
+    const src = map.gl.getSource('openmaptiles'), tpl = src && src.tiles && src.tiles[0];
+    if (tpl && info.tpl && tpl !== info.tpl) {
+        offlineTripSetStatus('⚠ Le fond de carte a été mis à jour depuis la préparation : relancez « Préparer le trajet hors ligne » avant de partir.');
+        log("HORS-LIGNE", "Version des tuiles différente de celle du trajet préparé : préparation à refaire.", true);
+    }
+}
+
+// Tuiles du couloir : à chaque zoom, la tuile sous chaque point échantillonné et ses 8 voisines
+function offlineTripTiles() {
+    const set = new Set(), total = gpxPoints[gpxPoints.length - 1].km;
+    for (let z = OFFLINE_ZMIN; z <= OFFLINE_ZMAX; z++) {
+        const n = Math.pow(2, z);
+        const step = Math.max(0.2, 40075.017 * Math.cos(46.5 * Math.PI / 180) / n / 3);   // 1/3 de tuile
+        for (let km = 0; km <= total + step; km += step) {
+            const p = pointAtKm(Math.min(km, total)); if (!p) continue;
+            const px = Math.floor((p.lon + 180) / 360 * n);
+            const sin = Math.sin(p.lat * Math.PI / 180);
+            const py = Math.floor((0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * n);
+            for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+                const y = py + dy; if (y < 0 || y >= n) continue;
+                set.add(z + '/' + (((px + dx) % n) + n) % n + '/' + y);
+            }
+        }
+    }
+    return [...set];
+}
+
+async function prepareOfflineTrip() {
+    if (offlineTripBusy || gpxPoints.length < 2) return;
+    if (!('caches' in window)) { offlineTripSetStatus("Stockage hors ligne indisponible dans ce navigateur."); return; }
+    const src = mapReady && map.gl.getSource('openmaptiles'), tpl = src && src.tiles && src.tiles[0];
+    const glyphTpl = mapReady && map.gl.getStyle() && map.gl.getStyle().glyphs;
+    if (!tpl || !glyphTpl) { offlineTripSetStatus("La carte n'est pas encore prête : réessayez dans quelques secondes."); return; }
+    const tiles = offlineTripTiles();
+    const estMb = Math.max(1, Math.round(tiles.length * OFFLINE_KB_PER_TILE / 1024));
+    const km = gpxPoints[gpxPoints.length - 1].km;
+    if (!confirm(`Télécharger la carte le long du trajet (${km.toFixed(0)} km) ?\n\n≈ ${tiles.length} tuiles, environ ${estMb} Mo.\nÀ faire de préférence en wifi. Le trajet préparé précédemment sera remplacé.`)) return;
+
+    offlineTripBusy = true;
+    const btn = document.getElementById('offlineTripBtn'); if (btn) btn.disabled = true;
+    const t0 = performance.now();
+    log("HORS-LIGNE", `Préparation : ${tiles.length} tuiles (zooms ${OFFLINE_ZMIN}-${OFFLINE_ZMAX}), ≈ ${estMb} Mo estimés.`);
+    try {
+        await caches.delete(OFFLINE_TRIP_CACHE);
+        const cache = await caches.open(OFFLINE_TRIP_CACHE);
+        const tileUrls = tiles.map(k => { const [z, x, y] = k.split('/'); return tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y); });
+        const extras = ['https://tiles.openfreemap.org/planet'].concat(OFFLINE_FONTS.flatMap(f =>
+            OFFLINE_GLYPH_RANGES.map(r => glyphTpl.replace('{fontstack}', encodeURIComponent(f)).replace('{range}', r))));
+        const all = extras.concat(tileUrls);
+        let next = 0, done = 0, failed = 0, bytes = 0, lastUi = 0;
+        const worker = async () => {
+            while (next < all.length) {
+                const url = all[next++];
+                try {
+                    // marqueur « lwtrip » : le Service Worker le retire et ne range pas la réponse dans le cache
+                    // général de la carte (elle est rangée ici, dans le cache du trajet, sous l'URL normale)
+                    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'lwtrip=1', { credentials: 'omit' });
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    const buf = await r.arrayBuffer();
+                    bytes += buf.byteLength;
+                    await cache.put(url, new Response(buf, { headers: { 'Content-Type': r.headers.get('Content-Type') || 'application/octet-stream' } }));
+                } catch (e) { failed++; }
+                done++;
+                if (Date.now() - lastUi > 400 || done === all.length) {
+                    lastUi = Date.now();
+                    offlineTripSetStatus(`Téléchargement… ${Math.round(done * 100 / all.length)} % (${(bytes / 1048576).toFixed(1)} Mo)`);
+                }
+            }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        const info = { trace: currentTraceKey, tiles: tileUrls.length, failed, mb: bytes / 1048576, date: Date.now(), tpl };
+        localStorage.setItem(OFFLINE_TRIP_KEY, JSON.stringify(info));
+        log("HORS-LIGNE", `Trajet prêt : ${tileUrls.length} tuiles, ${info.mb.toFixed(1)} Mo en ${Math.round((performance.now() - t0) / 1000)} s` + (failed ? `, ${failed} échec(s).` : '.'), failed > 0);
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // limite l'effacement automatique
+        showOfflineTripStatus();
+    } catch (e) {
+        log("HORS-LIGNE", "Échec de la préparation : " + e.message, true);
+        offlineTripSetStatus("Échec de la préparation : " + e.message);
+    } finally {
+        offlineTripBusy = false;
+        if (btn) btn.disabled = false;
     }
 }
 
@@ -2869,10 +2994,12 @@ function processTraceContent(content, filename) {
     // Une trace est chargée : Importer/Logs quittent l'état d'accueil et rejoignent
     // la section "Outils" du panneau réglages (usage occasionnel une fois le trajet en cours).
     document.getElementById('settingsToolsRow').hidden = false;
+    document.getElementById('offlineTripRow').hidden = false;
 
     // Étapes mémorisées pour CETTE trace + bandeau distance/temps (arrivée dès maintenant)
     currentTraceKey = computeTraceKey(filename);
     currentTraceName = filename || '';
+    showOfflineTripStatus();
     loadStages();
     loadStageDep();
     buildEnergyModel();

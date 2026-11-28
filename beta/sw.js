@@ -2,11 +2,14 @@
 // - Met en cache l'app shell pour un fonctionnement hors-ligne
 // - Intercepte les partages Android (Web Share Target API) et les redirige vers Roadbook VE
 
-const CACHE_NAME = 'lawatture-beta-v32';
+const CACHE_NAME = 'lawatture-beta-v33';
 // Carte vectorielle (MapLibre + OpenFreeMap) : cache séparé, conservé d'une version de l'app à l'autre
 // et plafonné en nombre d'entrées (les tuiles s'accumulent à chaque trajet).
 const MAP_CACHE = 'lawatture-beta-carte-v1';
 const MAP_CACHE_MAX = 4000;
+// Trajet préparé hors ligne par Roadbook VE (bouton « Préparer le trajet hors ligne ») : jamais plafonné
+// ni supprimé ici, Roadbook le remplace à chaque nouvelle préparation.
+const TRIP_CACHE = 'lawatture-beta-trajet';
 const APP_SHELL = [
   './',
   './index.html',
@@ -69,7 +72,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       // Version de test : ne supprime que ses propres anciens caches, jamais ceux de l'app principale
-      Promise.all(keys.filter((k) => k.startsWith('lawatture-beta-') && k !== CACHE_NAME && k !== MAP_CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith('lawatture-beta-') && k !== CACHE_NAME && k !== MAP_CACHE && k !== TRIP_CACHE).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -126,10 +129,18 @@ async function handleSharedFile(request) {
 // Le descripteur de tuiles (/planet, qui pointe vers la dernière version) -> réseau d'abord.
 let mapPuts = 0;
 async function mapFetch(request, url) {
+  // Téléchargement du trajet hors ligne (Roadbook) : URL marquée « lwtrip », servie depuis le réseau
+  // (ou les caches) sans stockage ici, Roadbook range lui-même la réponse dans TRIP_CACHE.
+  if (url.searchParams.has('lwtrip')) {
+    url.searchParams.delete('lwtrip');
+    const clean = url.href;
+    const hit = (await caches.match(clean, { cacheName: MAP_CACHE })) || (await caches.match(clean, { cacheName: TRIP_CACHE }));
+    return hit || fetch(clean, { credentials: 'omit' });
+  }
   const cache = await caches.open(MAP_CACHE);
   const networkFirst = url.hostname === 'tiles.openfreemap.org' && /^\/planet\/?$/.test(url.pathname);
   if (!networkFirst) {
-    const hit = await cache.match(request);
+    const hit = (await cache.match(request)) || (await caches.match(request, { cacheName: TRIP_CACHE }));
     if (hit) return hit;
   }
   try {
@@ -140,7 +151,7 @@ async function mapFetch(request, url) {
     }
     return response;
   } catch (err) {
-    const hit = await cache.match(request);
+    const hit = (await cache.match(request)) || (await caches.match(request, { cacheName: TRIP_CACHE }));
     if (hit) return hit;
     throw err;
   }
