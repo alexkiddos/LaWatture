@@ -1770,7 +1770,10 @@
       }
     }
 
-    map.on('movestart dragstart', closeAllSuggestions);
+    // Uniquement sur un geste de l'utilisateur : avec MapLibre, un simple redimensionnement de la carte
+    // (le panneau s'agrandit quand un champ prend le focus) déclenche aussi « movestart », ce qui
+    // retirait aussitôt le focus du champ de saisie.
+    map.on('movestart dragstart', (e) => { if (e && e.originalEvent) closeAllSuggestions(); });
     document.getElementById('sheetBody').addEventListener('scroll', closeAllSuggestions, { passive: true });
 
     map.on('click', function(e) {
