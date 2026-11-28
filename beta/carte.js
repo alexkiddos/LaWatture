@@ -139,9 +139,14 @@
         this._emit('themechange', { mode });
       } catch (e) { this._emit('error', { message: 'Style ' + mode + ' : ' + e.message }); }
     }
+    // Couche d'insertion des surcouches « sous les étiquettes » : première étiquette située APRÈS la
+    // dernière couche de routes (dans Positron, le nom des plans d'eau est dessiné avant les routes :
+    // s'insérer sous lui placerait le tracé sous toutes les routes).
     firstSymbolLayer() {
       const layers = (this.gl.getStyle() || {}).layers || [];
-      const l = layers.find((x) => x.type === 'symbol');
+      let lastRoad = -1;
+      layers.forEach((x, i) => { if (x['source-layer'] === 'transportation' && x.type !== 'symbol') lastRoad = i; });
+      const l = layers.find((x, i) => i > lastRoad && x.type === 'symbol');
       return l ? l.id : undefined;
     }
     _installAll() { this._overlays.forEach((o) => { try { o._install(); } catch (e) { console.warn('overlay', o._id, e); } }); this._emit('styleready', {}); }
