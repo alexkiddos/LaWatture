@@ -466,6 +466,54 @@
       .user-puck.pulse .user-puck-halo { animation: puckPulse 2s ease-out infinite; }
       @keyframes puckPulse { 0% { transform: scale(0.75); opacity: 0.35; } 100% { transform: scale(1.45); opacity: 0; } }
       @media (prefers-reduced-motion: reduce) { .user-puck.pulse .user-puck-halo { animation: none; } }
+
+      /* ===================== PETITS ÉCRANS (ex. Galaxy XCover 5 : 360 × 740 px CSS) =====================
+         Portrait étroit (≤ 380 px de large) ou paysage bas (≤ 420 px de haut). Rien ne change ailleurs. */
+      @media (max-width: 380px), (max-height: 420px) {
+        /* Carte : pas de boutons +/− (pincer pour zoomer, zoom auto en suivi), boutons de 40 px */
+        .maplibregl-ctrl-group:has(> .maplibregl-ctrl-zoom-in) { display: none; }
+        .maplibregl-ctrl-group a, .brouter-ctrl-btn { width: 40px; height: 40px; line-height: 40px; }
+        .maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right { z-index: 2100; }   /* au-dessus des épingles de la trace */
+        .brouter-ctrl-btn svg { width: 19px; height: 19px; }
+        /* Cibles tactiles : boutons à choix, puces, liens Tout / Aucun, réglages de SoC */
+        .segmented-btn { min-height: 38px; }
+        .op-chip { padding: 10px 14px; }
+        .op-link-btn { padding: 8px 4px; font-size: 12px; }
+        .op-link-sep { margin: 0 2px; }
+        .arr-stepper button { width: 38px; height: 38px; }
+        .arr-stepper input { height: 38px; }
+        .soc-quick-btn, .soc-stepper-bar .soc-quick-btn { height: 40px; }
+        .settings-group-head { min-height: 48px; }
+        .dz-btn { height: 40px; }
+        .dz-search input { height: 40px; }
+        .dz-hint { display: none; }
+        /* En-tête : km, mode, réglages, accueil */
+        .header-controls .input-field, .mode-switch-btn { height: 40px; }
+        .refresh-btn, .header-trailing-group .refresh-btn { width: 40px; height: 40px; }
+        .soc-bar-setup { height: 40px; }
+        /* Cartes station : colonne km plus étroite, plus de place pour l'opérateur */
+        .nav-block { width: 60px; min-width: 60px; margin-right: 8px; }
+      }
+      @media (max-width: 380px) {
+        .roadbook-next { padding: 12px 10px; }
+        .roadbook-next .op-title { font-size: 17px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+      }
+      /* Paysage bas : prochaine manœuvre compacte (2 lignes), en-tête allégé */
+      @media (max-height: 420px) {
+        .roadbook-next { padding: 8px 10px; margin-bottom: 6px; }
+        .roadbook-next .maneuver-icon { width: 30px; height: 30px; }
+        .roadbook-next .pk-val { font-size: 19px; }
+        .roadbook-next .op-title { font-size: 16px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .roadbook-later { padding: 7px 10px; }
+        #liveRefreshBtn { display: none; }   /* disponibilités rafraîchies automatiquement en suivi */
+        .header-controls .input-field { width: 54px; }
+        .refresh-btn, .header-trailing-group .refresh-btn { width: 38px; height: 38px; }
+        .detour-bar { padding: 6px 8px; margin-bottom: 6px; }
+      }
+      /* Paysage sur petit téléphone : panneau latéral moins large, la carte garde plus de la moitié */
+      @media (orientation: landscape) and (min-width: 560px) and (max-width: 760px) {
+        .sheet { width: calc(clamp(300px, 40vw, 420px) + env(safe-area-inset-right)); }
+      }
     </style>
 </head>
 <body>
@@ -512,7 +560,7 @@
           <a class="refresh-btn" href="./index.html" title="Retour à l'accueil" style="text-decoration:none;" aria-label="Retour à l'accueil">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v9a1 1 0 0 0 1 1h4v-6h2v6h4a1 1 0 0 0 1-1v-9"/></svg>
           </a>
-          <button class='refresh-btn' onclick="fetchLiveQualicharge()" title="Rafraîchir Live" aria-label="Rafraîchir Live">
+          <button class='refresh-btn' id="liveRefreshBtn" onclick="fetchLiveQualicharge()" title="Rafraîchir Live" aria-label="Rafraîchir Live">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 1 3 6.7"/><path d="M3 21v-5h5"/></svg>
           </button>
         </div>
@@ -793,6 +841,8 @@ let mapReady = false; // la carte (MapLibre, via carte.js) n'existe pas encore �
 // Détection auto du mode paysage (rotation téléphone OU fenêtre PC large) :
 // s'appuie sur le même media query que le CSS, aucune action utilisateur requise.
 const landscapeMQ = window.matchMedia('(orientation: landscape) and (min-width: 560px)');
+// Petit écran (ex. XCover 5) : même seuil que les règles CSS « PETITS ÉCRANS » ; un téléphone le reste en tournant
+const SMALL_SCREEN = window.matchMedia('(max-width: 380px), (max-height: 420px)').matches;
 function isLandscape() { return landscapeMQ.matches; }
 
 // "basse" = exactement la hauteur du contenu épinglé (poignée + entêtes de contrôle).
@@ -1503,6 +1553,12 @@ function initMap() {
             return container;
     });
     map.addControl(CustomActionControls);
+    // Petit écran : simulation et vitesse passent dans une colonne à droite (la colonne de gauche restait trop haute)
+    if (SMALL_SCREEN) {
+        const sim = document.getElementById('simTrackBtn'), spd = document.getElementById('simSpeedBtn');
+        sim.parentNode.removeChild(sim); spd.parentNode.removeChild(spd);
+        map.addControl(LW.control('topright', () => { const g = LW.el('div', 'maplibregl-ctrl-group'); g.appendChild(sim); g.appendChild(spd); return g; }));
+    }
 
     // Suivi : un geste de l'utilisateur met le recentrage auto en pause (bouton orange = appuyer pour recentrer)
     map.on('dragstart', () => pauseFollow(true));
@@ -1538,6 +1594,7 @@ function initMap() {
     map.on('pitch', updateOrientBtn);
 
     log("INIT", "Carte MapLibre initialisée (fond vectoriel OpenFreeMap).");
+    log("ÉCRAN", `${window.innerWidth} × ${window.innerHeight} px CSS, densité ${window.devicePixelRatio}${SMALL_SCREEN ? ' : mise en page petit écran' : ''}.`);
     loadOrFetchCommunesDB();
 }
 
@@ -1628,10 +1685,9 @@ function handleButton2Click() {
 
 // Marge de recadrage : évite que la trace ne passe sous les boutons de contrôle de la carte
 // (empilés en haut à gauche : zoom + boutons custom, et la barre d'échelle en bas à gauche)
-const FIT_BOUNDS_OPTIONS = {
-    paddingTopLeft: [45, 60],
-    paddingBottomRight: [20, 30]
-};
+const FIT_BOUNDS_OPTIONS = SMALL_SCREEN
+    ? { paddingTopLeft: [56, 24], paddingBottomRight: [56, 30] }   // boutons de 40 px des deux côtés
+    : { paddingTopLeft: [45, 60], paddingBottomRight: [20, 30] };
 
 function fitTraceBounds() {
     if (gpxLineFuture) {

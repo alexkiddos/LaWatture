@@ -690,7 +690,8 @@
   // Bouton ↪ dans les contrôles de la carte : ouvre le panneau (recherche, rejoindre la trace)
   function installControl() {
     if (!mapReady) return;
-    map.addControl(LW.control('topleft', () => {
+    // Petit écran : à droite, avec la simulation (la colonne de gauche est déjà pleine)
+    map.addControl(LW.control(SMALL_SCREEN ? 'topright' : 'topleft', () => {
       const g = LW.el('div', 'maplibregl-ctrl-group');
       const b = LW.el('a', 'brouter-ctrl-btn', g);
       b.id = 'detourCtlBtn';
