@@ -84,6 +84,8 @@
   .tile p { margin: 0; font-size: 0.82rem; color: var(--muted); line-height: 1.4; }
 
   input[type="file"] { display: none; }
+  .resume-tile { margin-bottom: 16px; border-color: var(--accent); }
+  .resume-tile[hidden] { display: none; }
   .status-line { font-family: 'Inter', sans-serif; font-size: 0.78rem; margin: 14px 0 0; color: var(--muted); min-height: 16px; }
   .status-line.error { color: #dc2626; }
   .status-line.ok { color: var(--accent); }
@@ -104,6 +106,14 @@
       <h1>LaWatture</h1>
       <p class="sub">Préparez et suivez vos trajets en véhicule électrique.</p>
     </header>
+
+    <a class="tile resume-tile" id="resumeTile" href="./roadbook.html?reprendre=1" hidden>
+      <div class="tile-head">
+        <h3>↺ Reprendre le dernier trajet</h3>
+        <span class="tile-arrow" aria-hidden="true">→</span>
+      </div>
+      <p id="resumeTileSub"></p>
+    </a>
 
     <div class="hero">
       <div class="kicker">Commencer ici</div>
@@ -126,7 +136,7 @@
           <h3>Accès direct</h3>
           <span class="tile-arrow" aria-hidden="true">→</span>
         </div>
-        <p>Ouvrir Roadbook VE sans trace</p>
+        <p>Ouvrir Roadbook VE (reprend la dernière trace si elle est récente)</p>
       </a>
     </div>
     <input type="file" id="fileInput" accept=".gpx,.json,.geojson" onchange="handleFileSelect(event)">
@@ -173,6 +183,34 @@
     reader.onerror = () => setStatus('Impossible de lire ce fichier.', 'error');
     reader.readAsText(file);
   }
+
+  // --- « Reprendre le dernier trajet » : trace mémorisée par Roadbook VE dans IndexedDB
+  // (base IRVEDatabase, store « stations », clé « last_trace »). Ouverture sans numéro de
+  // version : on lit la base telle qu'elle est, sans jamais déclencher de mise à niveau.
+  (function showResumeTile() {
+    if (!('indexedDB' in window)) return;
+    let req;
+    try { req = indexedDB.open('IRVEDatabase'); } catch (e) { return; }
+    req.onsuccess = () => {
+      const db = req.result;
+      try {
+        if (!db.objectStoreNames.contains('stations')) { db.close(); return; }
+        const get = db.transaction('stations', 'readonly').objectStore('stations').get('last_trace');
+        get.onsuccess = () => {
+          const t = get.result;
+          db.close();
+          if (!t || !t.content) return;
+          const d = new Date(t.ts || 0);
+          document.getElementById('resumeTileSub').textContent = (t.label || t.filename || 'Trajet')
+            + (t.km ? ' · ' + t.km + ' km' : '') + ' · chargé le '
+            + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' à '
+            + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+          document.getElementById('resumeTile').hidden = false;
+        };
+        get.onerror = () => db.close();
+      } catch (e) { db.close(); }
+    };
+  })();
 
   // Enregistrement du Service Worker (mise en cache pour usage hors-ligne)
   if ('serviceWorker' in navigator) {
