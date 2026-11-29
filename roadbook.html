@@ -236,6 +236,33 @@
       /* --- Bandeau « Reprendre le suivi batterie » (après fermeture / rechargement de la page) --- */
       .resume-banner { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--pdc-bg); font-size: 12px; }
       .resume-banner[hidden] { display: none; }
+
+      /* --- Détour (detour.js) : bandeau violet dans la zone épinglée --- */
+      .detour-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid #A855F7; border-radius: 12px; background: #FAF5FF; color: #3B0764; font-size: 12px; }
+      .detour-bar[hidden] { display: none; }
+      .dz-main { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+      .dz-main b { font-family: 'Space Grotesk', sans-serif; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .dz-btn { flex-shrink: 0; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #C084FC; background: #fff; color: #6B21A8; font: 600 12px 'Inter', sans-serif; cursor: pointer; display: inline-flex; align-items: center; text-decoration: none; }
+      .dz-btn.main { background: #9333EA; border-color: #9333EA; color: #fff; }
+      .dz-arrow { display: inline-block; font-weight: 700; font-size: 15px; color: #9333EA; }
+      .dz-panel { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+      .dz-search { display: flex; gap: 6px; }
+      .dz-search input { flex: 1; min-width: 0; height: 36px; border-radius: 8px; border: 1px solid #C084FC; padding: 0 10px; font: 500 16px 'Inter', sans-serif; background: #fff; color: #111; }
+      .dz-suggest { display: flex; flex-direction: column; max-height: 190px; overflow-y: auto; }
+      .dz-sug { padding: 8px 6px; border-bottom: 1px solid #E9D5FF; cursor: pointer; }
+      .dz-sug small { color: #6B7280; }
+      .dz-sug-empty { padding: 6px; color: #6B7280; }
+      .dz-row { display: flex; gap: 6px; }
+      .dz-row .dz-btn { flex: 1; justify-content: center; }
+      .dz-hint { margin: 0; font-size: 11px; color: #6B21A8; opacity: .8; }
+      .dz-guide-head { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: #9333EA; color: #fff; font: 700 13px 'Space Grotesk', sans-serif; }
+      @media (prefers-color-scheme: dark) {
+        .detour-bar { background: #2E1065; color: #F3E8FF; border-color: #7E22CE; }
+        .dz-btn { background: #3B0764; color: #F3E8FF; border-color: #7E22CE; }
+        .dz-search input { background: #1E1B2E; color: #F2F2F5; border-color: #7E22CE; }
+        .dz-sug { border-color: #4C1D95; }
+        .dz-hint { color: #E9D5FF; }
+      }
       .resume-banner span { flex: 1; min-width: 0; line-height: 1.35; }
       .resume-banner button { flex-shrink: 0; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-family: 'Inter', sans-serif; font-weight: 600; font-size: 12px; cursor: pointer; }
       .resume-banner button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -385,6 +412,7 @@
       .st-popup .pp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
       .st-popup .pp-btn { height: 40px; border-radius: 8px; border: 1px solid #C3C4CB; background: #EEF0F3; color: #111114; font-family: inherit; font-size: 12px; font-weight: 700; padding: 0 6px; cursor: pointer; white-space: nowrap; }
       .st-popup .pp-btn-main { background: #0B72E7; border-color: #0B72E7; color: #fff; }
+      .st-popup .pp-btn-wide { grid-column: 1 / -1; background: #F3E8FF; border-color: #C084FC; color: #6B21A8; }
 
       .st-popup .pp-charge { margin-top: 5px; padding-top: 5px; border-top: 1px solid #E3E4E8; font-size: 12px; font-weight: 600; }
       .st-popup .pp-charge .pp-soc { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px; }
@@ -467,6 +495,7 @@
         <button type="button" class="main" onclick="resumeSuivi()">Reprendre</button>
         <button type="button" onclick="dismissResume()">Ignorer</button>
       </div>
+      <div class="detour-bar" id="detourBar" hidden></div>
       <div class="header-controls">
         <input type='number' id='kmInput' class='input-field' value="0" step="1" oninput='onKmInputChange()' max="9999">
         <button id="btnToggleMode" class="mode-switch-btn" onclick="toggleViewMode()" title="Passer au guidage">
@@ -678,6 +707,13 @@
               <button type="button" class="segmented-btn" data-voice="1" onclick="setVoice(1)">Oui</button>
             </div>
             <p class="settings-hint">Les manœuvres sont annoncées pendant le suivi GPS ou la simulation, si la trace contient des instructions (JSON GeoRouter).</p>
+            <div class="settings-section-label">Écart à la trace (sortie ratée, route barrée…)</div>
+            <div class="segmented" id="rejoinSegmented">
+              <button type="button" class="segmented-btn active" data-rejoin="auto" onclick="LWDetour.setRejoinMode('auto')">Retour auto</button>
+              <button type="button" class="segmented-btn" data-rejoin="ask" onclick="LWDetour.setRejoinMode('ask')">Proposer</button>
+              <button type="button" class="segmented-btn" data-rejoin="off" onclick="LWDetour.setRejoinMode('off')">Non</button>
+            </div>
+            <p class="settings-hint">Après 25 s hors de la trace en suivi GPS, un chemin de retour vers la trace (en avant, jamais en arrière) est calculé ou proposé.</p>
             <div class="settings-section-label">Relevés de SoC</div>
 <div class="settings-hint">Ajustez le SoC avec le bandeau en haut des réglages, puis touchez la valeur centrale pour enregistrer le relevé au kilomètre courant.</div>
             <div class="batt-status" id="battStatus"></div>
@@ -983,7 +1019,8 @@ function sauvegarderReglages() {
         detourKmh: DETOUR_KMH,
         petitSiteMin: SMALL_SITE_MIN,
         groupeOuvert: groupeOuvert,
-        voix: VOICE_ON
+        voix: VOICE_ON,
+        rejoin: window.LWDetour ? LWDetour.getRejoinMode() : (reglagesLus.rejoin || 'auto')
     };
     try {
         localStorage.setItem(REGLAGES_KEY, JSON.stringify(reglages));
@@ -993,6 +1030,7 @@ function sauvegarderReglages() {
     updateGroupSummaries();
 }
 
+let reglagesLus = {};   // dernier objet lu (conserve les réglages des modules chargés après, ex. detour.js)
 function restaurerReglages() {
     let reglages;
     try {
@@ -1000,6 +1038,7 @@ function restaurerReglages() {
     } catch (err) {
         return;
     }
+    reglagesLus = reglages || {};
     // Vérifs de type (pas de simple `if (valeur)`) : 0 est une valeur valide pour
     // kmMinDepart et pdcTotalMin ("Tous"), un test de vérité les ignorerait à tort.
     if (typeof reglages.puissanceMin === 'number') setPowerMin(reglages.puissanceMin);
@@ -1698,6 +1737,7 @@ function toggleAutoTrack() {
 // pour garder une cadence de rendu stable. 30 / 50 : ville (zoom serré) ; 90 à 130 : route / autoroute ;
 // 220 à 550 : accéléré, pour parcourir un long trajet rapidement.
 const SIM_SPEED_LEVELS = [30, 50, 90, 110, 130, 220, 330, 550];
+let simKm = 0;                 // km de trace simulé (repositionné par detour.js au retour d'un détour)
 let simSpeedKmh = 110;
 
 function simSpeedLabel() { return String(simSpeedKmh); }
@@ -1735,8 +1775,10 @@ function toggleSimulation() {
         const TICK_MS = 300;
         const kmPerTickPerKmh = (TICK_MS / 1000) / 3600;
         const traceEndKm = gpxPoints[gpxPoints.length - 1].km;
-        let simKm = 0;
+        simKm = 0;
         simInterval = setInterval(() => {
+            // Détour en cours : la simulation roule sur le trajet du détour (detour.js), puis revient sur la trace
+            if (window.LWDetour && LWDetour.simTick(kmPerTickPerKmh * simSpeedKmh)) return;
             simKm += kmPerTickPerKmh * simSpeedKmh; // relit la vitesse à chaque tick : effet immédiat sans relancer le timer
             if (simKm >= traceEndKm) {
                 toggleSimulation();
@@ -2367,10 +2409,13 @@ function updatePosition(lat, lng, heading, speedMps, accuracy) {
     // Position sur le tracé (hystérésis : collé dès 35 m, décollé au-delà de 60 m)
     const loc = locateOnTrace(lat, lng);
     navSnapped = !!loc && loc.dist <= (navSnapped ? ON_TRACK_KM * 1.2 : ON_TRACK_KM * 0.7);
-    const dLat = navSnapped ? loc.lat : lat, dLng = navSnapped ? loc.lon : lng;
+    // Détour en cours (detour.js) : le pointeur se colle au trajet du détour, la position sur la trace reste figée
+    const dz = window.LWDetour ? LWDetour.onFix(lat, lng, loc, tracking) : null;
+    const onDetourLeg = !!(dz && dz.snapped);
+    const dLat = onDetourLeg ? dz.lat : (navSnapped && !dz ? loc.lat : lat), dLng = onDetourLeg ? dz.lng : (navSnapped && !dz ? loc.lon : lng);
 
     // Cap : géométrie du tracé si on est dessus ; sinon cap GPS si la vitesse le rend fiable ; sinon on garde le dernier
-    let newHeading = navSnapped ? getRouteHeadingAtKm(loc.km) : null;
+    let newHeading = onDetourLeg ? dz.heading : (navSnapped && !dz ? getRouteHeadingAtKm(loc.km) : null);
     if (newHeading === null && heading != null && !isNaN(heading) && (speedMps == null || speedMps >= MIN_SPEED_FOR_GPS_HEADING)) newHeading = heading;
     if (newHeading !== null) {
         headingTarget = newHeading; headingTau = navSnapped ? 150 : 350; // cap GPS plus bruité -> lissage plus fort
@@ -2378,9 +2423,9 @@ function updatePosition(lat, lng, heading, speedMps, accuracy) {
     }
 
     ensureUserMarker(dLat, dLng);
-    setNavState(!loc ? 'free' : navSnapped ? 'track' : 'off');
+    setNavState(dz ? (onDetourLeg ? 'track' : 'off') : (!loc ? 'free' : navSnapped ? 'track' : 'off'));
     updateAccuracyCircle(accuracy);
-    if (navSnapped && tracking) pushTrackFix(loc.km);   // collé au tracé : interpolation le long de la ligne
+    if (navSnapped && tracking && !dz) pushTrackFix(loc.km);   // collé au tracé : interpolation le long de la ligne
     else pushFix(dLat, dLng);
 
     if (tracking) {
@@ -2389,6 +2434,11 @@ function updatePosition(lat, lng, heading, speedMps, accuracy) {
         else maybeAdaptZoom();
     }
 
+    if (dz) {   // détour : la liste (guidage du détour) et la voix suivent le trajet du détour
+        if (tracking) { LWDetour.afterFix(); maybeAutoRefreshLive(); }
+        return;
+    }
+    if (loc && tracking && window.LWDetour) LWDetour.watchOffTrack(loc, navSnapped);
     if (loc) {
         document.getElementById('kmInput').value = Math.round(loc.km);
         if (lastDrawnKm < 0 || Math.abs(loc.km - lastDrawnKm) >= 0.03) { // tracé + tuiles : seulement tous les ~30 m
@@ -2439,12 +2489,15 @@ function spokenDistance(km) {
 
 function resetVoiceGuidance() { voiceDone = new Map(); }
 
-function voiceGuidance(km, onTrack) {
-    if (!VOICE_ON || !onTrack || !roadbookManeuvers.length) return;
+// list : manœuvres de la trace (par défaut) ou du détour en cours ; ns : préfixe des annonces déjà faites
+function voiceGuidance(km, onTrack, list, ns) {
+    list = list || roadbookManeuvers; ns = ns || 't';
+    if (!VOICE_ON || !onTrack || !list.length) return;
     // « Continuez sur … » (signe 0) = simple changement de nom de rue : pas annoncé, trop bavard en ville
-    const idx = roadbookManeuvers.findIndex(m => !m.isDepart && m.km > km + 0.01 && (m.sign !== 0 || m.isArrive));
-    if (idx < 0) return;
-    const m = roadbookManeuvers[idx];
+    const i0 = list.findIndex(m => !m.isDepart && m.km > km + 0.01 && (m.sign !== 0 || m.isArrive));
+    if (i0 < 0) return;
+    const idx = ns + i0;
+    const m = list[i0];
     const dist = m.km - km;
     const kmh = navSpeedKmh || 50;
     const far = kmh >= 80 ? 2 : (kmh >= 50 ? 1 : 0.4);
@@ -2454,10 +2507,10 @@ function voiceGuidance(km, onTrack) {
     const txt = String(m.instruction || 'Continuer').replace(/<[^>]*>/g, '');
     if (!st.near && dist <= near) {
         st.near = st.far = true;
-        speak(m.isArrive ? 'Vous arrivez à destination.' : txt);
+        speak(m.isArrive ? (m.arriveText || 'Vous arrivez à destination.') : txt);
     } else if (!st.far && dist <= far && dist > near * 1.5) {
         st.far = true;
-        speak('Dans ' + spokenDistance(dist) + ', ' + txt.charAt(0).toLowerCase() + txt.slice(1));
+        speak('Dans ' + spokenDistance(dist) + ', ' + (m.isArrive ? (m.arriveFar || 'vous arrivez à destination.') : txt.charAt(0).toLowerCase() + txt.slice(1)));
     }
 }
 
@@ -2606,7 +2659,7 @@ function modelCounterNow(last) {
     if (!last) return 0;
     const dTrace = positionKm >= last.km ? traceKwh(last.km, positionKm) : 0;
     const off = Math.max(0, (odoKm - last.odo) - Math.max(0, positionKm - last.km));
-    return (last.m || 0) + dTrace + off * CONSO_DEFAUT / 100;
+    return (last.m || 0) + dTrace + flatKwh(off);   // écart hors trace : au plat, à la vitesse sur détour réglée
 }
 
 /* ===================== PRÉVISION DE SoC ===================== */
@@ -2618,7 +2671,9 @@ function predictSoc(km, detour) {
     // Point devant la position : énergie de la trace depuis le relevé, plus l'écart à la trace mesuré par le
     // compteur GPS (détours, déviations), plus le reste de trace jusqu'au point et le détour aller.
     const off = (km >= positionKm && positionKm >= a.km) ? Math.max(0, (odoKm - a.odo) - (positionKm - a.km)) : 0;
-    const e = traceKwh(a.km, km) + off * CONSO_DEFAUT / 100 + flatKwh(detour);
+    // Détour en cours (detour.js) : énergie qu'il reste à rouler sur le détour, moins la trace qu'il court-circuite
+    const pending = (km > positionKm + 0.001 && window.LWDetour) ? LWDetour.pendingKwh() : 0;
+    const e = traceKwh(a.km, km) + flatKwh(off) + flatKwh(detour) + pending;
     return a.soc - currentRatio() * e * 100 / BATT_KWH;
 }
 // Durée de charge (ms) de socFrom à socTo : P jusqu'à 80 %, P × TAIL_FACTOR au-delà ; P plafonnée par la borne.
@@ -2632,7 +2687,8 @@ function chargeDurationMs(socFrom, socTo, stationKw) {
 }
 
 // Durée (ms) d'un détour simple entre la trace et la borne.
-function detourMs(s) { return (s.detour || 0) / DETOUR_KMH * 3600000; }
+// Pour une étape, durée réelle par la route si detour.js l'a obtenue de GraphHopper (s.detourMs).
+function detourMs(s) { return Number.isFinite(s.detourMs) ? s.detourMs : (s.detour || 0) / DETOUR_KMH * 3600000; }
 
 // Plan des recharges depuis la position courante : étapes devant, puis arrivée. null si pas de relevé de SoC.
 function computePlan() {
@@ -2642,7 +2698,9 @@ function computePlan() {
     const endKm = gpxPoints[gpxPoints.length - 1].km;
     const stages = stageStations().filter(s => s.km >= positionKm);
     const nodes = [];
-    let km = positionKm, soc = soc0, backDetour = 0, t = 0;
+    const pendingSoc = window.LWDetour ? currentRatio() * LWDetour.pendingKwh() * 100 / BATT_KWH : 0;   // détour en cours
+    const pendingMs = window.LWDetour ? LWDetour.pendingMs() : 0;
+    let km = positionKm, soc = soc0 - pendingSoc, backDetour = 0, t = pendingMs;
     stages.forEach((s, i) => {
         const dist = (s.km - km) + backDetour + s.detour;
         const socArr = soc - socTrace(km, s.km) - socFlat(backDetour + s.detour);
@@ -3451,6 +3509,7 @@ function processTraceContent(content, filename, opts) {
     loadStageDep();
     buildEnergyModel();
     checkResumeSuivi();
+    if (window.LWDetour) LWDetour.onTraceLoaded();
     updateBattStatus();
     syncStationMarkers([]);
     resolveTripPlaces();
@@ -3907,6 +3966,7 @@ async function processStaticData(rawData) {
     });
     
     globalData.sort((a,b) => a.km - b.km);
+    if (window.LWDetour) LWDetour.applyStageDetours();   // étapes : détour réel par la route (cache), sinon à vol d'oiseau
     log("PROJECTION", `Projection sur le tracé en ${Math.round(performance.now() - t0Proj)} ms.`);
 
     lastActiveOperators = activeOperators;
@@ -4223,6 +4283,7 @@ function renderList(kmOverride) {
         const v = parseFloat(document.getElementById('kmInput').value) || 0;
         kmFilter = (Math.round(positionKm) === v) ? positionKm : v;
     }
+    if (window.LWDetour && LWDetour.frozenKm() !== null) kmFilter = LWDetour.frozenKm();   // détour : on reste au km où on a quitté la trace
     positionKm = kmFilter;
     updateSocBar();
 
@@ -4232,7 +4293,9 @@ function renderList(kmOverride) {
         return;
     }
 
-    if (currentViewMode === 'ROADBOOK') {
+    if (currentViewMode === 'ROADBOOK' && window.LWDetour && LWDetour.renderGuidance()) {
+        // détour en cours : la liste Guidage montre les instructions du détour (detour.js)
+    } else if (currentViewMode === 'ROADBOOK') {
         renderRoadbookList(kmFilter);
     } else if (currentViewMode === 'TRAJET') {
         renderTripList(kmFilter);
@@ -4454,6 +4517,7 @@ function getStation(sid) {
 function toggleStage(sid) {
     if (stageIds.has(sid)) { stageIds.delete(sid); delete stageDep[sid]; saveStageDep(); } else stageIds.add(sid);
     saveStages();
+    if (window.LWDetour) LWDetour.applyStageDetours();
     renderList();
 }
 function toggleStageEl(el) { toggleStage(el.dataset.sid); }
@@ -4627,7 +4691,7 @@ function buildStationPopup(sid) {
       <div class="st-popup">
         <div class="pp-op"><span class="pp-op-name">${escapeHtml(s.op)}</span>${n ? `<span class="pp-badge">Étape ${n}</span>` : ''}</div>
         <div class="pp-name">${escapeHtml(s.nom)}</div>
-        <div class="pp-dist">${distHtml}<span class="pp-detour">↳ ${s.detour.toFixed(1)} km</span></div>
+        <div class="pp-dist">${distHtml}<span class="pp-detour" title="${s.detourRoad ? 'Détour par la route' : 'Distance à vol d\'oiseau'}">↳ ${s.detour.toFixed(1)} km${s.detourRoad ? ' 🛣' : ''}</span></div>
         <div class="pp-row">
           <span class="pp-tech">${s.pwr} kW · ${s.dispo}/${s.total} PDC</span>
           <span class="pp-links">
@@ -4639,6 +4703,7 @@ function buildStationPopup(sid) {
         <div class="pp-actions">
           <button type="button" class="pp-btn ${n ? '' : 'pp-btn-main'}" data-sid="${sidAttr}" onclick="toggleStageEl(this)">${n ? '✕ Retirer' : '⚡ Étape'}</button>
           <button type="button" class="pp-btn" data-sid="${sidAttr}" onclick="showInListEl(this)">📋 Liste</button>
+          <button type="button" class="pp-btn pp-btn-wide" data-sid="${sidAttr}" onclick="LWDetour.toStationEl(this)">↪ Y aller (détour puis retour à la trace)</button>
         </div>
       </div>`;
 }
@@ -4827,7 +4892,7 @@ function renderStationsList(kmFilter) {
               <div class='pk-val-wrap'><span class='pk-val'>${(s.km - kmFilter).toFixed(1)}</span><span class='pk-unit'>km</span></div>
               <div class='detour-line'>
                 <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v9a4 4 0 0 0 4 4h6"/><path d="M13 12l4 4-4 4"/></svg>
-                ${s.detour.toFixed(2)} km
+                ${s.detour.toFixed(2)} km${s.detourRoad ? ' 🛣' : ''}
               </div>
               ${socPillHtml(s.km, s.detour, plan)}
               ${badgeHtml}
@@ -4886,6 +4951,8 @@ window.addEventListener('load', () => {
   });
 });
 </script>
+
+<script src="./detour.js"></script>
 
 <!-- ===================== MODULE OBD (dongle ELM327 BLE) ===================== -->
 <script>
