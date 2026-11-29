@@ -1013,7 +1013,6 @@ function restaurerReglages() {
 const INITIAL_LAT = 46.603354;
 const INITIAL_LNG = 1.888334;
 const INITIAL_ZOOM = 5;
-const NAV_CLOSE_ZOOM = 11;
 const NAV_MAX_OVERVIEW_ZOOM = 16;
 const franceBounds = LW.latLngBounds([41.3, -5.2], [51.1, 9.6]);
 
@@ -1451,8 +1450,23 @@ function initMap() {
     // Suivi : un geste de l'utilisateur met le recentrage auto en pause (bouton orange = appuyer pour recentrer)
     map.on('dragstart', () => pauseFollow(true));
     map.on('dragend', () => { if (followPaused) pauseFollow(false); });
-    map.on('zoomstart', (e) => {
-        if (isNavTracking() && e.originalEvent && Date.now() > navZoomGuardUntil) { userZoomOverride = true; pauseFollow(false); }
+    // Zoom à la main (pincement, molette, double-tap) : seuls ces événements portent un originalEvent. Pendant le
+    // suivi, la caméra bouge à chaque image et MapLibre n'émet alors pas de zoomstart pour le geste : on écoute
+    // donc aussi 'zoom'.
+    const onUserZoom = (e) => {
+        if (isNavTracking() && e && e.originalEvent && !navUserZooming && Date.now() > navZoomGuardUntil) { navUserZooming = true; pauseFollow(false); }
+    };
+    map.on('zoomstart', onUserZoom);
+    map.on('zoom', onUserZoom);
+    // Fin d'un zoom à la main en suivi rapproché : on retient l'écart avec le zoom automatique, qui continue
+    // de s'adapter à la vitesse en le conservant (remis à zéro par le bouton de géolocalisation).
+    map.on('zoomend', () => {
+        if (!navUserZooming) return;
+        navUserZooming = false;
+        if (!isNavTracking() || navDisplayMode !== 'CLOSE') return;
+        navZoomOffset = Math.max(-4, Math.min(4, map.getZoom() - navAutoZoom()));
+        navZoomTarget = map.getZoom(); lastZoomTargetMs = Date.now();
+        log("MAP", `Zoom ajusté à la main : ${navZoomOffset >= 0 ? '+' : ''}${navZoomOffset.toFixed(1)} par rapport au zoom automatique.`);
     });
     // Rotation par l'utilisateur (deux doigts, boussole) : la carte arrête de suivre le cap
     // jusqu'au prochain appui sur le bouton de géolocalisation.
@@ -1502,7 +1516,7 @@ function cycleNavOrient() {
     else setNavOrient(NAV_ORIENTS[(NAV_ORIENTS.indexOf(navOrient) + 1) % 3]);
     navDisplayMode = 'CLOSE'; resumeFollow();
     log("MAP", `Orientation : ${NAV_ORIENT_TEXT[navOrient]}.`);
-    if (navShown) navSetView([navShown.lat, navShown.lng], map.getZoom());
+    if (navShown) navSetView([navShown.lat, navShown.lng], navTargetZoom());
 }
 // Relance la boucle d'animation (transition de caméra) si elle est arrêtée
 function kickNavFrame() {
@@ -1522,16 +1536,19 @@ function nextStageTarget() {
 // Recadrer : en guidage / simulation, alterne trajet complet <-> jusqu'à la prochaine étape
 function handleButton1Click() {
     if (isAutoTrack || isSimulating) {
-        navOverview = (navDisplayMode === 'OVERVIEW' && navOverview === 'trip') ? 'next' : 'trip';
+        const order = nextManeuverAhead() ? ['trip', 'next', 'turn'] : ['trip', 'next'];
+        navOverview = navDisplayMode === 'OVERVIEW' ? order[(order.indexOf(navOverview) + 1) % order.length] : 'trip';
         navDisplayMode = 'OVERVIEW';
         resumeFollow();
-        const t = navOverview === 'next' ? nextStageTarget() : null;
+        const t = navOverview === 'next' ? nextStageTarget() : null, m = navOverview === 'turn' ? nextManeuverAhead() : null;
         log("MAP", navOverview === 'next'
             ? `Vue d'ensemble : jusqu'à ${t ? t.label : 'la prochaine étape'}${t ? ` (${formatDistKm(Math.max(0, t.km - positionKm))})` : ''}.`
+            : navOverview === 'turn' ? `Vue d'ensemble : jusqu'à la prochaine manœuvre${m ? ` (${formatDistKm(Math.max(0, m.km - positionKm))})` : ''}.`
             : "Vue d'ensemble : trajet complet.");
+        const OV_TXT = { trip: 'trajet complet', next: 'jusqu\'à la prochaine étape', turn: 'jusqu\'à la prochaine manœuvre' };
         const b = document.getElementById('recadrageBtn');
-        if (b) b.title = navOverview === 'next' ? 'Recadrer (appui : trajet complet)' : 'Recadrer (appui : jusqu\'à la prochaine étape)';
-        applyNavBounds(lastValidLat, lastValidLng);
+        if (b) b.title = `Recadrer (appui : ${OV_TXT[order[(order.indexOf(navOverview) + 1) % order.length]]})`;
+        applyNavBounds(lastValidLat, lastValidLng, true);
     } else {
         fitTraceBounds();
     }
@@ -1541,7 +1558,7 @@ function handleButton2Click() {
     if (isAutoTrack || isSimulating) {
         navDisplayMode = 'CLOSE';
         log("MAP", `Retour au Mode Suivi Rapproché (orientation : ${NAV_ORIENT_TEXT[navOrient]}).`);
-        resumeFollow(); userZoomOverride = false; kickNavFrame();
+        navZoomOffset = 0; resumeFollow(); kickNavFrame();
         if (lastValidLat !== null && lastValidLng !== null) {
             navSetView([lastValidLat, lastValidLng], navTargetZoom());
         } else {
@@ -1573,29 +1590,41 @@ function fitTraceBounds() {
     }
 }
 
-function applyNavBounds(lat, lng) {
-    navZoomGuardUntil = Date.now() + 1000;
+// Cadre de la vue d'ensemble : reste du trajet, jusqu'à la prochaine étape ou jusqu'à la prochaine manœuvre
+function overviewBounds(lat, lng) {
+    const b = LW.latLngBounds();
+    if (lat !== null && lng !== null) b.extend([lat, lng]);
+    let endKm = Infinity;
+    if (navOverview === 'next') { const t = nextStageTarget(); if (t) { endKm = t.km; b.extend([t.lat, t.lng]); } }
+    else if (navOverview === 'turn') { const m = nextManeuverAhead(); if (m) endKm = m.km + 0.1; }   // + 100 m après la manœuvre
+    for (let i = Math.max(0, firstIdxAfterKm(positionKm) - 1); i < gpxPoints.length && gpxPoints[i].km <= endKm; i++) b.extend([gpxPoints[i].lat, gpxPoints[i].lon]);
+    return b;
+}
+let navOverviewCam = null;   // dernier cadre de vue d'ensemble demandé
+// force : appui sur le bouton. Sinon (à chaque fix), on ne recadre que si le cadre utile a vraiment changé,
+// et en transition douce : plus de petits sauts toutes les secondes.
+function applyNavBounds(lat, lng, force) {
+    if (!mapReady) return;
+    if (gpxPoints.length < 2) { if (lat !== null && lng !== null) map.panTo([lat, lng]); return; }
+    const b = overviewBounds(lat, lng);
+    if (!b.isValid()) return;
     navCamBearing = 0; navCamPitch = 0;
-    const t = navOverview === 'next' ? nextStageTarget() : null;
-    if (t) {
-        // Tronçon restant jusqu'à la prochaine étape (ou l'arrivée), position actuelle comprise
-        const b = LW.latLngBounds([t.lat, t.lng]);
-        if (lat !== null && lng !== null) b.extend([lat, lng]);
-        for (let i = firstIdxAfterKm(positionKm); i < gpxPoints.length && gpxPoints[i].km <= t.km; i++) b.extend([gpxPoints[i].lat, gpxPoints[i].lon]);
-        map.fitBounds(b, { ...FIT_BOUNDS_OPTIONS, maxZoom: NAV_MAX_OVERVIEW_ZOOM, bearing: 0, pitch: 0 });
-    } else if (gpxPoints.length > 1) {
-        // Reste du trajet (de la position actuelle à l'arrivée)
-        const b = LW.latLngBounds();
-        if (lat !== null && lng !== null) b.extend([lat, lng]);
-        for (let i = Math.max(0, firstIdxAfterKm(positionKm) - 1); i < gpxPoints.length; i++) b.extend([gpxPoints[i].lat, gpxPoints[i].lon]);
-        map.fitBounds(b, { 
-            ...FIT_BOUNDS_OPTIONS,
-            maxZoom: NAV_MAX_OVERVIEW_ZOOM,
-            bearing: 0, pitch: 0
-        });
-    } else if (lat !== null && lng !== null) {
-        map.panTo([lat, lng]);
+    const size = map.getSize();
+    let padding = { left: FIT_BOUNDS_OPTIONS.paddingTopLeft[0], top: FIT_BOUNDS_OPTIONS.paddingTopLeft[1], right: FIT_BOUNDS_OPTIONS.paddingBottomRight[0], bottom: FIT_BOUNDS_OPTIONS.paddingBottomRight[1] };
+    if (padding.left + padding.right >= size.x - 10 || padding.top + padding.bottom >= size.y - 10) padding = 5;
+    let cam = null;
+    try { cam = map.gl.cameraForBounds(b.toML(), { padding, maxZoom: NAV_MAX_OVERVIEW_ZOOM - LW.LZ, bearing: 0, pitch: 0 }); } catch (e) { cam = null; }
+    if (!cam || !cam.center || !isFinite(cam.zoom)) return;
+    // Comparaison avec le dernier cadre demandé (pas avec la carte, qui peut être encore en mouvement)
+    const last = navOverviewCam;
+    if (!force && last) {
+        const p1 = map.gl.project(last.center), p2 = map.gl.project(cam.center);
+        if (Math.abs(cam.zoom - last.zoom) < 0.25 && Math.hypot(p1.x - p2.x, p1.y - p2.y) < 0.12 * Math.min(size.x, size.y)) return;
     }
+    const cc = maplibregl.LngLat.convert(cam.center);
+    navOverviewCam = { center: [cc.lng, cc.lat], zoom: cam.zoom };
+    navZoomGuardUntil = Date.now() + 1500;
+    map.gl.easeTo({ center: cam.center, zoom: cam.zoom, bearing: 0, pitch: 0, duration: force ? 700 : 1000 });
 }
 
 function getSinglePosition() {
@@ -1607,7 +1636,7 @@ function getSinglePosition() {
     navigator.geolocation.getCurrentPosition(
         pos => {
             updatePosition(pos.coords.latitude, pos.coords.longitude, pos.coords.heading, pos.coords.speed, pos.coords.accuracy);
-            navSetView([pos.coords.latitude, pos.coords.longitude], NAV_CLOSE_ZOOM);
+            navSetView([pos.coords.latitude, pos.coords.longitude], isNavTracking() ? navTargetZoom() : 15);
             log("GPS", "Position ponctuelle acquise avec succès.");
         },
         err => log("GPS", "Erreur acquisition : " + err.message, true),
@@ -1625,7 +1654,7 @@ function toggleAutoTrack() {
         navDisplayMode = 'CLOSE';
         
         if (lastValidLat !== null && lastValidLng !== null) {
-            navSetView([lastValidLat, lastValidLng], NAV_CLOSE_ZOOM);
+            navSetView([lastValidLat, lastValidLng], navTargetZoom());
         }
 
         requestWakeLock();
@@ -1677,7 +1706,7 @@ function toggleSimulation() {
 
         if (gpxPoints.length > 0) {
             resetNavEngine();
-            navSetView([gpxPoints[0].lat, gpxPoints[0].lon], NAV_CLOSE_ZOOM);
+            navSetView([gpxPoints[0].lat, gpxPoints[0].lon], navTargetZoom());
         }
 
         requestWakeLock();
@@ -1716,10 +1745,18 @@ const ON_TRACK_KM = 0.05;            // 50 m : référence pour "sur le tracé" 
 const MIN_SPEED_FOR_GPS_HEADING = 1; // m/s : sous ce seuil, le cap GPS brut n'est pas fiable
 const MAX_ACCURACY_M = 50;           // fixes plus imprécis ignorés pendant le suivi
 const FOLLOW_RESUME_MS = 8000;       // reprise auto du recentrage après un geste sur la carte
-const ZOOM_MIN_INTERVAL_MS = 15000;  // délai mini entre deux changements de zoom automatiques
+/* Zoom en suivi rapproché : on montre environ NAV_LOOK_SEC secondes de route devant le curseur (règle continue,
+   plus de paliers), un peu plus serré en 3D (l'inclinaison montre déjà loin), +1 à l'approche d'une manœuvre,
+   plus l'écart choisi à la main (pincement / molette). Le zoom visé est atteint en douceur par navFrame. */
+const NAV_LOOK_SEC = 28;
+const NAV_ZOOM_MIN = 12, NAV_ZOOM_MAX = 17.5, NAV_ZOOM_3D_BONUS = 0.75;
+const NAV_MANEUVER_BOOST = 1;          // zoom supplémentaire à l'approche d'une manœuvre
+const NAV_ZOOM_DEADBAND = 0.35, NAV_ZOOM_MIN_MS = 3000;   // anti-« respiration » de la carte
+const NAV_TRANS_MS = 700;              // transition de caméra lors d'un changement de mode / reprise du suivi
+let navZoomOffset = 0, navUserZooming = false, navManeuverBoost = 0, lastZoomTargetMs = 0, navTrans = null;
 
 let lastIdx = 0, lastDrawnKm = -1, navSnapped = false, navStateCur = '';
-let followPaused = false, followResumeTimer = null, userZoomOverride = false, navZoomGuardUntil = 0, lastZoomChangeMs = 0;
+let followPaused = false, followResumeTimer = null, navZoomGuardUntil = 0;
 let navFrom = null, navTo = null, navShown = null, navT0 = 0, navDur = 1000, navRaf = null, navLastT = 0;
 let headingTarget = 0, headingTau = 150, headingInit = false, navSpeedKmh = null, lastFixMs = 0, navFirstFix = true;
 let accCircle = null, accLastT = 0, gpxLatLngs = [], gpxLatLngsSrc = null;
@@ -1738,36 +1775,68 @@ function isNavTracking() { return isAutoTrack || isSimulating; }
 function resetNavEngine() {
     lastIdx = 0; lastDrawnKm = -1; navSnapped = false; navSpeedKmh = null; lastFixMs = 0;
     navOnTrack = false; navKmShown = null; navBlendFrom = null; navZoomTarget = null;
-    navFirstFix = true; userZoomOverride = false; lastZoomChangeMs = 0; navOverview = 'trip'; navFreeBearing = false;
+    navFirstFix = true; navZoomOffset = 0; navUserZooming = false; navManeuverBoost = 0; lastZoomTargetMs = 0; navTrans = null;
+    navOverview = 'trip'; navFreeBearing = false;
     navCamBearing = mapReady ? map.getBearing() : 0; navCamPitch = mapReady ? map.getPitch() : 0;
     setTimeout(updateOrientBtn, 0);
     resumeFollow();
 }
 
-// Zoom programmatique : la garde évite qu'il soit pris pour un geste de l'utilisateur
+// Changement de vue programmé. En suivi rapproché, la boucle navFrame fait la transition (centre, zoom, cap,
+// inclinaison lissés) au lieu d'un saut ; ailleurs, animation courte de la carte.
 function navSetView(ll, zoom) {
-    navZoomGuardUntil = Date.now() + 1000; map.setView(ll, zoom);
-    if (zoom != null && isNavTracking()) navZoomTarget = Math.round(zoom);
+    navZoomGuardUntil = Date.now() + 1500;
+    if (zoom != null && isNavTracking()) { navZoomTarget = zoom; lastZoomTargetMs = Date.now(); }
+    if (isNavTracking() && navDisplayMode === 'CLOSE' && userMarker && navShown) { startNavTransition(); return; }
+    map.setView(ll, zoom, { animate: true, duration: 600 });
+}
+function startNavTransition() {
+    if (!mapReady) return;
+    const c = map.getCenter();
+    navTrans = { from: { lat: c.lat, lng: c.lng }, t0: performance.now() };
+    kickNavFrame();
 }
 
-// Zoom selon la vitesse lissée, avec hystérésis (±5 km/h) : NAV_CLOSE_ZOOM sur autoroute, jusqu'à +3 en ville
-function zoomForSpeed(kmh, cur) {
-    const T = [30, 60, 90];
-    let band = Math.max(0, Math.min(3, NAV_CLOSE_ZOOM + 3 - cur));
-    while (band < 3 && kmh > T[band] + 5) band++;
-    while (band > 0 && kmh < T[band - 1] - 5) band--;
-    return NAV_CLOSE_ZOOM + 3 - band;
+// Zoom (niveaux « habituels ») qui montre ~NAV_LOOK_SEC s de route entre le curseur et le haut de la carte
+function speedZoom(kmh) {
+    const is3d = navOrient === 'heading3d';
+    if (!mapReady) return 16;
+    const v = Math.max(kmh == null ? 50 : kmh, 15) / 3.6;                 // m/s (plancher 15 km/h)
+    const size = map.getSize();
+    const pxAhead = Math.max(120, size.y / 2 + Math.min(size.x, size.y) * (is3d ? 0.32 : 0.2));
+    const lat = navShown ? navShown.lat : 46.5;
+    const z = Math.log2(156543.03392 * Math.cos(lat * Math.PI / 180) * pxAhead / (v * NAV_LOOK_SEC));
+    return Math.max(NAV_ZOOM_MIN, Math.min(NAV_ZOOM_MAX, z)) + (is3d ? NAV_ZOOM_3D_BONUS : 0);
 }
-// (zoom courant arrondi : zoomForSpeed travaille sur des paliers entiers)
-function navZoomRef() { return navZoomTarget !== null ? navZoomTarget : Math.round(map.getZoom()); }
-function navTargetZoom() { return navSpeedKmh === null ? NAV_CLOSE_ZOOM : zoomForSpeed(navSpeedKmh, navZoomRef()); }
-// Fixe seulement le zoom visé : la boucle d'animation l'atteint progressivement (plus de saut de palier)
+function navAutoZoom() { return speedZoom(navSpeedKmh) + navManeuverBoost; }
+function navTargetZoom() { return Math.max(5, Math.min(19, navAutoZoom() + navZoomOffset)); }
+
+// Prochaine vraie manœuvre devant (on ignore « continuer tout droit », départ, étape intermédiaire)
+function isRealManeuver(m) { return !m.isDepart && m.sign != null && m.sign !== 0 && m.sign !== 5 && (m.isArrive || m.sign !== 4); }
+function nextManeuverAhead(fromKm) {
+    const km = fromKm != null ? fromKm : positionKm;
+    for (const m of roadbookManeuvers) if (m.km > km + 0.01 && isRealManeuver(m)) return m;
+    return null;
+}
+// +1 niveau de 200-600 m avant une manœuvre (≈ 20 s) jusqu'à 60 m après. Retourne vrai si ça a changé.
+function updateManeuverBoost() {
+    const prev = navManeuverBoost;
+    navManeuverBoost = 0;
+    if (roadbookManeuvers.length && navOnTrack && navKmShown !== null) {
+        const km = navKmShown, v = Math.max(navSpeedKmh || 50, 20) / 3.6;
+        const before = Math.max(0.2, Math.min(0.6, v * 20 / 1000));
+        const m = nextManeuverAhead(km - 0.07);
+        if (m && !m.isArrive && m.km - km <= before) navManeuverBoost = NAV_MANEUVER_BOOST;
+    }
+    return navManeuverBoost !== prev;
+}
+// Met à jour le zoom visé (appelé à chaque fix en suivi rapproché)
 function maybeAdaptZoom() {
-    if (userZoomOverride || navSpeedKmh === null || Date.now() - lastZoomChangeMs < ZOOM_MIN_INTERVAL_MS) return;
-    const cur = navZoomRef(), z = zoomForSpeed(navSpeedKmh, cur);
-    if (z !== cur || navZoomTarget === null) {
-        if (z !== cur) lastZoomChangeMs = Date.now();
-        navZoomTarget = z;
+    if (navUserZooming || !mapReady) return;
+    const boostChanged = updateManeuverBoost();
+    const z = navTargetZoom(), now = Date.now();
+    if (navZoomTarget === null || boostChanged || (Math.abs(z - navZoomTarget) > NAV_ZOOM_DEADBAND && now - lastZoomTargetMs > NAV_ZOOM_MIN_MS)) {
+        navZoomTarget = z; lastZoomTargetMs = now;
         kickNavFrame();
     }
 }
@@ -1781,7 +1850,9 @@ function pauseFollow(hold) {
     followResumeTimer = hold ? null : setTimeout(resumeFollow, FOLLOW_RESUME_MS);
 }
 function resumeFollow() {
+    const was = followPaused;
     clearTimeout(followResumeTimer); followResumeTimer = null; followPaused = false;
+    if (was && isNavTracking() && navDisplayMode === 'CLOSE') startNavTransition();
     const b = document.getElementById('geolocBtn'); if (b) b.classList.remove('follow-paused');
 }
 
@@ -2229,14 +2300,19 @@ function navFrame(now) {
         camMoving = Math.abs(db) >= 0.2 || Math.abs(dp) >= 0.2;
         // Zoom adaptatif atteint progressivement (≈ 1,2 s) dans le même mouvement de caméra
         let z = null;
-        if (navZoomTarget !== null && !userZoomOverride) {
+        if (navZoomTarget !== null && !navUserZooming) {
             const cz = map.getZoom(), dz = navZoomTarget - cz;
-            if (Math.abs(dz) > 0.005) { z = cz + dz * (1 - Math.exp(-dt / 1200)); camMoving = true; }
+            if (Math.abs(dz) > 0.005) { z = cz + dz * (1 - Math.exp(-dt / (navTrans ? 350 : 1200))); camMoving = true; }
             else if (dz !== 0) z = navZoomTarget;
         }
         const lookBefore = navLookK;
-        const center = followCenter(navShown, dt);
+        let center = followCenter(navShown, dt);
         if (navLookK !== lookBefore) camMoving = true;
+        if (navTrans) {   // changement de mode / reprise du suivi : glissement vers la position suivie
+            const u = Math.min(1, (now - navTrans.t0) / NAV_TRANS_MS), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+            center = { lat: navTrans.from.lat + (center.lat - navTrans.from.lat) * e, lng: navTrans.from.lng + (center.lng - navTrans.from.lng) * e };
+            if (u >= 1) navTrans = null; else camMoving = true;
+        }
         navRotating = true;
         map.setView(center, z, { bearing: navCamBearing, pitch: navCamPitch });
         navRotating = false;
@@ -4002,7 +4078,7 @@ function renderRoadbookList(kmFilter) {
         const d = formatManeuverDistance(distToNext);
 
         html += `
-        <div class='station-card ${cardClass}' onclick="if(${m.lat}){ map.setView([${m.lat}, ${m.lon}], 16); }">
+        <div class='station-card ${cardClass}' onclick="if(${m.lat}){ focusPoint(${m.lat}, ${m.lon}, 16); }">
           <div class='station-main'>
             <div class='nav-block nav-block-maneuver'>
               <div class='maneuver-icon'>${maneuverIconImg(m)}</div>
@@ -4369,7 +4445,7 @@ function buildStationPopup(sid) {
 function focusStationOnMap(sid) {
     const s = getStation(sid);
     if (!s || !mapReady) return;
-    map.setView([s.lat, s.lng], 14);
+    navFocus(s.lat, s.lng, 14);
     if (markers[sid]) markers[sid].openPopup();
 }
 function focusStationOnMapEl(el) { focusStationOnMap(el.dataset.sid); }
@@ -4448,7 +4524,15 @@ async function resolveTripPlaces() {
     if (currentViewMode === 'TRAJET') renderList();
 }
 
-function focusPoint(lat, lon) { if (mapReady) map.setView([lat, lon], 13); }
+function focusPoint(lat, lon, zoom) { navFocus(lat, lon, zoom || 13); }
+// Centre la carte sur un point choisi dans une liste. En guidage, le suivi est mis en pause (reprise auto
+// après FOLLOW_RESUME_MS, ou bouton de géolocalisation) : sinon la boucle de suivi recentrait aussitôt.
+function navFocus(lat, lon, zoom) {
+    if (!mapReady) return;
+    pauseFollow(false);   // sans effet hors guidage
+    navZoomGuardUntil = Date.now() + 1500;
+    map.gl.easeTo({ center: [lon, lat], zoom: zoom - LW.LZ, duration: 600 });
+}
 
 function arrStepperHtml(valueAttr, manual, onStep, onSet, extraCls) {
     return `<span class="arr-stepper${manual ? ' manual' : ''}">`
