@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
     <meta name='viewport' content='width=device-width, initial-scale=1.0, viewport-fit=cover'>
     <meta charset='utf-8'>
@@ -16,6 +16,7 @@
     <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
     <link rel="stylesheet" href="./carte.css" />
     <script src="./carte.js"></script>
+    <script src="./commun.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -264,6 +265,8 @@
       .empty-state-title { font-size: 14px; color: var(--text); margin: 0; font-weight: 600; }
       .empty-state-sub { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
       .empty-state-actions { display: flex; gap: 8px; margin-top: 20px; }
+      .resume-trace-btn { width: 100%; margin-top: 18px; height: auto; min-height: 38px; padding: 6px 10px; border-color: var(--accent); color: var(--accent); white-space: normal; line-height: 1.3; }
+      .resume-trace-btn[hidden] { display: none; }
       .btn-primary-wide { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; background: var(--accent); color: var(--on-accent); border: none; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: 'Inter', sans-serif; }
       
       .settings-section-label.with-actions { display: flex; align-items: baseline; justify-content: space-between; }
@@ -442,9 +445,9 @@
     <div class="log-panel-header">
       <span>Journal des opérations</span>
       <div style="display:flex; gap:6px;">
-        <button class="log-panel-btn" onclick="copyLogs()" title="Copier">Copier</button>
-        <button class="log-panel-btn" onclick="clearLogs()" title="Vider">Vider</button>
-        <button class="log-panel-btn" onclick="toggleLogs()" title="Fermer">✕</button>
+        <button class="log-panel-btn" onclick="copyLogs()" title="Copier" aria-label="Copier">Copier</button>
+        <button class="log-panel-btn" onclick="clearLogs()" title="Vider" aria-label="Vider">Vider</button>
+        <button class="log-panel-btn" onclick="toggleLogs()" title="Fermer" aria-label="Fermer">✕</button>
       </div>
     </div>
     <div id="log-content"></div>
@@ -474,13 +477,13 @@
         <input type="file" id="gpxInput" accept=".gpx,.json,.geojson" style="display:none;" onchange="handleTraceUpload(event)">
 
         <div class="header-trailing-group" style="margin-left:auto;">
-          <button id="settingsToggleBtn" class="refresh-btn" onclick="toggleSettingsPanel(event)" title="Réglages">
+          <button id="settingsToggleBtn" class="refresh-btn" onclick="toggleSettingsPanel(event)" title="Réglages" aria-label="Réglages">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
-          <a class="refresh-btn" href="./index.html" title="Retour à l'accueil" style="text-decoration:none;">
+          <a class="refresh-btn" href="./index.html" title="Retour à l'accueil" style="text-decoration:none;" aria-label="Retour à l'accueil">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v9a1 1 0 0 0 1 1h4v-6h2v6h4a1 1 0 0 0 1-1v-9"/></svg>
           </a>
-          <button class='refresh-btn' onclick="fetchLiveQualicharge()" title="Rafraîchir Live">
+          <button class='refresh-btn' onclick="fetchLiveQualicharge()" title="Rafraîchir Live" aria-label="Rafraîchir Live">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 1 3 6.7"/><path d="M3 21v-5h5"/></svg>
           </button>
         </div>
@@ -669,6 +672,13 @@
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="settings-group-body" hidden>
+<div class="settings-section-label" style="margin-top:2px;">Annonces vocales (guidage)</div>
+            <div class="segmented" id="voiceSegmented">
+              <button type="button" class="segmented-btn active" data-voice="0" onclick="setVoice(0)">Non</button>
+              <button type="button" class="segmented-btn" data-voice="1" onclick="setVoice(1)">Oui</button>
+            </div>
+            <p class="settings-hint">Les manœuvres sont annoncées pendant le suivi GPS ou la simulation, si la trace contient des instructions (JSON GeoRouter).</p>
+            <div class="settings-section-label">Relevés de SoC</div>
 <div class="settings-hint">Ajustez le SoC avec le bandeau en haut des réglages, puis touchez la valeur centrale pour enregistrer le relevé au kilomètre courant.</div>
             <div class="batt-status" id="battStatus"></div>
             <div class="settings-actions single">
@@ -715,12 +725,13 @@
             </div>
             <p class="empty-state-title">Aucune trace chargée</p>
             <p class="empty-state-sub">Importez un fichier GPX ou JSON d'itinéraire pour démarrer</p>
+            <button type="button" class="btn-tool-wide resume-trace-btn" id="resumeTraceBtn" onclick="restoreLastTrace(true)" hidden></button>
             <div class="empty-state-actions">
               <button class="btn-primary-wide" onclick="handleInlineImportClick()">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
                 Importer
               </button>
-              <button class="refresh-btn" onclick="handleInlineLogClick()" title="Logs">
+              <button class="refresh-btn" onclick="handleInlineLogClick()" title="Logs" aria-label="Logs">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4z"/><path d="M9 12h6M9 16h6M9 8h2"/></svg>
               </button>
             </div>
@@ -731,6 +742,10 @@
 
 <script>
 /* ===================== BOTTOM SHEET (basse / milieu / haute) ===================== */
+const escapeHtml = LWC.escapeHtml;   // commun.js
+// Nom de la commune au point donné (arrivée) : geo.api.gouv.fr, cache partagé avec GeoRouter (commun.js)
+const reverseCommune = (lat, lon) => LWC.reverseCommune(lat, lon, (msg) => log("TRAJET", msg, true));
+const distanceHaversine = LWC.haversineKm;   // commun.js
 const sheet = document.getElementById('sheet');
 const mapEl = document.getElementById('map');
 const sheetHandleZone = document.getElementById('sheetHandle');
@@ -967,7 +982,8 @@ function sauvegarderReglages() {
         stopMin: STOP_OVERHEAD_MIN,
         detourKmh: DETOUR_KMH,
         petitSiteMin: SMALL_SITE_MIN,
-        groupeOuvert: groupeOuvert
+        groupeOuvert: groupeOuvert,
+        voix: VOICE_ON
     };
     try {
         localStorage.setItem(REGLAGES_KEY, JSON.stringify(reglages));
@@ -1005,6 +1021,7 @@ function restaurerReglages() {
     if (typeof reglages.detourKmh === 'number' && reglages.detourKmh > 0) { DETOUR_KMH = reglages.detourKmh; document.getElementById('detourKmhInput').value = DETOUR_KMH; }
     if (typeof reglages.petitSiteMin === 'number') { SMALL_SITE_MIN = reglages.petitSiteMin; document.getElementById('smallSiteInput').value = SMALL_SITE_MIN; }
     if (typeof reglages.groupeOuvert === 'string') setSettingsGroup(reglages.groupeOuvert);
+    if (typeof reglages.voix === 'boolean') { VOICE_ON = reglages.voix; updateSegmentedActive('voiceSegmented', 'voice', VOICE_ON ? 1 : 0); }
     updateBattStatus();
     if (typeof reglages.etapesSeules === 'boolean') setStageOnly(reglages.etapesSeules ? 1 : 0);
     log("RÉGLAGES", "Réglages restaurés depuis la dernière session.");
@@ -1413,31 +1430,31 @@ function initMap() {
             let b1 = LW.el('a', 'brouter-ctrl-btn', container);
             b1.id = 'recadrageBtn';
             b1.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round;"><line x1="19" y1="5" x2="14" y2="10"/><polyline points="14 5 19 5 19 10"/><line x1="5" y1="19" x2="10" y2="14"/><polyline points="10 19 5 19 5 14"/></svg>';
-            b1.title = "Recadrer";
+            b1.title = "Recadrer"; b1.setAttribute("aria-label", b1.title);
             b1.onclick = (e) => { e.stopPropagation(); handleButton1Click(); };
 
             let b2 = LW.el('a', 'brouter-ctrl-btn', container);
             b2.id = 'geolocBtn';
             b2.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>';
-            b2.title = "Géolocalisation (en suivi : recentre et oriente la carte selon le cap)";
+            b2.title = "Géolocalisation (en suivi : recentre et oriente la carte selon le cap)"; b2.setAttribute("aria-label", b2.title);
             b2.onclick = (e) => { e.stopPropagation(); handleButton2Click(); };
 
             let b3 = LW.el('a', 'brouter-ctrl-btn', container);
             b3.id = 'autoTrackBtn';
             b3.innerHTML = '<svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.22.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.04 3H5.81l1.04-3zM19 17H5v-4.66l.12-.34h13.76l.12.34V17z"/><circle cx="7.5" cy="14.5" r="1.5"/><circle cx="16.5" cy="14.5" r="1.5"/></svg>';
-            b3.title = "Activer/Désactiver suivi live";
+            b3.title = "Activer/Désactiver suivi live"; b3.setAttribute("aria-label", b3.title);
             b3.onclick = (e) => { e.stopPropagation(); toggleAutoTrack(); };
 
             let b4 = LW.el('a', 'brouter-ctrl-btn', container);
             b4.id = 'simTrackBtn';
             b4.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-            b4.title = "Simuler le trajet sur la trace";
+            b4.title = "Simuler le trajet sur la trace"; b4.setAttribute("aria-label", b4.title);
             b4.onclick = (e) => { e.stopPropagation(); toggleSimulation(); };
 
             let b5 = LW.el('a', 'brouter-ctrl-btn', container);
             b5.id = 'simSpeedBtn';
             b5.textContent = simSpeedLabel();
-            b5.title = "Vitesse de simulation en km/h (appui pour changer : 30, 50, 90, 110, 130, 220, 330, 550)";
+            b5.title = "Vitesse de simulation en km/h (appui pour changer : 30, 50, 90, 110, 130, 220, 330, 550)"; b5.setAttribute("aria-label", b5.title);
             b5.style.display = 'none';
             b5.style.fontWeight = '700';
             b5.style.fontSize = '11px';
@@ -1776,6 +1793,7 @@ let navLookK = 0;                  // décalage « regard devant » lissé (frac
 function isNavTracking() { return isAutoTrack || isSimulating; }
 
 function resetNavEngine() {
+    resetVoiceGuidance();
     lastIdx = 0; lastDrawnKm = -1; navSnapped = false; navSpeedKmh = null; lastFixMs = 0;
     navOnTrack = false; navKmShown = null; navBlendFrom = null; navZoomTarget = null;
     navFirstFix = true; navZoomOffset = 0; navUserZooming = false; navManeuverBoost = 0; lastZoomTargetMs = 0; navTrans = null;
@@ -2379,7 +2397,79 @@ function updatePosition(lat, lng, heading, speedMps, accuracy) {
             renderList(loc.km);
             if (tracking) prefetchAhead(loc.km, loc.lat);
         }
+        if (tracking) { voiceGuidance(loc.km, navSnapped); maybeAutoRefreshLive(); }
     }
+}
+
+/* ===================== ANNONCES VOCALES (mode guidage) =====================
+   Synthèse vocale du navigateur (speechSynthesis, sans réseau). Deux annonces par manœuvre :
+   une « lointaine » (2 km sur voie rapide, 1 km sur route, 400 m en ville) et une « proche »
+   (≈ 12 s avant, entre 100 et 400 m). Seulement quand le pointeur est collé au tracé : hors
+   tracé, la distance le long de la trace n'a plus de sens. Activées dans Réglages › Suivi en route. */
+let VOICE_ON = false;
+let voiceDone = new Map();   // index de manœuvre -> { far, near }
+let voiceVoice = null;
+
+function pickFrenchVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = speechSynthesis.getVoices() || [];
+    return voices.find(v => /^fr(-|_)FR/i.test(v.lang) && v.localService) || voices.find(v => /^fr/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window) speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', () => { voiceVoice = pickFrenchVoice(); });
+
+function speak(text) {
+    if (!('speechSynthesis' in window) || !text) return;
+    try {
+        if (!voiceVoice) voiceVoice = pickFrenchVoice();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'fr-FR';
+        if (voiceVoice) u.voice = voiceVoice;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(u);
+    } catch (e) { log("VOIX", "Synthèse vocale indisponible : " + e.message, true); }
+}
+
+function spokenDistance(km) {
+    if (km < 1) {
+        const m = km < 0.3 ? Math.max(50, Math.round(km * 1000 / 50) * 50) : Math.round(km * 1000 / 100) * 100;
+        return m + ' mètres';
+    }
+    const v = Math.round(km * 2) / 2;   // au demi-kilomètre
+    return String(v).replace('.', ',') + (v >= 2 ? ' kilomètres' : ' kilomètre');
+}
+
+function resetVoiceGuidance() { voiceDone = new Map(); }
+
+function voiceGuidance(km, onTrack) {
+    if (!VOICE_ON || !onTrack || !roadbookManeuvers.length) return;
+    const idx = roadbookManeuvers.findIndex(m => !m.isDepart && m.km > km + 0.01);
+    if (idx < 0) return;
+    const m = roadbookManeuvers[idx];
+    const dist = m.km - km;
+    const kmh = navSpeedKmh || 50;
+    const far = kmh >= 80 ? 2 : (kmh >= 50 ? 1 : 0.4);
+    const near = Math.min(0.4, Math.max(0.1, kmh / 3.6 * 12 / 1000));
+    let st = voiceDone.get(idx);
+    if (!st) { st = { far: dist <= near, near: false }; voiceDone.set(idx, st); }   // déjà trop près : pas d'annonce lointaine
+    const txt = String(m.instruction || 'Continuer').replace(/<[^>]*>/g, '');
+    if (!st.near && dist <= near) {
+        st.near = st.far = true;
+        speak(m.isArrive ? 'Vous arrivez à destination.' : txt);
+    } else if (!st.far && dist <= far && dist > near * 1.5) {
+        st.far = true;
+        if (m.sign === 0 && !m.isArrive) return;   // « continuer tout droit » : une seule annonce, la proche
+        speak('Dans ' + spokenDistance(dist) + ', ' + txt.charAt(0).toLowerCase() + txt.slice(1));
+    }
+}
+
+function setVoice(v) {
+    VOICE_ON = !!v;
+    updateSegmentedActive('voiceSegmented', 'voice', VOICE_ON ? 1 : 0);
+    sauvegarderReglages();
+    if (VOICE_ON) {
+        if (!('speechSynthesis' in window)) { log("VOIX", "Synthèse vocale non prise en charge par ce navigateur.", true); return; }
+        speak('Annonces vocales activées.');   // appel déclenché par un appui : débloque la synthèse sur iOS
+    } else if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
 
 /* ===================== MODÈLE D'ÉNERGIE =====================
@@ -3301,11 +3391,6 @@ function onKmInputChange() {
     renderList(kmVal);
 }
 
-function distanceHaversine(lat1, lon1, lat2, lon2) {
-    const R = 6371.0, dLat = (lat2-lat1)*Math.PI/180, dLon = (lon2-lon1)*Math.PI/180;
-    const a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-}
 
 function handleTraceUpload(event) {
     const file = event.target ? event.target.files[0] : event.file;
@@ -3324,7 +3409,8 @@ function handleTraceUpload(event) {
 
 // Traitement centralisé d'un contenu de trace (texte brut), quelle que soit sa source :
 // upload fichier local, partage Android, ou transmission depuis GeoRouter via localStorage.
-function processTraceContent(content, filename) {
+function processTraceContent(content, filename, opts) {
+    opts = opts || {};
     gpxPoints = [];
     roadbookManeuvers = [];
     importedStops = [];
@@ -3344,6 +3430,7 @@ function processTraceContent(content, filename) {
         log("TRACE", "Échec de lecture : Aucun point de tracé valide trouvé.", true);
         return;
     }
+    if (!opts.restored) saveLastTrace(content, filename);
 
     const maxKm = gpxPoints[gpxPoints.length - 1].km;
     log("TRACE", `${gpxPoints.length} points extraits. Distance totale : ${maxKm.toFixed(1)} km.`);
@@ -3446,11 +3533,90 @@ async function checkSharedFile() {
                 
                 // Nettoyage de l'URL (?shared=true) sans recharger la page
                 window.history.replaceState({}, document.title, window.location.pathname);
+                return true;
             }
         } catch (err) {
             log("SHARE", "Erreur lors de la récupération du fichier partagé : " + err.message, true);
         }
     }
+    return false;
+}
+
+/* ===================== DERNIÈRE TRACE (reprise après fermeture) =====================
+   La trace transmise par GeoRouter / le portail n'était lue qu'une fois (clé localStorage effacée
+   aussitôt) : si Android fermait l'app en arrière-plan (ex. après un lien 📍 vers Waze), on
+   retombait sur « Aucune trace chargée ». La dernière trace est donc gardée dans IndexedDB
+   (même base que les bornes, store « stations », clé « last_trace » : pas de changement de
+   version de la base, que GeoRouter ouvre aussi) et rechargée automatiquement si elle a moins de
+   LAST_TRACE_AUTO_H heures ; au-delà, un bouton « Reprendre » est proposé sur l'écran d'accueil. */
+const LAST_TRACE_KEY = 'last_trace';
+const LAST_TRACE_AUTO_H = 12;
+let lastTraceMeta = null;   // { filename, label, km, ts } de la trace mémorisée (sans le contenu)
+
+function lastTraceLabel(filename) {
+    const wps = importedRaw && importedRaw.georouter && importedRaw.georouter.waypoints;
+    if (Array.isArray(wps)) {
+        const a = wps.find(w => w.kind === 'start'), b = wps.find(w => w.kind === 'end');
+        const nm = (w) => (w && w.name ? String(w.name).split(',')[0].trim() : '');
+        if (nm(a) || nm(b)) return (nm(a) || 'Départ') + ' → ' + (nm(b) || 'Arrivée');
+    }
+    return filename || 'Trajet';
+}
+
+async function saveLastTrace(content, filename) {
+    try {
+        const meta = { filename: filename || '', label: lastTraceLabel(filename),
+                       km: gpxPoints.length ? Math.round(gpxPoints[gpxPoints.length - 1].km) : 0, ts: Date.now() };
+        const db = await openDB();
+        db.transaction(STORE_STATIONS, 'readwrite').objectStore(STORE_STATIONS).put({ ...meta, content }, LAST_TRACE_KEY);
+        lastTraceMeta = meta;
+    } catch (err) {
+        log("TRACE", "Trace non mémorisée (stockage indisponible) : " + err.message, true);
+    }
+}
+
+async function readLastTrace() {
+    try {
+        const db = await openDB();
+        return await new Promise(r => {
+            const req = db.transaction(STORE_STATIONS, 'readonly').objectStore(STORE_STATIONS).get(LAST_TRACE_KEY);
+            req.onsuccess = () => r(req.result || null);
+            req.onerror = () => r(null);
+        });
+    } catch (err) { return null; }
+}
+
+function renderResumeTraceBtn() {
+    const btn = document.getElementById('resumeTraceBtn');
+    if (!btn) return;
+    if (!lastTraceMeta || gpxPoints.length) { btn.hidden = true; return; }
+    const d = new Date(lastTraceMeta.ts);
+    btn.textContent = `↺ Reprendre « ${lastTraceMeta.label} »` + (lastTraceMeta.km ? ` · ${lastTraceMeta.km} km` : '')
+        + ` · ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+    btn.hidden = false;
+}
+
+// force = true : rechargement demandé (bouton, ou ?reprendre=1 depuis le portail), quel que soit l'âge.
+async function restoreLastTrace(force) {
+    const saved = await readLastTrace();
+    if (!saved || !saved.content) return false;
+    lastTraceMeta = { filename: saved.filename, label: saved.label, km: saved.km, ts: saved.ts };
+    const ageH = (Date.now() - (saved.ts || 0)) / 3600000;
+    if (!force && ageH > LAST_TRACE_AUTO_H) { renderResumeTraceBtn(); return false; }
+    log("TRACE", `↺ Reprise de la dernière trace « ${saved.label} » (chargée il y a ${ageH < 1 ? Math.round(ageH * 60) + ' min' : Math.round(ageH) + ' h'}).`);
+    isInitialGPXLoad = true;
+    processTraceContent(saved.content, saved.filename || 'itineraire.json', { restored: true });
+    return true;
+}
+
+// Ordre de priorité au démarrage : trace transmise (GeoRouter / portail) > fichier partagé > dernière trace.
+async function startupTrace(hasIncoming) {
+    if (hasIncoming) return;
+    if (await checkSharedFile()) return;
+    const params = new URLSearchParams(window.location.search);
+    const force = params.get('reprendre') === '1';
+    if (force) window.history.replaceState({}, document.title, window.location.pathname);
+    await restoreLastTrace(force);
 }
 
 function parseGPXTrace(xmlString) {
@@ -3599,16 +3765,7 @@ async function fetchAndFilterStations() {
                 complete: async function(results) {
                     log("STATIQUE", `${results.data.length} bornes brutes téléchargées. Sauvegarde locale...`);
                     
-                    const cleanRows = results.data.map(row => ({
-                        puissance_nominale: row.puissance_nominale || row.puissance_max_kw,
-                        coordonneesXY: row.coordonneesXY || row.xy_coords || row.coordonnees,
-                        nom_amenageur: row.nom_amenageur,
-                        nom_station: row.nom_station,
-                        adresse_station: row.adresse_station || row.adresse || "",
-                        code_insee_commune: row.code_insee_commune || row.code_insee || "",
-                        id_station_itinerance: row.id_station_itinerance,
-                        id_pdc_itinerance: row.id_pdc_itinerance
-                    }));
+                    const cleanRows = results.data.map(LWC.irveCleanRow);
 
                     await saveStaticDataToDB(cleanRows);
                     
@@ -3702,13 +3859,43 @@ async function processStaticData(rawData) {
     let sampled = gpxPoints.filter((_, i) => i % 3 === 0);
     globalData = [];
     let activeOperators = new Set();
-    
-    stationsMap.forEach(st => {
+
+    // Grille de points de la trace (cases de RAYON_RECHERCHE_KM de côté) : chaque station n'est
+    // comparée qu'aux points des 9 cases voisines au lieu de toute la trace (des dizaines de millions
+    // de calculs sur un long trajet avec le filtre 50 kW, qui figeaient le téléphone). Résultat
+    // identique : tout point à moins du rayon est forcément dans une case voisine. Les étapes, gardées
+    // même au-delà du rayon, sont les seules à repasser par un parcours complet.
+    const t0Proj = performance.now();
+    const maxAbsLat = sampled.reduce((m, p) => Math.max(m, Math.abs(p.lat)), 0);
+    const cellLat = RAYON_RECHERCHE_KM / 111.0;
+    const cellLon = RAYON_RECHERCHE_KM / (111.32 * Math.max(0.05, Math.cos(maxAbsLat * Math.PI / 180)));
+    const grid = new Map();
+    for (const pt of sampled) {
+        const k = Math.floor(pt.lat / cellLat) + ',' + Math.floor(pt.lon / cellLon);
+        let c = grid.get(k); if (!c) grid.set(k, c = []); c.push(pt);
+    }
+    const nearestOnTrace = (st) => {
         let minDist = Infinity, bestKm = 0;
-        for(let pt of sampled) {
-            let d = distanceHaversine(st.lat, st.lng, pt.lat, pt.lon);
-            if(d < minDist) { minDist = d; bestKm = pt.km; }
+        const ci = Math.floor(st.lat / cellLat), cj = Math.floor(st.lng / cellLon);
+        for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+            const c = grid.get((ci + di) + ',' + (cj + dj));
+            if (!c) continue;
+            for (const pt of c) {
+                const d = distanceHaversine(st.lat, st.lng, pt.lat, pt.lon);
+                if (d < minDist) { minDist = d; bestKm = pt.km; }
+            }
         }
+        if (minDist > RAYON_RECHERCHE_KM && stageIds.has(String(st.id))) {   // étape loin de la trace : parcours complet
+            for (const pt of sampled) {
+                const d = distanceHaversine(st.lat, st.lng, pt.lat, pt.lon);
+                if (d < minDist) { minDist = d; bestKm = pt.km; }
+            }
+        }
+        return { minDist, bestKm };
+    };
+
+    stationsMap.forEach(st => {
+        const { minDist, bestKm } = nearestOnTrace(st);
         
         if ((minDist <= RAYON_RECHERCHE_KM && bestKm >= KM_MIN_DEPART) || stageIds.has(String(st.id))) {
             globalData.push({
@@ -3720,6 +3907,7 @@ async function processStaticData(rawData) {
     });
     
     globalData.sort((a,b) => a.km - b.km);
+    log("PROJECTION", `Projection sur le tracé en ${Math.round(performance.now() - t0Proj)} ms.`);
 
     lastActiveOperators = activeOperators;
     buildOperatorChips(activeOperators);
@@ -3886,7 +4074,19 @@ function updateOpCountLabel() {
     label.textContent = chips.length ? ` (${activeCount}/${chips.length})` : '';
 }
 
+// Rafraîchissement automatique pendant le suivi GPS (pas en simulation) : le flux dynamique est
+// national, on espace donc les téléchargements (LIVE_AUTO_MIN) et on n'en lance jamais deux à la fois.
+const LIVE_AUTO_MIN = 10;
+let liveFetching = false, lastLiveFetchMs = 0;
+function maybeAutoRefreshLive() {
+    if (!isAutoTrack || liveFetching || !globalData.length || !navigator.onLine) return;
+    if (Date.now() - lastLiveFetchMs < LIVE_AUTO_MIN * 60000) return;
+    log("LIVE", `Rafraîchissement automatique des disponibilités (toutes les ${LIVE_AUTO_MIN} min en suivi).`);
+    fetchLiveQualicharge();
+}
+
 function fetchLiveQualicharge() {
+    if (liveFetching) { log("LIVE", "Mise à jour déjà en cours."); return; }
     if(globalData.length === 0) {
         log("LIVE", "Aucune station en mémoire pour lancer le live.", true);
         return;
@@ -3898,7 +4098,9 @@ function fetchLiveQualicharge() {
     }
 
     log("LIVE", "Recherche du fichier dynamique Qualicharge sur data.gouv.fr...");
-    
+    liveFetching = true; lastLiveFetchMs = Date.now();
+    const liveDone = () => { liveFetching = false; };
+
     fetch("https://www.data.gouv.fr/api/1/datasets/infrastructures-de-recharge-pour-vehicules-electriques-donnees-ouvertes/")
     .then(res => res.json())
     .then(data => {
@@ -3914,6 +4116,7 @@ function fetchLiveQualicharge() {
         Papa.parse(liveUrl, {
             download: true, header: true, skipEmptyLines: true,
             complete: function(res) {
+                liveDone();
                 log("LIVE", `Flux Qualicharge chargé (${res.data.length} lignes). Analyse...`);
                 let dict = {};
                 res.data.forEach(r => { if(r.id_pdc_itinerance) dict[r.id_pdc_itinerance] = r; });
@@ -3951,10 +4154,10 @@ function fetchLiveQualicharge() {
                     isInitialGPXLoad = false;
                 }
             },
-            error: function(err) { log("LIVE", "Erreur chargement flux live: " + err.message, true); }
+            error: function(err) { liveDone(); log("LIVE", "Erreur chargement flux live: " + err.message, true); }
         });
     })
-    .catch(e => log("LIVE", "Erreur réseau API live: " + e.message, true));
+    .catch(e => { liveDone(); log("LIVE", "Erreur réseau API live: " + e.message, true); });
 }
 
 // --- Icônes de manœuvre (PNG Mapbox directions-icons, domaine public CC0) ---
@@ -4025,7 +4228,7 @@ function renderList(kmOverride) {
 
     if (!gpxPoints.length) { // pas de trace : on garde l'écran d'import
         const box = document.getElementById('stationsContainer');
-        if (!box.querySelector('#emptyStateInitial')) box.innerHTML = EMPTY_STATE_HTML;
+        if (!box.querySelector('#emptyStateInitial')) { box.innerHTML = EMPTY_STATE_HTML; renderResumeTraceBtn(); }
         return;
     }
 
@@ -4081,14 +4284,14 @@ function renderRoadbookList(kmFilter) {
         const d = formatManeuverDistance(distToNext);
 
         html += `
-        <div class='station-card ${cardClass}' onclick="if(${m.lat}){ focusPoint(${m.lat}, ${m.lon}, 16); }">
+        <div class='station-card ${cardClass}' onclick="if(${Number(m.lat) || 0}){ focusPoint(${Number(m.lat) || 0}, ${Number(m.lon) || 0}, 16); }">
           <div class='station-main'>
             <div class='nav-block nav-block-maneuver'>
               <div class='maneuver-icon'>${maneuverIconImg(m)}</div>
               <div class='pk-val-wrap'><span class='pk-val'>${d.val}</span><span class='pk-unit'>${d.unit}</span></div>
             </div>
             <div class='info-block'>
-              <div class='op-title' style='color: var(--text);'>${m.instruction}</div>
+              <div class='op-title' style='color: var(--text);'>${escapeHtml(m.instruction)}</div>
             </div>
           </div>
         </div>`;
@@ -4153,9 +4356,6 @@ function buildGpsNavUrl(lat, lng) {
 
 /* ===================== ÉTAPES ===================== */
 
-function escapeHtml(v) {
-    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
 
 function computeTraceKey(filename) {
     const n = gpxPoints.length;
@@ -4391,7 +4591,7 @@ function buildStageChargeHtml(sid) {
     const warn = (manual && nextSoc < pn.nextTarget - 1) ? `<span class="arr-warn">⚠ arrivée suivante ${fmtSoc(nextSoc)} %</span>` : '';
     h += `<div class="tn-edit" onclick="event.stopPropagation()"><span class="tn-edit-label">Fin de charge</span>`
         + arrStepperHtml(Math.round(pn.socDep), manual, d => `stepStageDep(${sidJs}, ${d})`, `setStageDep(${sidJs}, this.value)`)
-        + `<span class="tn-edit-label">%</span>${manual ? `<button type="button" class="arr-reset" title="Revenir à l'automatique" onclick="resetStageDep(${sidJs})">↺</button>` : ''}${warn}</div>`;
+        + `<span class="tn-edit-label">%</span>${manual ? `<button type="button" class="arr-reset" title="Revenir à l'automatique" onclick="resetStageDep(${sidJs})" aria-label="Revenir à l'automatique">↺</button>` : ''}${warn}</div>`;
     return h + `</div>`;
 }
 
@@ -4486,35 +4686,6 @@ function showInListEl(el) { showInList(el.dataset.sid); }
 
 /* ===================== MODULE TRAJET ===================== */
 
-const PLACES_KEY = 'roadbook_places';
-
-// Nom de la commune au point donné (utilisé pour l'arrivée) (API officielle geo.api.gouv.fr, déjà utilisée par l'appli pour la
-// base des communes). Résultat mis en cache (≈100 m de précision) pour fonctionner ensuite hors-ligne.
-async function reverseCommune(lat, lon) {
-    const key = lat.toFixed(3) + ',' + lon.toFixed(3);
-    let cache = {};
-    try { cache = JSON.parse(localStorage.getItem(PLACES_KEY) || '{}') || {}; } catch (e) {}
-    if (cache[key]) return cache[key];
-    try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 7000);
-        const r = await fetch(`https://geo.api.gouv.fr/communes?lat=${lat}&lon=${lon}&fields=nom&limit=1`, { signal: ctrl.signal });
-        clearTimeout(timer);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const j = await r.json();
-        const nom = (j && j[0] && j[0].nom) || '';
-        if (nom) {
-            cache[key] = nom;
-            const keys = Object.keys(cache);
-            while (keys.length > 60) delete cache[keys.shift()];
-            try { localStorage.setItem(PLACES_KEY, JSON.stringify(cache)); } catch (e) {}
-        }
-        return nom;
-    } catch (err) {
-        log("TRAJET", "Commune introuvable (hors-ligne ?) : " + err.message, true);
-        return '';
-    }
-}
 
 async function resolveTripPlaces() {
     tripPlaces = { end: '', loaded: false };
@@ -4646,7 +4817,7 @@ function renderStationsList(kmFilter) {
             badgeHtml = `<div class="stage-badge" title="${escapeHtml(title)}">Étape ${n}</div>`;
         }
 
-        let pdcsHtml = s.liveInfo.map(p => `<tr><td>${p.id}</td><td><b>${p.etat}</b></td><td>${p.occup}</td><td>${p.h}</td></tr>`).join('');
+        let pdcsHtml = s.liveInfo.map(p => `<tr><td>${escapeHtml(p.id)}</td><td><b>${escapeHtml(p.etat)}</b></td><td>${escapeHtml(p.occup)}</td><td>${escapeHtml(p.h)}</td></tr>`).join('');
         if(!pdcsHtml) pdcsHtml = `<tr><td colspan="4">Aucun statut disponible</td></tr>`;
 
         html += `
@@ -4703,18 +4874,17 @@ loadPrimaryOperators();
 // Vérification immédiate d'un itinéraire transmis par GeoRouter / le Hub (localStorage)
 const hasIncomingRoute = checkIncomingRouteData();
 
-// Enregistrement du Service Worker & vérification des fichiers partagés
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').then(() => {
-      log("PWA", "Service Worker actif.");
-      if (!hasIncomingRoute) checkSharedFile();
-    }).catch(err => {
-      log("PWA", "Erreur d'enregistrement du Service Worker : " + err.message, true);
-      if (!hasIncomingRoute) checkSharedFile();
-    });
+// Enregistrement du Service Worker, puis fichier partagé ou reprise de la dernière trace
+window.addEventListener('load', () => {
+  if (!('serviceWorker' in navigator)) { startupTrace(hasIncomingRoute); return; }
+  navigator.serviceWorker.register('./sw.js').then(() => {
+    log("PWA", "Service Worker actif.");
+    startupTrace(hasIncomingRoute);
+  }).catch(err => {
+    log("PWA", "Erreur d'enregistrement du Service Worker : " + err.message, true);
+    startupTrace(hasIncomingRoute);
   });
-}
+});
 </script>
 
 <!-- ===================== MODULE OBD (dongle ELM327 BLE) ===================== -->

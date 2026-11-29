@@ -14,6 +14,7 @@
   <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
   <link rel="stylesheet" href="./carte.css" />
   <script src="./carte.js"></script>
+  <script src="./commun.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 
 
@@ -471,6 +472,16 @@
     .tn-km { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 14px; white-space: nowrap; }
     .tn-time { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; }
     .trip-leg { margin-left: 22px; padding: 4px 0 4px 14px; border-left: 2px dashed var(--line-strong); font-size: 11.5px; font-weight: 600; color: var(--muted); }
+    /* --- Messages courts (remplacent alert(), qui bloque l'écran) --- */
+    .toast {
+      position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translate(-50%, -12px);
+      z-index: 3000; max-width: min(92vw, 460px); padding: 10px 14px; border-radius: 12px;
+      background: #1f2937; color: #fff; font: 500 0.85rem/1.4 'Inter', sans-serif;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none;
+      transition: opacity .2s, transform .2s;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+    .toast.error { background: #b91c1c; }
     #loading { display: none; color: var(--accent); font-weight: bold; font-size: 0.85rem; text-align: center; }
 
     .pin-marker {
@@ -569,6 +580,7 @@
 </head>
 <body>
 
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="map"></div>
   <div class="sheet-drag-buffer" id="sheetDragBuffer" aria-hidden="true"></div>
 
@@ -652,11 +664,11 @@
         <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
         Importer
       </button>
-      <button class="btn btn-secondary" onclick="toggleLogPanel()" title="Journal des opérations">
+      <button class="btn btn-secondary" onclick="toggleLogPanel()" title="Journal des opérations" aria-label="Journal des opérations">
         <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4z"/><path d="M9 12h6M9 16h6M9 8h2"/></svg>
         Logs
       </button>
-      <button class="btn btn-secondary" onclick="location.reload()" title="Remettre à zéro l'itinéraire">
+      <button class="btn btn-secondary" onclick="location.reload()" title="Remettre à zéro l'itinéraire" aria-label="Remettre à zéro l'itinéraire">
         <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 1 3 6.7"/><path d="M3 21v-5h5"/></svg>
         RAZ
       </button>
@@ -667,9 +679,9 @@
       <div class="log-panel-header">
         <span>Journal des opérations</span>
         <div style="display:flex; gap:6px;">
-          <button class="log-panel-btn" onclick="copyLogs()" title="Copier">Copier</button>
-          <button class="log-panel-btn" onclick="clearLogs()" title="Vider">Vider</button>
-          <button class="log-panel-btn" onclick="toggleLogPanel()" title="Fermer">✕</button>
+          <button class="log-panel-btn" onclick="copyLogs()" title="Copier" aria-label="Copier">Copier</button>
+          <button class="log-panel-btn" onclick="clearLogs()" title="Vider" aria-label="Vider">Vider</button>
+          <button class="log-panel-btn" onclick="toggleLogPanel()" title="Fermer" aria-label="Fermer">✕</button>
         </div>
       </div>
       <div id="logContent" class="log-panel-content"></div>
@@ -738,6 +750,11 @@
 
   <script>
     /* ===================== JOURNAL DES OPÉRATIONS ===================== */
+    const haversineKm = LWC.haversineKm;   // commun.js
+    const irveEsc = LWC.escapeHtml;   // commun.js
+    // Commune au point donné (geo.api.gouv.fr, cache partagé avec Roadbook VE) : commun.js
+    const placeCached = LWC.placeCached;
+    const reverseCommune = (lat, lon) => LWC.reverseCommune(lat, lon, (msg) => log('TRAJET', msg, true));
     const logEntries = [];
     function log(cat, message, isError) {
       const time = new Date().toLocaleTimeString('fr-FR', { hour12: false });
@@ -751,6 +768,17 @@
         el.scrollTop = el.scrollHeight;
       }
       if (isError) console.error(`[${cat}]`, message); else console.log(`[${cat}]`, message);
+    }
+    // Message court en haut de l'écran, refermé seul (ou au toucher)
+    let toastTimer = null;
+    function showToast(msg, kind) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = 'toast show' + (kind ? ' ' + kind : '');
+      el.onclick = () => el.classList.remove('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), Math.min(9000, 3000 + msg.length * 45));
     }
     function toggleLogPanel() {
       document.getElementById('logPanel').classList.toggle('show');
@@ -773,13 +801,6 @@
     let currentGeocoder = 'photon';
     let ignoreNextMapClick = false;
 
-    function haversineKm(lat1, lon1, lat2, lon2) {
-      const R = 6371;
-      const toRad = d => d * Math.PI / 180;
-      const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
 
     /* --- TARIFS PAR ROUTE (synthese_par_route.csv) ---
        Chargé une fois au démarrage : numero_route -> { coutKm, coutTotal,
@@ -870,10 +891,15 @@
       return tollDataLoadingPromise;
     }
 
+    // GraphHopper renvoie pour "toll" : "all" (payant pour tous), "hgv" (payant pour les
+    // poids lourds seulement), "no" ou "missing" (pas d'information). Pour une voiture,
+    // seul "all" est payant : compter "hgv" ou "missing" faisait surligner (et parfois
+    // facturer) des routes gratuites.
     function tollEstPayant(valeur) {
       if (valeur == null) return false;
       if (typeof valeur === 'boolean') return valeur;
-      return String(valeur).toLowerCase() !== 'no';
+      const v = String(valeur).toLowerCase();
+      return v === 'all' || v === 'yes' || v === 'true';
     }
 
     /* --- CALCUL DU PÉAGE : 100% depuis la réponse GraphHopper, un seul
@@ -936,15 +962,18 @@
             log('PEAGE', `Tarif introuvable pour "${numero}" (clé normalisée "${cleTarif}") - 0€ appliqué par défaut.`, true);
           }
 
-          if (!parRoute[numero]) parRoute[numero] = { cout: 0, km: 0, forfait: false, ouvrage: '' };
+          if (!parRoute[numero]) parRoute[numero] = { cout: 0, km: 0, forfait: false, ouvrage: '', passages: 0 };
 
           let cout;
           if (tarifTrouve && infosTarif.forfait) {
             // Péage forfaitaire (pont/tunnel) : le tarif ne dépend pas de
             // la distance mesurée par GraphHopper. On applique le montant
-            // une seule fois par franchissement, pas à chaque intervalle
-            // atomique qui compose ce même franchissement.
-            cout = parRoute[numero].forfait ? 0 : infosTarif.coutTotal;
+            // une fois par franchissement : les intervalles atomiques qui se
+            // suivent sur le même numéro forment un seul franchissement, mais
+            // un nouveau passage plus loin (aller-retour) est compté à nouveau.
+            const nouveauPassage = numero !== dernierNumero;
+            cout = nouveauPassage ? infosTarif.coutTotal : 0;
+            if (nouveauPassage) parRoute[numero].passages++;
             parRoute[numero].forfait = true;
             parRoute[numero].ouvrage = infosTarif.ouvrage || '';
           } else {
@@ -975,7 +1004,7 @@
       Object.values(parRoute).forEach(v => total += v.cout);
 
       const detail = Object.entries(parRoute)
-        .map(([numero, v]) => ({ numero, cout: v.cout, km: v.km, forfait: v.forfait, ouvrage: v.ouvrage }))
+        .map(([numero, v]) => ({ numero, cout: v.cout, km: v.km, forfait: v.forfait, ouvrage: v.ouvrage, passages: v.passages }))
         .sort((a, b) => b.cout - a.cout);
 
       log('PEAGE', `Résultat : total=${total.toFixed(2)}€, ${detail.length} route(s), ${segments.length} segment(s) à colorier.`);
@@ -1156,7 +1185,7 @@
       if (!startVal && !endVal) {
         el.innerHTML = 'Où souhaitez-vous aller ?';
       } else {
-        el.innerHTML = `<span>${startVal || '<span class="muted">Départ</span>'}</span> → <span>${endVal || '<span class="muted">Arrivée</span>'}</span>`;
+        el.innerHTML = `<span>${startVal ? irveEsc(startVal) : '<span class="muted">Départ</span>'}</span> → <span>${endVal ? irveEsc(endVal) : '<span class="muted">Arrivée</span>'}</span>`;
       }
     }
     document.getElementById('start-input').addEventListener('input', updateSummaryText);
@@ -1328,16 +1357,7 @@
               download: true, header: true, skipEmptyLines: true,
               complete: (results) => {
                 log('IRVE', results.data.length + ' points de charge téléchargés.');
-                resolve(results.data.map(row => ({
-                  puissance_nominale: row.puissance_nominale || row.puissance_max_kw,
-                  coordonneesXY: row.coordonneesXY || row.xy_coords || row.coordonnees,
-                  nom_amenageur: row.nom_amenageur,
-                  nom_station: row.nom_station,
-                  adresse_station: row.adresse_station || row.adresse || '',
-                  code_insee_commune: row.code_insee_commune || row.code_insee || '',
-                  id_station_itinerance: row.id_station_itinerance,
-                  id_pdc_itinerance: row.id_pdc_itinerance
-                })));
+                resolve(results.data.map(LWC.irveCleanRow));
               },
               error: (err) => reject(err)
             });
@@ -1440,37 +1460,6 @@
     }
     // Commune au point donné : API officielle geo.api.gouv.fr, mise en cache (~100 m) dans le même
     // stockage que Roadbook VE (clé « roadbook_places ») pour fonctionner ensuite hors-ligne.
-    const PLACES_KEY = 'roadbook_places';
-    const placeKey = (lat, lon) => lat.toFixed(3) + ',' + lon.toFixed(3);
-    function placeCached(lat, lon) {
-      try { return (JSON.parse(localStorage.getItem(PLACES_KEY) || '{}') || {})[placeKey(lat, lon)] || ''; }
-      catch (e) { return ''; }
-    }
-    async function reverseCommune(lat, lon) {
-      const hit = placeCached(lat, lon);
-      if (hit) return hit;
-      try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 7000);
-        const r = await fetch(`https://geo.api.gouv.fr/communes?lat=${lat}&lon=${lon}&fields=nom&limit=1`, { signal: ctrl.signal });
-        clearTimeout(timer);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const j = await r.json();
-        const nom = (j && j[0] && j[0].nom) || '';
-        if (nom) {
-          let cache = {};
-          try { cache = JSON.parse(localStorage.getItem(PLACES_KEY) || '{}') || {}; } catch (e) {}
-          cache[placeKey(lat, lon)] = nom;
-          const keys = Object.keys(cache);
-          while (keys.length > 60) delete cache[keys.shift()];
-          try { localStorage.setItem(PLACES_KEY, JSON.stringify(cache)); } catch (e) {}
-        }
-        return nom;
-      } catch (err) {
-        log('TRAJET', 'Commune introuvable (hors-ligne ?) : ' + err.message, true);
-        return '';
-      }
-    }
     // Station associée à un point d'étape : celle sur laquelle l'étape a été posée, sinon la plus proche (≤ 150 m)
     function irveStationForPoint(latlng) {
       if (!latlng) return null;
@@ -1484,9 +1473,6 @@
         if (d < bestD) { bestD = d; best = st; }
       }
       return best;
-    }
-    function irveEsc(t) {
-      return String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     }
     // Bouton d'étiquette commun : même style, clic isolé de la carte, désactivé après le 1er clic
     // (évite d'ajouter deux étapes par double-clic pendant le recalcul)
@@ -1871,7 +1857,7 @@
 
     function useCurrentLocation() {
       if (!navigator.geolocation) {
-        alert("La géolocalisation n'est pas supportée par votre navigateur.");
+        showToast("La géolocalisation n'est pas supportée par votre navigateur.", 'error');
         return;
       }
       navigator.geolocation.getCurrentPosition(
@@ -1883,7 +1869,7 @@
             map.setView(latlng, 14);
           });
         },
-        (error) => alert(`Erreur de géolocalisation : ${error.message}`),
+        (error) => showToast(`Erreur de géolocalisation : ${error.message}`, 'error'),
         { enableHighAccuracy: true }
       );
     }
@@ -2213,7 +2199,7 @@
                   [lng, lat] = feature.geometry.coordinates;
                 }
 
-                div.innerHTML = `<strong>${mainName}</strong> <small style="color:#666; margin-left:5px;">${city} ${postcode}</small>`;
+                div.innerHTML = `<strong>${irveEsc(mainName)}</strong> <small style="color:#666; margin-left:5px;">${irveEsc(city)} ${irveEsc(postcode)}</small>`;
 
                 div.onclick = (e) => {
                   e.stopPropagation();
@@ -2259,7 +2245,7 @@
 
     async function calculateRoute(opts = {}) {
       if (!routePoints.end) {
-        alert("Veuillez sélectionner au moins une arrivée.");
+        showToast("Veuillez sélectionner au moins une arrivée.", 'error');
         return;
       }
 
@@ -2272,7 +2258,7 @@
         } catch (err) {
           loadingEl.style.display = 'none';
           loadingEl.textContent = "Calcul de l'itinéraire en cours...";
-          alert(err.message);
+          showToast(err.message, 'error');
           return;
         }
         loadingEl.textContent = "Calcul de l'itinéraire en cours...";
@@ -2303,7 +2289,7 @@
       const speedVal = document.getElementById('speed-limit-select').value;
       if (speedVal !== 'none') speedRules.push({ if: "true", limit_to: speedVal });
       if (document.getElementById('avoid-tolls-check').checked) {
-        priority.push({ if: "toll == ALL || toll == HGV", multiply_by: "0.1" });
+        priority.push({ if: "toll == ALL", multiply_by: "0.1" }); // HGV = payant pour les poids lourds seulement
       }
       if (document.getElementById('avoid-highways-check').checked) {
         priority.push({ if: "road_class == MOTORWAY", multiply_by: "0.1" });
@@ -2359,7 +2345,7 @@
         await processRouteResponse(data.paths[0], { keepView: opts.keepView === true });
       } catch (error) {
         log('ROUTE', `Erreur de calcul : ${error.message}`, true);
-        alert(`Erreur : ${error.message}`);
+        showToast(`Erreur : ${error.message}`, 'error');
       } finally {
         document.getElementById('loading').style.display = 'none';
       }
@@ -2595,7 +2581,9 @@
       // Calcul du péage : 100% depuis la réponse GraphHopper (street_ref +
       // toll), aucun appel réseau supplémentaire, synchrone.
       const peage = calculerCoutPeage(currentPath, tarifsRoutes);
-      const peageValue = evitementActif ? 'Sans péage' : (peage.total > 0.01 ? `${Math.ceil(peage.total)} €` : 'Gratuit');
+      // Un coût résiduel reste affiché même avec « Éviter les péages » (l'évitement n'est qu'une pénalité) :
+      // annoncer « Sans péage » alors qu'il reste un tronçon payant serait trompeur.
+      const peageValue = peage.total > 0.01 ? `${Math.ceil(peage.total)} €` : (evitementActif ? 'Sans péage' : 'Gratuit');
 
       const hasEle = (currentPath.points.coordinates || []).some(c => c.length > 2);
       const eleLine = hasEle && (currentPath.ascend || currentPath.descend)
@@ -2625,7 +2613,7 @@
       // exactement de la même détection.
       // Une seule polyline multi-segments mise à jour via setLatLngs, même
       // principe que gpxLinePast/gpxLineFuture dans Roadbook VE.
-      if (!evitementActif && peage.segments.length > 0) {
+      if (peage.segments.length > 0) {
         peageHighlightLayer.setLatLngs(peage.segments);
         // Retrait puis réajout systématique : routeLayer est recréé de zéro à
         // chaque recalcul (donc toujours réinséré tout en haut), alors qu'un
@@ -2647,7 +2635,8 @@
           .map(d => {
             if (d.forfait) {
               const nomOuvrage = d.ouvrage ? ` (${d.ouvrage})` : '';
-              return `${d.numero === '?' ? 'segment non identifié' : d.numero}${nomOuvrage} : forfait : ${formatSig2(d.cout)}€`;
+              const fois = d.passages > 1 ? ` ×${d.passages}` : '';
+              return `${d.numero === '?' ? 'segment non identifié' : d.numero}${nomOuvrage} : forfait${fois} : ${formatSig2(d.cout)}€`;
             }
             const coutParKm = d.km > 0 ? d.cout / d.km : 0;
             return `${d.numero === '?' ? 'segment non identifié' : d.numero} : ${d.km.toFixed(1)} km à ${coutParKm.toFixed(2)}€/km : ${formatSig2(d.cout)}€`;
@@ -2687,7 +2676,7 @@
             if (!(i < kinds.length && kinds[i] === 'pass')) { legs.push(acc); acc = { dist: 0, time: 0 }; }
           });
           if (legs.length > 1) {
-            const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const esc = LWC.escapeHtml;
             const fmtDist = (m) => m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
             // Nœuds : Départ, étapes (hors points de passage), Arrivée, avec leur nom saisi et leur position
             const wps = (lastRouteWaypoints || []).filter(w => w.kind !== 'pass');
@@ -2765,7 +2754,7 @@
       summaryDiv.style.display = 'block';
       const summaryText = document.getElementById('summaryText');
       summaryText.innerHTML = `${routeSummary.length.toFixed(1)} km · ${formatDuration(routeSummary.time)}` +
-        (!evitementActif && peage.total > 0.01 ? ` · <span style="color:var(--accent)">${Math.ceil(peage.total)} €</span>` : '');
+        (peage.total > 0.01 ? ` · <span style="color:var(--accent)">${Math.ceil(peage.total)} €</span>` : '');
 
       // Le résultat prime : on repasse en position milieu (résultats + carte visibles) et on amène les résultats en vue
       if (sheetState === 'low' || sheetState === 'high') setSheetState('mid');
@@ -2832,7 +2821,7 @@
           }
         } catch (err) {
           log('IMPORT', `Échec : ${err.message}`, true);
-          alert(`Erreur d'importation : ${err.message}`);
+          showToast(`Erreur d'importation : ${err.message}`, 'error');
         }
       };
       reader.readAsText(file);
@@ -2902,7 +2891,7 @@
 
     function sendToRoadbook() {
       if (!rawRouteResponse) {
-        alert("Veuillez d'abord calculer un itinéraire avant de l'envoyer vers Roadbook VE.");
+        showToast("Veuillez d'abord calculer un itinéraire avant de l'envoyer vers Roadbook VE.", 'error');
         return;
       }
       try {
@@ -2918,7 +2907,7 @@
         window.location.href = './roadbook.html';
       } catch (err) {
         log('ENVOI', `Échec de la transmission : ${err.message}`, true);
-        alert("Impossible de transmettre l'itinéraire (stockage local plein ou indisponible) : " + err.message);
+        showToast("Impossible de transmettre l'itinéraire (stockage local plein ou indisponible) : " + err.message, 'error');
       }
     }
 

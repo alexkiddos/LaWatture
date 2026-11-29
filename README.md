@@ -41,7 +41,7 @@ Les fichiers GPX (`<trkpt>`) et GeoJSON (`LineString`) sont aussi acceptés par 
 ## Les trois pages
 
 ### 🏠 `index.html` — Portail
-Point d'entrée : tracer un nouvel itinéraire (GeoRouter), importer une trace existante (GPX / JSON / GeoJSON) ou ouvrir directement Roadbook VE.
+Point d'entrée : tracer un nouvel itinéraire (GeoRouter), importer une trace existante (GPX / JSON / GeoJSON), ouvrir directement Roadbook VE, ou **reprendre le dernier trajet** (carte affichée dès qu'une trace a été chargée dans Roadbook VE).
 
 ### 🗺️ `georouter.html` — Calcul d'itinéraire
 - Calcul via **GraphHopper auto-hébergé** (`https://api.lawatture.fr`), profil `car`, instructions en français, details `street_ref` et `toll`
@@ -61,7 +61,10 @@ Point d'entrée : tracer un nouvel itinéraire (GeoRouter), importer une trace e
   - **Guidage** : instructions de conduite à venir (icônes de manœuvre, code couleur selon la distance)
   - **Trajet** : vue d'ensemble étapes + arrivée, distance, heure et SoC prévus
 - **Suivi GPS** : recollage sur le tracé, lissage du pointeur et du cap, **boussole à 3 positions** en guidage / simulation : nord en haut, le long du tracé en 2D, le long du tracé en 3D (vue inclinée) ; une rotation à deux doigts garde l'orientation choisie à la main jusqu'au prochain appui sur la boussole. **Recadrer** alterne entre le trajet complet et le tronçon jusqu'à la prochaine étape (ou l'arrivée), zoom selon la vitesse, préchargement des tuiles en avant, écran maintenu allumé (Wake Lock)
-- **Mode simulation** (1×, 2×, 3×, 5×) pour tester sans rouler
+- **Mode simulation** (30, 50, 90, 110, 130, 220, 330 ou 550 km/h, appui pour changer) pour tester sans rouler
+- **Annonces vocales** des manœuvres (Réglages › Suivi en route) : synthèse vocale du navigateur, une annonce lointaine (2 km sur voie rapide, 1 km sur route, 400 m en ville) et une proche (≈ 12 s avant), en suivi GPS comme en simulation, quand la trace contient des instructions
+- **Disponibilités Qualicharge rafraîchies automatiquement** toutes les 10 min pendant le suivi GPS (bouton ↻ pour forcer)
+- **Reprise de la dernière trace** : la trace chargée est gardée dans IndexedDB ; si l'app est fermée (Android en arrière-plan, rechargement), elle est rechargée automatiquement à la réouverture (moins de 12 h), sinon un bouton « Reprendre » est proposé
 - **Prévision de SoC** par **modèle d'énergie** (voir *Modèle de consommation* ci-dessous) : conso de référence à 90 km/h, ajustée selon la vitesse prévue et le relief de chaque tronçon, puis corrigée par un facteur mesuré à partir des relevés de SoC
 - **Profils véhicule** : chaque véhicule garde sa capacité utile, sa conso à 90 km/h, sa masse, sa puissance de recharge et le **facteur appris** pendant les trajets ; on passe de l'un à l'autre par une liste. À la création, la conso WLTP suffit (conso à 90 km/h ≈ WLTP × 1,1). Un bouton **« Intégrer à la conso à 90 km/h »** reporte le facteur appris dans la conso de référence
 - **Sauvegarde du suivi** : relevés de SoC, facteur mesuré et compteur GPS sont enregistrés pour la trace en cours ; si l'application est fermée (Android en arrière-plan, rechargement), un bandeau propose de **reprendre le suivi** à la réouverture de la même trace (moins de 12 h)
@@ -97,10 +100,11 @@ Le coût est calculé **entièrement à partir de la réponse GraphHopper**, san
 1. `path.details.toll` (payant ou non) et `path.details.street_ref` (numéro de route) sont fusionnés en intervalles où le statut péage et le numéro sont constants.
 2. Pour chaque intervalle payant, le tarif est lu dans **`synthese_par_route.csv`** (séparateur `;`, colonnes `numero_route`, `cout_km`, `cout_total`, `type_tarif`, `ouvrage_identifie`) :
    - `type_tarif = lineaire` : coût = km parcourus × `cout_km`
-   - `type_tarif = forfait` (ponts / tunnels : Millau, Mont-Blanc, Tancarville…) : `cout_total` appliqué une seule fois par franchissement
+   - `type_tarif = forfait` (ponts / tunnels : Millau, Mont-Blanc, Tancarville…) : `cout_total` appliqué une fois par franchissement (un aller-retour compte deux passages)
+   - seul `toll = all` est payant : `hgv` (payant pour les poids lourds seulement), `no` et `missing` (pas d'information) sont gratuits pour une voiture
 3. Les numéros sont normalisés (`A 13` = `A13`) ; les entrées composées (`A40/A42`) sont ignorées. Un tronçon payant sans numéro ou sans tarif connu compte 0 € et est signalé dans le détail / les logs.
 
-Le total affiché est arrondi à l'euro supérieur. Les mêmes segments servent au coût et à la surbrillance magenta sur la carte.
+Le total affiché est arrondi à l'euro supérieur. Avec « Éviter les péages », un éventuel coût résiduel reste affiché (l'évitement n'est qu'une pénalité dans le calcul d'itinéraire). Les mêmes segments servent au coût et à la surbrillance magenta sur la carte.
 
 La couche **« Routes payantes (Péages) »** du menu calques (`troncons_filtres.geojson`) est purement visuelle : elle n'intervient plus dans le calcul.
 
@@ -127,7 +131,7 @@ Si le serveur GraphHopper n'a pas de modèle de terrain (erreur « Elevation not
 - **Géocodage** : [Photon](https://photon.komoot.io/) / [Base Adresse Nationale](https://adresse.data.gouv.fr/) ; communes via [geo.api.gouv.fr](https://geo.api.gouv.fr/)
 - **Bornes de recharge** : fichier IRVE statique de [data.gouv.fr](https://www.data.gouv.fr/fr/datasets/infrastructures-de-recharge-pour-vehicules-electriques-donnees-ouvertes/) + disponibilité dynamique [Qualicharge](https://www.data.gouv.fr/dataservices/api-qualicharge/)
 - **Parsing CSV** : [PapaParse](https://www.papaparse.com/)
-- **Stockage local** : IndexedDB (bases IRVE et communes, liste des opérateurs), `localStorage` (transfert de trace, réglages, profils véhicule, étapes par trace, suivi batterie en cours, calage OBD)
+- **Stockage local** : IndexedDB (bases IRVE et communes, liste des opérateurs, dernière trace chargée), `localStorage` (transfert de trace, réglages, profils véhicule, étapes par trace, suivi batterie en cours, calage OBD)
 - **OBD** : Web Bluetooth (Chrome Android, Bluefy sur iPhone)
 - **PWA** : Service Worker (cache hors-ligne + réception de partage Android), Web App Manifest
 
@@ -144,6 +148,7 @@ roadbook.html                 Suivi live
 manifest.json                 Manifeste PWA (dont share_target Android)
 sw.js                         Service Worker
 carte.js / carte.css          Couche carte commune (MapLibre) : carte, marqueurs, popups, tracés, contrôles
+commun.js                     Fonctions partagées : échappement HTML, distance, commune au point donné, format des lignes IRVE
 styles/                       Styles de carte jour / nuit + sprites (icônes) ; styles/outils/ : scripts de génération
 icon-192.png / icon-512.png   Icônes PWA
 synthese_par_route.csv        Tarifs de péage par autoroute (calcul du coût)
