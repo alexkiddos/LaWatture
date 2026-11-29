@@ -257,6 +257,9 @@
       .dz-row .dz-btn { flex: 1; justify-content: center; }
       .dz-hint { margin: 0; font-size: 11px; color: #6B21A8; opacity: .8; }
       .live-fresh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--panel-2); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      /* Position basse : on ne garde que la prochaine station / manœuvre (fraîcheur visible dès qu'on remonte le tiroir) */
+      .sheet[data-state="low"] .live-fresh, .sheet[data-state="hidden"] .live-fresh,
+      .sheet[data-state="low"] .dz-guide-head, .sheet[data-state="hidden"] .dz-guide-head { display: none; }
       .live-fresh .lf-act { color: var(--accent); white-space: nowrap; }
       .live-fresh.old { background: var(--dispo-warn-bg); color: var(--dispo-warn); }
       .live-fresh.busy { cursor: default; }
@@ -850,7 +853,9 @@ function isLandscape() { return landscapeMQ.matches; }
 
 // "basse" = exactement la hauteur du contenu épinglé (poignée + entêtes de contrôle).
 function pinnedContentHeight() {
-  const firstCard = document.querySelector('#stationsContainer > *:first-child');
+  // Première vraie carte (station, manœuvre…) : la ligne de fraîcheur des disponibilités et l'en-tête du guidage
+  // de détour sont masqués en position basse (cf. CSS .sheet[data-state="low"]) et ne comptent pas.
+  const firstCard = document.querySelector('#stationsContainer > :not(.live-fresh):not(.dz-guide-head)');
   const firstCardHeight = firstCard ? firstCard.offsetHeight : 0;
   return sheetHandleZone.offsetHeight + sheetPinned.offsetHeight + firstCardHeight + 6;
 }
