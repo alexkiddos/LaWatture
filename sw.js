@@ -2,7 +2,14 @@
 // - Met en cache l'app shell pour un fonctionnement hors-ligne
 // - Intercepte les partages Android (Web Share Target API) et les redirige vers Roadbook VE
 
-const CACHE_NAME = 'roadbook-hub-v30';
+const CACHE_NAME = 'roadbook-hub-v33';
+// Carte vectorielle (MapLibre + OpenFreeMap) : cache séparé, conservé d'une version de l'app à l'autre
+// et plafonné en nombre d'entrées (les tuiles s'accumulent à chaque trajet).
+const MAP_CACHE = 'lawatture-carte-v1';
+const MAP_CACHE_MAX = 4000;
+// Trajet préparé hors ligne par Roadbook VE (bouton « Préparer le trajet hors ligne ») : jamais plafonné
+// ni supprimé ici, Roadbook le remplace à chaque nouvelle préparation.
+const TRIP_CACHE = 'lawatture-trajet';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,9 +17,18 @@ const APP_SHELL = [
   './roadbook.html',
   './manifest.json',
   './operateurs_principaux.csv',
-  './autoroutes_payantes_surcouche.geojson',
+  // Tarifs de péage (calcul du coût dans GeoRouter). troncons_filtres.geojson (~8 Mo, purement
+  // visuel) n'est pas pré-chargé : il est mis en cache à sa première utilisation (stratégie réseau d'abord).
+  './synthese_par_route.csv',
   './icon-192.png',
   './icon-512.png',
+  // Carte : module commun, styles jour / nuit et leurs icônes (sprites)
+  './carte.js',
+  './carte.css',
+  './styles/lawatture-jour.json',
+  './styles/lawatture-nuit.json',
+  './styles/sprite-jour.json', './styles/sprite-jour.png', './styles/sprite-jour@2x.json', './styles/sprite-jour@2x.png',
+  './styles/sprite-nuit.json', './styles/sprite-nuit.png', './styles/sprite-nuit@2x.json', './styles/sprite-nuit@2x.png',
   // Icônes de manœuvre GraphHopper (cf. GRAPHHOPPER_MANEUVER_ICON_FILES dans
   // roadbook.html) : seul le sous-ensemble réellement utilisé est mis en cache.
   './icons/dark/direction_arrive.png',
@@ -55,7 +71,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== MAP_CACHE && k !== TRIP_CACHE).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -67,6 +83,12 @@ self.addEventListener('fetch', (event) => {
   // --- Gestion du partage de fichier depuis Android (Web Share Target) ---
   if (event.request.method === 'POST' && url.pathname.endsWith('/roadbook.html')) {
     event.respondWith(handleSharedFile(event.request));
+    return;
+  }
+
+  // --- Carte vectorielle ---
+  if (event.request.method === 'GET' && (url.hostname === 'tiles.openfreemap.org' || url.hostname === 'unpkg.com')) {
+    event.respondWith(mapFetch(event.request, url));
     return;
   }
 
@@ -100,4 +122,43 @@ async function handleSharedFile(request) {
   }
 
   return Response.redirect('./roadbook.html?shared=true', 303);
+}
+
+// Carte : tuiles, polices et bibliothèque MapLibre ont des URL versionnées (immuables) -> cache d'abord.
+// Le descripteur de tuiles (/planet, qui pointe vers la dernière version) -> réseau d'abord.
+let mapPuts = 0;
+async function mapFetch(request, url) {
+  // Téléchargement du trajet hors ligne (Roadbook) : URL marquée « lwtrip », servie depuis le réseau
+  // (ou les caches) sans stockage ici, Roadbook range lui-même la réponse dans TRIP_CACHE.
+  if (url.searchParams.has('lwtrip')) {
+    url.searchParams.delete('lwtrip');
+    const clean = url.href;
+    const hit = (await caches.match(clean, { cacheName: MAP_CACHE })) || (await caches.match(clean, { cacheName: TRIP_CACHE }));
+    return hit || fetch(clean, { credentials: 'omit' });
+  }
+  const cache = await caches.open(MAP_CACHE);
+  const networkFirst = url.hostname === 'tiles.openfreemap.org' && /^\/planet\/?$/.test(url.pathname);
+  if (!networkFirst) {
+    const hit = (await cache.match(request)) || (await caches.match(request, { cacheName: TRIP_CACHE }));
+    if (hit) return hit;
+  }
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      cache.put(request, response.clone()).catch(() => {});
+      if (++mapPuts % 200 === 0) trimMapCache(cache);
+    }
+    return response;
+  } catch (err) {
+    const hit = (await cache.match(request)) || (await caches.match(request, { cacheName: TRIP_CACHE }));
+    if (hit) return hit;
+    throw err;
+  }
+}
+
+// Supprime les entrées les plus anciennes au-delà du plafond (l'ordre de keys() est l'ordre d'insertion)
+async function trimMapCache(cache) {
+  const keys = await cache.keys();
+  const excess = keys.length - MAP_CACHE_MAX;
+  for (let i = 0; i < excess; i++) await cache.delete(keys[i]);
 }

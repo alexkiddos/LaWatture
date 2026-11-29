@@ -12,8 +12,10 @@
     <link rel="apple-touch-icon" href="icon-192.png">
     <link rel="manifest" href="./manifest.json">
 
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
+    <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+    <link rel="stylesheet" href="./carte.css" />
+    <script src="./carte.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -80,6 +82,10 @@
       .brouter-ctrl-btn.active-track { background-color: var(--accent) !important; color: #fff !important; }
       .brouter-ctrl-btn.active-mode { background-color: var(--accent) !important; color: #fff !important; }
       .brouter-ctrl-btn svg { width: 15px; height: 15px; vertical-align: middle; fill: currentColor; }
+      .orient-btn { position: relative; }
+      .orient-btn .orient-needle { width: 18px; height: 18px; transition: transform .15s linear; }
+      .orient-btn .orient-label { position: absolute; right: 1px; bottom: 0; font-size: 8.5px; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+      .orient-btn.active-mode .orient-needle path:last-child { fill: #fff; }
 
       /* --- BOTTOM SHEET : mêmes 3 positions (basse/milieu/haute) que GeoRouter --- */
       .sheet {
@@ -215,6 +221,23 @@
 
       /* --- Barre SoC intégrée aux réglages, à la même hauteur que l'entête --- */
       .soc-bar { margin: 4px 0 12px; }
+      /* L'attribut hidden doit toujours l'emporter (des éléments OBD ont un display inline ou de classe) */
+      [hidden] { display: none !important; }
+      /* --- Profils véhicule --- */
+      .veh-row { display: flex; gap: 6px; align-items: center; margin: 2px 0 10px; }
+      .veh-select { flex: 1; min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--input-bg); color: var(--text); font-family: 'Inter', sans-serif; font-weight: 600; font-size: 13px; -webkit-appearance: menulist; appearance: menulist; }
+      .veh-row .refresh-btn.confirm { background: var(--dispo-alert); border-color: var(--dispo-alert); color: #fff; width: auto; padding: 0 10px; font-size: 12px; }
+      .batt-grid .veh-name { grid-column: 1 / -1; }
+      .batt-grid .veh-name .input-field { text-align: left; font-family: 'Inter', sans-serif; font-weight: 600; padding: 5px 10px; }
+      .veh-learn { margin: 10px 0 4px; padding: 9px 10px; border: 1px solid var(--line-strong); border-radius: 10px; font-size: 12px; line-height: 1.45; }
+      .veh-learn b { font-family: 'Space Grotesk', sans-serif; }
+      .veh-learn .btn-tool-wide { margin-top: 8px; width: 100%; }
+      /* --- Bandeau « Reprendre le suivi batterie » (après fermeture / rechargement de la page) --- */
+      .resume-banner { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--pdc-bg); font-size: 12px; }
+      .resume-banner[hidden] { display: none; }
+      .resume-banner span { flex: 1; min-width: 0; line-height: 1.35; }
+      .resume-banner button { flex-shrink: 0; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-family: 'Inter', sans-serif; font-weight: 600; font-size: 12px; cursor: pointer; }
+      .resume-banner button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
       .soc-quick { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; -webkit-overflow-scrolling: touch; }
       .soc-quick::-webkit-scrollbar { display: none; }
       .soc-quick[hidden], .soc-bar-status[hidden], .soc-undo[hidden], .soc-bar-setup[hidden] { display: none; }
@@ -338,8 +361,10 @@
       .st-pin { width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; background: #0B72E7; border: 4px solid #16a34a; color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,0.45); }
 
       /* --- Étiquette (popup) de station, compacte pour smartphone (fond Leaflet blanc, couleurs fixes) --- */
-      .st-leaflet-popup .leaflet-popup-content-wrapper { border-radius: 10px; }
-      .st-leaflet-popup .leaflet-popup-content { margin: 8px 10px; line-height: 1.3; }
+      .offline-trip-status { font-size: 0.78rem; color: var(--muted); line-height: 1.4; margin: 2px 2px 8px; }
+      .offline-trip-status:empty { display: none; }
+      .offline-trip-status.ok { color: var(--dispo-ok, #16a34a); }
+      .st-leaflet-popup .maplibregl-popup-content { border-radius: 10px; padding: 8px 10px; line-height: 1.3; }
       .st-popup { font-family: 'Inter', sans-serif; color: #111114; }
       .st-popup .pp-op { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 5px; min-width: 0; }
       .st-popup .pp-op-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -396,18 +421,6 @@
       .tn-km { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 14px; white-space: nowrap; }
       .tn-time { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; }
       .trip-leg { margin-left: 22px; padding: 4px 0 4px 14px; border-left: 2px dashed var(--line-strong); font-size: 11.5px; font-weight: 600; color: var(--muted); }
-      .user-loc-icon { background: transparent !important; border: none !important; }
-      .user-loc-wrap { transition: transform 0.2s ease-out; position: relative; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; }
-      .user-loc-arrow { position: relative; width: 31px; height: 31px; will-change: transform; }
-      .user-loc-disc { position: absolute; inset: 0; border-radius: 50%; background: rgba(27,94,224,0.62); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
-      .user-loc-disc::after { content: ''; position: absolute; inset: 24%; border-radius: 50%; background: rgba(255,255,255,0.12); }
-      .user-loc-halo { position: absolute; inset: 0; border-radius: 50%; background: rgba(11,114,231,0.35); animation: ulPulse 2s ease-out infinite; }
-      .user-loc-wrap.st-off .user-loc-disc { background: rgba(245,158,11,0.68); }
-      .user-loc-wrap.st-off .user-loc-halo { background: rgba(245,158,11,0.35); }
-      .user-loc-wrap.st-poor .user-loc-disc { background: rgba(120,130,148,0.68); }
-      .user-loc-wrap.st-poor .user-loc-halo { background: rgba(138,148,166,0.35); }
-      @keyframes ulPulse { 0% { transform: scale(0.6); opacity: 0.8; } 100% { transform: scale(1.7); opacity: 0; } }
-      @media (prefers-reduced-motion: reduce) { .user-loc-halo { animation: none; } }
       .brouter-ctrl-btn.follow-paused { background-color: #F59E0B !important; color: #fff !important; }
     </style>
 </head>
@@ -433,6 +446,11 @@
     </div>
 
     <div class="sheet-pinned" id="sheetPinned">
+      <div class="resume-banner" id="resumeBanner" hidden>
+        <span id="resumeText"></span>
+        <button type="button" class="main" onclick="resumeSuivi()">Reprendre</button>
+        <button type="button" onclick="dismissResume()">Ignorer</button>
+      </div>
       <div class="header-controls">
         <input type='number' id='kmInput' class='input-field' value="0" step="1" oninput='onKmInputChange()' max="9999">
         <button id="btnToggleMode" class="mode-switch-btn" onclick="toggleViewMode()" title="Passer au guidage">
@@ -549,11 +567,25 @@
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="settings-group-body" hidden>
+            <div class="veh-row">
+              <select id="vehSelect" class="veh-select" onchange="selectVehicule(this.value)" aria-label="Véhicule actif"></select>
+              <button type="button" class="refresh-btn" onclick="nouveauVehicule()" title="Nouveau véhicule" aria-label="Nouveau véhicule">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+              <button type="button" class="refresh-btn" id="vehDelBtn" onclick="supprimerVehicule()" title="Supprimer ce véhicule" aria-label="Supprimer ce véhicule">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>
+              </button>
+            </div>
 <div class="batt-grid">
-              <label>Capacité utile (kWh)<input type="number" inputmode="decimal" step="0.5" min="0" id="battKwhInput" class="input-field" oninput="onBattChange()"></label>
-              <label>Conso (kWh/100 km)<input type="number" inputmode="decimal" step="0.5" min="0" id="consoDefInput" class="input-field" value="18" oninput="onBattChange()"></label>
+              <label class="veh-name">Nom du véhicule<input type="text" id="vehNomInput" class="input-field" maxlength="40" oninput="onVehNomChange()"></label>
+              <label title="Capacité UTILE (nette), pas la capacité brute annoncée : ex. 37,3 kWh pour une Fiat 500e « 42 kWh »">Capacité utile (kWh)<input type="number" inputmode="decimal" step="0.5" min="0" id="battKwhInput" class="input-field" oninput="onBattChange()"></label>
+              <label title="Masse en ordre de marche, occupants et bagages compris : sert au calcul de l'énergie en montée et de la récupération en descente">Masse (kg)<input type="number" inputmode="numeric" step="50" min="500" id="masseInput" class="input-field" value="1500" oninput="onBattChange()"></label>
+              <label title="Consommation WLTP mixte (carte grise, fiche technique). Sert à estimer la conso à 90 km/h (× 1,1) : le facteur appris corrige ensuite l'écart.">Conso WLTP (kWh/100)<input type="number" inputmode="decimal" step="0.1" min="0" id="wltpInput" class="input-field" placeholder="facultatif" oninput="onWltpChange()"></label>
+              <label title="Consommation à 90 km/h sur le plat. La vitesse et le relief de chaque tronçon sont pris en compte à partir de cette valeur.">Conso à 90 km/h (kWh/100)<input type="number" inputmode="decimal" step="0.5" min="0" id="consoDefInput" class="input-field" value="18" oninput="onBattChange()"></label>
               <label title="Puissance moyenne de recharge entre 10 et 80 %">Recharge moy. (kW)<input type="number" inputmode="decimal" step="5" min="0" id="pChargeInput" class="input-field" oninput="onBattChange()"></label>
             </div>
+            <p class="settings-hint">Capacité <b>utile</b> (nette). La conso WLTP suffit pour démarrer : la conso à 90 km/h en est déduite (WLTP × 1,1). La prévision l'ajuste ensuite selon la vitesse et le relief, et la corrige par un facteur appris à partir de vos relevés de SoC, mémorisé pour chaque véhicule.</p>
+            <div class="veh-learn" id="vehLearn"></div>
             <div class="settings-section-label">Dongle OBD</div>
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
           <button type="button" class="btn-tool-wide" id="obdBtn" onclick="obdToggle()">Connecter le dongle OBD</button>
@@ -641,6 +673,13 @@
 <div class="settings-actions single">
               <button type="button" class="btn-tool-wide" onclick="exportItinerary()">Exporter (JSON)</button>
             </div>
+            <div class="settings-actions single" id="offlineTripRow" hidden>
+              <button type="button" class="btn-tool-wide" id="offlineTripBtn" onclick="prepareOfflineTrip()">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>
+                Préparer le trajet hors ligne
+              </button>
+            </div>
+            <div class="offline-trip-status" id="offlineTripStatus"></div>
             <div class="settings-actions" id="settingsToolsRow" hidden>
               <button class="btn-tool-wide" onclick="handleInlineImportClick()">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
@@ -685,7 +724,7 @@ const sheetHandleZone = document.getElementById('sheetHandle');
 const sheetDragBuffer = document.getElementById('sheetDragBuffer');
 const sheetPinned = document.getElementById('sheetPinned');
 let sheetState = 'mid';
-let mapReady = false; // la carte Leaflet n'existe pas encore à ce stade du script
+let mapReady = false; // la carte (MapLibre, via carte.js) n'existe pas encore à ce stade du script
 
 // Détection auto du mode paysage (rotation téléphone OU fenêtre PC large) :
 // s'appuie sur le même media query que le CSS, aucune action utilisateur requise.
@@ -791,7 +830,19 @@ window.addEventListener('resize', () => setSheetState(sheetState));
 landscapeMQ.addEventListener('change', () => setSheetState(sheetState));
 
 let map, gpxLineFuture, gpxLinePast, userMarker, watchId = null, isAutoTrack = false, isSimulating = false, simInterval = null;
-let tileLayerRef = null; // couche de tuiles (préchargement en avant du pointeur)
+// Orientation de la carte en suivi rapproché (bouton boussole, en guidage ou en simulation) :
+//   'north' : nord en haut ; 'heading2d' : le long du tracé (cap en haut) ; 'heading3d' : le long du tracé, vue inclinée
+const NAV_ORIENT_KEY = 'roadbook_nav_orient';
+const NAV_ORIENTS = ['north', 'heading2d', 'heading3d'];
+const NAV_ORIENT_LABEL = { north: 'N', heading2d: '2D', heading3d: '3D' };
+const NAV_ORIENT_TEXT = { north: 'nord en haut', heading2d: 'le long du tracé (2D)', heading3d: 'le long du tracé (3D)' };
+const NAV_PITCH_3D = 55;
+let navOrient = NAV_ORIENTS.includes(localStorage.getItem(NAV_ORIENT_KEY)) ? localStorage.getItem(NAV_ORIENT_KEY) : 'heading2d';
+let navRotating = false;  // vrai pendant un mouvement de caméra commandé par le suivi (pour le distinguer d'un geste)
+let navFreeBearing = false; // carte tournée à la main : on garde son orientation jusqu'au prochain appui sur la boussole
+let navCamBearing = 0, navCamPitch = 0;   // caméra lissée (transitions douces entre les orientations)
+// Vue d'ensemble en suivi (bouton Recadrer) : 'trip' = trajet complet, 'next' = jusqu'à la prochaine étape
+let navOverview = 'trip';
 let currentArrowRotation = 0; // cumulatif (peut dépasser 0-360) pour que la transition CSS tourne toujours du bon côté
 let navDisplayMode = 'CLOSE';
 let gpxPoints = [], globalData = [], roadbookManeuvers = [], markers = {};
@@ -833,8 +884,10 @@ const EMPTY_STATE_HTML = document.getElementById('stationsContainer').innerHTML;
 /* --- Prévision de SoC : relevés {soc, km} gardés en mémoire seulement (pas de persistance,
    un SoC mémorisé serait périmé à la réouverture). Conso déduite des relevés, sans horodatage. --- */
 let BATT_KWH = 0;              // capacité utile (persistée)
-let CONSO_DEFAUT = 18;         // kWh/100 km, repli tant qu'aucune mesure fiable (persistée)
-let socReadings = [];          // [{soc, km, odo}] : km = position sur la trace, odo = compteur GPS au moment du relevé
+let CONSO_DEFAUT = 18;         // kWh/100 km à V_REF_KMH sur le plat : base du modèle d'énergie (persistée)
+let MASSE_KG = 1500;           // masse en ordre de marche, occupants compris : énergie potentielle du relief (persistée)
+let socReadings = [];          // [{soc, km, odo, m, t}] : km = position sur la trace, odo = compteur GPS au moment du relevé,
+                               // m = compteur d'énergie MODÈLE (kWh, facteur 1) au moment du relevé, t = horodatage (ms)
 
 /* --- Compteur kilométrique GPS : distance réellement roulée, sur la trace ou non (détours, déviations).
    Sert à MESURER la conso ; la PRÉVISION reste en km de trace (ce qu'il reste à rouler). --- */
@@ -861,10 +914,11 @@ function odoUpdate(lat, lng, accuracy, speedMps) {
     if (dt > 0 && d / dt * 3.6 > ODO_MAX_KMH) return;                       // point aberrant
     odoKm += d / 1000;
     odoLast = { lat, lng, t };
+    if (socReadings.length && t - lastSuiviSave > SUIVI_SAVE_EVERY_MS) saveSuivi();   // garde le compteur à jour en cas de fermeture
 }
-let socUndo = null;            // état {readings, consoCalib} juste avant le dernier relevé, pour l'annuler
-let consoCalib = null;         // dernière conso mesurée (conservée après une recharge)
-const CONSO_MIN_KM = 15;       // distance mini couverte par les relevés pour calculer une conso
+let socUndo = null;            // état {readings, ratioCalib} juste avant le dernier relevé, pour l'annuler
+let ratioCalib = null;         // dernier facteur de correction mesuré (réel / modèle), conservé après une recharge
+const CONSO_MIN_KM = 15;       // distance mini couverte par les relevés pour mesurer le facteur
 const CONSO_WINDOW_KM = 50;    // fenêtre glissante : relevés des N derniers km (régression linéaire)
                                // et distance à partir de laquelle la mesure seule fait foi
 const SOC_WARN = 20, SOC_ALERT = 10;
@@ -891,6 +945,7 @@ function sauvegarderReglages() {
         vitesseMoy: AVG_SPEED_KMH,
         battKwh: BATT_KWH,
         consoDefaut: CONSO_DEFAUT,
+        masseKg: MASSE_KG,
         pCharge: P_CHARGE_KW,
         socCible: SOC_CIBLE,
         socReserve: SOC_RESERVE,
@@ -925,6 +980,7 @@ function restaurerReglages() {
     if (typeof reglages.vitesseMoy === 'number') setAvgSpeed(reglages.vitesseMoy);
     if (typeof reglages.battKwh === 'number') { BATT_KWH = reglages.battKwh; document.getElementById('battKwhInput').value = BATT_KWH || ''; }
     if (typeof reglages.consoDefaut === 'number') { CONSO_DEFAUT = reglages.consoDefaut; document.getElementById('consoDefInput').value = CONSO_DEFAUT; }
+    if (typeof reglages.masseKg === 'number' && reglages.masseKg > 0) { MASSE_KG = reglages.masseKg; document.getElementById('masseInput').value = MASSE_KG; }
     if (typeof reglages.pCharge === 'number') { P_CHARGE_KW = reglages.pCharge; document.getElementById('pChargeInput').value = P_CHARGE_KW || ''; }
     if (typeof reglages.socCible === 'number') { SOC_CIBLE = reglages.socCible; document.getElementById('socCibleInput').value = SOC_CIBLE; }
     if (typeof reglages.socReserve === 'number') { SOC_RESERVE = reglages.socReserve; document.getElementById('socReserveInput').value = SOC_RESERVE; }
@@ -946,7 +1002,7 @@ const INITIAL_LNG = 1.888334;
 const INITIAL_ZOOM = 5;
 const NAV_CLOSE_ZOOM = 11;
 const NAV_MAX_OVERVIEW_ZOOM = 16;
-const franceBounds = L.latLngBounds([41.3, -5.2], [51.1, 9.6]);
+const franceBounds = LW.latLngBounds([41.3, -5.2], [51.1, 9.6]);
 
 // Trois modules, qui défilent au fil des appuis sur le bouton central :
 // Stations -> Guidage -> Trajet -> Stations
@@ -1031,7 +1087,8 @@ function openSettingsGroup(id) {
 function updateGroupSummaries() {
     const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
     set('sumFiltres', PUISSANCE_MIN_KW + ' kW · ' + RAYON_RECHERCHE_KM + ' km' + (STAGE_ONLY ? ' · étapes' : ''));
-    set('sumVehicule', BATT_KWH ? BATT_KWH + ' kWh · ' + CONSO_DEFAUT + ' /100 km' : 'À renseigner');
+    const veh = vehActif();
+    set('sumVehicule', (veh && vehicules.length > 1 ? veh.nom + ' · ' : '') + (BATT_KWH ? BATT_KWH + ' kWh · ' + CONSO_DEFAUT + ' /100 km à 90' : 'À renseigner'));
     set('sumStrategie', (PLAN_AUTO ? 'Auto' : 'Fixe') + ' · cible ' + SOC_CIBLE + ' % · arrivée ' + SOC_RESERVE + ' % (arrêts) / ' + SOC_ARR_DEST + ' % (dest.)');
     set('sumTemps', AVG_SPEED_KMH + ' km/h · ' + STOP_OVERHEAD_MIN + ' min/arrêt');
     const last = socReadings[socReadings.length - 1];
@@ -1095,6 +1152,7 @@ function setAvgSpeed(val) {
     AVG_SPEED_KMH = val;
     updateSegmentedActive('avgSpeedSegmented', 'avgspeed', val);
     sauvegarderReglages();
+    if (!traceHasTime) buildEnergyModel();   // la vitesse par défaut sert au modèle d'énergie quand la trace n'a pas de durée
     renderList();
 }
 
@@ -1309,9 +1367,9 @@ function copyLogs() {
 }
 
 function initMap() {
-    map = L.map('map', {zoomControl: true});
+    map = LW.map('map', { minZoom: 4, maxZoom: 19, rotate: true, pitch: true, compass: false, onError: (m) => log("CARTE", m, true) });
     mapReady = true;
-    setSheetState('mid'); // dimensionne carte/logs + sheet maintenant que Leaflet existe
+    setSheetState('mid'); // dimensionne carte/logs + sheet maintenant que la carte existe
 
     // Le recadrage doit attendre que le conteneur ait fini son layout (même
     // logique que le bouton recadrage, qui lui fonctionne car exécuté après coup)
@@ -1319,54 +1377,52 @@ function initMap() {
         map.invalidateSize();
         map.fitBounds(franceBounds, { padding: [10, 10] });
     });
+    map.on('themechange', (e) => log("CARTE", `Fond de carte ${e.mode === 'nuit' ? 'nuit' : 'jour'} appliqué.`));
+    map.gl.on('sourcedata', (e) => { if (e.sourceId === 'openmaptiles' && e.isSourceLoaded && e.sourceDataType === 'metadata') checkOfflineTripVersion(); });
+    map.on('error', (e) => log("CARTE", e.message, true));
 
-    tileLayerRef = L.tileLayer('https://{s}.tile.openstreetmap.de/tiles/osmde/{z}/{x}/{y}.png', { 
-      minZoom: 4,
-      maxZoom: 19,
-      keepBuffer: 4
-    }).addTo(map);
-    // Tuile en erreur (réseau lent, limitation du serveur) : jusqu'à 3 nouvelles tentatives espacées
-    let lastTileErrLog = 0;
-    tileLayerRef.on('tileerror', e => {
-        const t = e.tile, src = t.src;
-        if (Date.now() - lastTileErrLog > 10000) { lastTileErrLog = Date.now(); log("TILES", "Tuile non chargée, nouvelle tentative."); }
-        t._retries = (t._retries || 0) + 1;
-        if (t._retries > 3) return;
-        setTimeout(() => { if (t.parentNode) t.src = src; }, 700 * t._retries);
-    });
+    LW.scaleControl(map, 'bottomleft');
 
-    L.control.scale({ imperial: false, metric: true }).addTo(map);
+    // Boussole : en guidage / simulation, bascule nord en haut -> le long du tracé 2D -> 3D ;
+    // sinon, remet le nord en haut. L'aiguille suit l'orientation réelle de la carte.
+    map.addControl(LW.control('topleft', () => {
+        const c = LW.el('div', 'maplibregl-ctrl-group');
+        const b = LW.el('a', 'brouter-ctrl-btn orient-btn', c);
+        b.id = 'orientBtn';
+        b.innerHTML = '<svg viewBox="0 0 24 24" class="orient-needle"><path d="M12 2 8 12h8z" fill="#e5484d"/><path d="M12 22l-4-10h8z" fill="currentColor" opacity=".55"/></svg><span class="orient-label"></span>';
+        b.onclick = (e) => { e.stopPropagation(); cycleNavOrient(); };
+        return c;
+    }));
+    updateOrientBtn();
 
-    const CustomActionControls = L.Control.extend({
-        options: { position: 'topleft' },
-        onAdd: function() {
-            let container = L.DomUtil.create('div', 'leaflet-control-zoom leaflet-bar leaflet-control');
+    const CustomActionControls = LW.control('topleft', () => {
+            let container = LW.el('div', 'maplibregl-ctrl-group');
             
-            let b1 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b1 = LW.el('a', 'brouter-ctrl-btn', container);
             b1.id = 'recadrageBtn';
             b1.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round;"><line x1="19" y1="5" x2="14" y2="10"/><polyline points="14 5 19 5 19 10"/><line x1="5" y1="19" x2="10" y2="14"/><polyline points="10 19 5 19 5 14"/></svg>';
             b1.title = "Recadrer";
             b1.onclick = (e) => { e.stopPropagation(); handleButton1Click(); };
 
-            let b2 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b2 = LW.el('a', 'brouter-ctrl-btn', container);
             b2.id = 'geolocBtn';
             b2.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>';
-            b2.title = "Géolocalisation";
+            b2.title = "Géolocalisation (en suivi : recentre et oriente la carte selon le cap)";
             b2.onclick = (e) => { e.stopPropagation(); handleButton2Click(); };
 
-            let b3 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b3 = LW.el('a', 'brouter-ctrl-btn', container);
             b3.id = 'autoTrackBtn';
             b3.innerHTML = '<svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.22.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.04 3H5.81l1.04-3zM19 17H5v-4.66l.12-.34h13.76l.12.34V17z"/><circle cx="7.5" cy="14.5" r="1.5"/><circle cx="16.5" cy="14.5" r="1.5"/></svg>';
             b3.title = "Activer/Désactiver suivi live";
             b3.onclick = (e) => { e.stopPropagation(); toggleAutoTrack(); };
 
-            let b4 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b4 = LW.el('a', 'brouter-ctrl-btn', container);
             b4.id = 'simTrackBtn';
             b4.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
             b4.title = "Simuler le trajet sur la trace";
             b4.onclick = (e) => { e.stopPropagation(); toggleSimulation(); };
 
-            let b5 = L.DomUtil.create('a', 'brouter-ctrl-btn', container);
+            let b5 = LW.el('a', 'brouter-ctrl-btn', container);
             b5.id = 'simSpeedBtn';
             b5.textContent = simSpeedMultiplier + '×';
             b5.title = "Vitesse de simulation (appui pour changer)";
@@ -1376,28 +1432,92 @@ function initMap() {
             b5.onclick = (e) => { e.stopPropagation(); cycleSimSpeed(); };
 
             return container;
-        }
     });
-    map.addControl(new CustomActionControls());
+    map.addControl(CustomActionControls);
 
     // Suivi : un geste de l'utilisateur met le recentrage auto en pause (bouton orange = appuyer pour recentrer)
     map.on('dragstart', () => pauseFollow(true));
     map.on('dragend', () => { if (followPaused) pauseFollow(false); });
-    map.on('zoom zoomend', updateCursorScale);
-    map.on('zoomstart', () => {
-        if (isNavTracking() && Date.now() > navZoomGuardUntil) { userZoomOverride = true; pauseFollow(false); }
+    map.on('zoomstart', (e) => {
+        if (isNavTracking() && e.originalEvent && Date.now() > navZoomGuardUntil) { userZoomOverride = true; pauseFollow(false); }
     });
+    // Rotation par l'utilisateur (deux doigts, boussole) : la carte arrête de suivre le cap
+    // jusqu'au prochain appui sur le bouton de géolocalisation.
+    map.on('rotatestart', (e) => {
+        // seul un geste de l'utilisateur (deux doigts, clic droit) a un originalEvent : pas les recadrages
+        if (!e || !e.originalEvent || navRotating || !isNavTracking() || navFreeBearing) return;
+        navFreeBearing = true;
+        if (navOrient !== 'north') setNavOrient('north', true);
+        log("MAP", "Orientation libre : la carte garde l'orientation choisie à la main (boussole pour remettre le nord en haut).");
+    });
+    map.on('rotate', updateOrientBtn);
+    map.on('pitch', updateOrientBtn);
 
-    log("INIT", "Carte Leaflet initialisée.");
+    log("INIT", "Carte MapLibre initialisée (fond vectoriel OpenFreeMap).");
     loadOrFetchCommunesDB();
 }
 
+// Remet le nord en haut et la carte à plat (fin du suivi, vue d'ensemble)
+function resetNorth() {
+    if (mapReady && (Math.abs(map.getBearing()) > 0.5 || map.getPitch() > 0.5)) map.gl.easeTo({ bearing: 0, pitch: 0, duration: 400 });
+    navCamBearing = 0; navCamPitch = 0;
+}
 
+function updateOrientBtn() {
+    const b = document.getElementById('orientBtn'); if (!b || !mapReady) return;
+    const needle = b.querySelector('.orient-needle'), label = b.querySelector('.orient-label');
+    if (needle) needle.style.transform = `rotate(${-map.getBearing()}deg)`;
+    const tracking = isNavTracking();
+    if (label) label.textContent = tracking ? NAV_ORIENT_LABEL[navOrient] : '';
+    b.classList.toggle('active-mode', tracking && navOrient !== 'north');
+    b.title = tracking
+        ? `Orientation : ${NAV_ORIENT_TEXT[navOrient]} (appui : ${NAV_ORIENT_TEXT[NAV_ORIENTS[(NAV_ORIENTS.indexOf(navOrient) + 1) % 3]]})`
+        : 'Remettre le nord en haut';
+}
+function setNavOrient(o, keepFree) {
+    navOrient = o;
+    if (!keepFree) navFreeBearing = false;
+    try { localStorage.setItem(NAV_ORIENT_KEY, o); } catch (e) {}
+    updateOrientBtn();
+    kickNavFrame();
+}
+// Boussole : nord en haut -> le long du tracé 2D -> 3D -> nord en haut (en guidage / simulation)
+function cycleNavOrient() {
+    if (!isNavTracking()) { resetNorth(); return; }
+    // carte tournée à la main : l'appui remet d'abord le nord en haut
+    if (navFreeBearing) { navCamBearing = map.getBearing(); setNavOrient('north'); }
+    else setNavOrient(NAV_ORIENTS[(NAV_ORIENTS.indexOf(navOrient) + 1) % 3]);
+    navDisplayMode = 'CLOSE'; resumeFollow();
+    log("MAP", `Orientation : ${NAV_ORIENT_TEXT[navOrient]}.`);
+    if (navShown) navSetView([navShown.lat, navShown.lng], map.getZoom());
+}
+// Relance la boucle d'animation (transition de caméra) si elle est arrêtée
+function kickNavFrame() {
+    if (!navRaf && userMarker && navFrom && navTo) { navLastT = 0; navRaf = requestAnimationFrame(navFrame); }
+}
+
+// Prochaine étape de recharge devant la position (sinon l'arrivée)
+function nextStageTarget() {
+    if (gpxPoints.length < 2) return null;
+    const s = stageStations().filter(x => x.km > positionKm + 0.05).sort((a, b) => a.km - b.km)[0];
+    if (s) return { km: s.km, lat: s.lat, lng: s.lng, label: `étape ${stageOrder.get(String(s.id)) || ''}`.trim() };
+    const last = gpxPoints[gpxPoints.length - 1];
+    return { km: last.km, lat: last.lat, lng: last.lon, label: "l'arrivée" };
+}
+
+
+// Recadrer : en guidage / simulation, alterne trajet complet <-> jusqu'à la prochaine étape
 function handleButton1Click() {
     if (isAutoTrack || isSimulating) {
+        navOverview = (navDisplayMode === 'OVERVIEW' && navOverview === 'trip') ? 'next' : 'trip';
         navDisplayMode = 'OVERVIEW';
         resumeFollow();
-        log("MAP", "Mode Vue d'Ensemble activé.");
+        const t = navOverview === 'next' ? nextStageTarget() : null;
+        log("MAP", navOverview === 'next'
+            ? `Vue d'ensemble : jusqu'à ${t ? t.label : 'la prochaine étape'}${t ? ` (${formatDistKm(Math.max(0, t.km - positionKm))})` : ''}.`
+            : "Vue d'ensemble : trajet complet.");
+        const b = document.getElementById('recadrageBtn');
+        if (b) b.title = navOverview === 'next' ? 'Recadrer (appui : trajet complet)' : 'Recadrer (appui : jusqu\'à la prochaine étape)';
         applyNavBounds(lastValidLat, lastValidLng);
     } else {
         fitTraceBounds();
@@ -1407,8 +1527,8 @@ function handleButton1Click() {
 function handleButton2Click() {
     if (isAutoTrack || isSimulating) {
         navDisplayMode = 'CLOSE';
-        log("MAP", "Retour au Mode Suivi Rapproché.");
-        resumeFollow(); userZoomOverride = false;
+        log("MAP", `Retour au Mode Suivi Rapproché (orientation : ${NAV_ORIENT_TEXT[navOrient]}).`);
+        resumeFollow(); userZoomOverride = false; kickNavFrame();
         if (lastValidLat !== null && lastValidLng !== null) {
             navSetView([lastValidLat, lastValidLng], navTargetZoom());
         } else {
@@ -1419,7 +1539,7 @@ function handleButton2Click() {
     }
 }
 
-// Marge de recadrage : évite que la trace ne passe sous les boutons de contrôle Leaflet
+// Marge de recadrage : évite que la trace ne passe sous les boutons de contrôle de la carte
 // (empilés en haut à gauche : zoom + boutons custom, et la barre d'échelle en bas à gauche)
 const FIT_BOUNDS_OPTIONS = {
     paddingTopLeft: [45, 60],
@@ -1432,7 +1552,7 @@ function fitTraceBounds() {
         if (gpxLinePast && gpxLinePast.getLatLngs().length > 0) {
             bounds.extend(gpxLinePast.getBounds());
         }
-        map.fitBounds(bounds, FIT_BOUNDS_OPTIONS);
+        map.fitBounds(bounds, { ...FIT_BOUNDS_OPTIONS, bearing: 0, pitch: 0 });
         log("MAP", "Recadrage sur la trace.");
     } else {
         map.fitBounds(franceBounds, { padding: [10, 10] });
@@ -1442,10 +1562,19 @@ function fitTraceBounds() {
 
 function applyNavBounds(lat, lng) {
     navZoomGuardUntil = Date.now() + 1000;
-    if (gpxLineFuture && gpxLineFuture.getLatLngs().length > 0) {
+    navCamBearing = 0; navCamPitch = 0;
+    const t = navOverview === 'next' ? nextStageTarget() : null;
+    if (t) {
+        // Tronçon restant jusqu'à la prochaine étape (ou l'arrivée), position actuelle comprise
+        const b = LW.latLngBounds([t.lat, t.lng]);
+        if (lat !== null && lng !== null) b.extend([lat, lng]);
+        for (let i = firstIdxAfterKm(positionKm); i < gpxPoints.length && gpxPoints[i].km <= t.km; i++) b.extend([gpxPoints[i].lat, gpxPoints[i].lon]);
+        map.fitBounds(b, { ...FIT_BOUNDS_OPTIONS, maxZoom: NAV_MAX_OVERVIEW_ZOOM, bearing: 0, pitch: 0 });
+    } else if (gpxLineFuture && gpxLineFuture.getLatLngs().length > 0) {
         map.fitBounds(gpxLineFuture.getBounds(), { 
             ...FIT_BOUNDS_OPTIONS,
-            maxZoom: NAV_MAX_OVERVIEW_ZOOM 
+            maxZoom: NAV_MAX_OVERVIEW_ZOOM,
+            bearing: 0, pitch: 0
         });
     } else if (lat !== null && lng !== null) {
         map.panTo([lat, lng]);
@@ -1496,7 +1625,7 @@ function toggleAutoTrack() {
         releaseWakeLock();
         if(watchId) navigator.geolocation.clearWatch(watchId);
         lastValidLat = null; lastValidLng = null;
-        resumeFollow();
+        resumeFollow(); resetNorth(); updateOrientBtn();
         log("GPS", "Suivi live désactivé.");
     }
 }
@@ -1558,7 +1687,7 @@ function toggleSimulation() {
         if (speedBtn) speedBtn.style.display = 'none';
         releaseWakeLock();
         if(simInterval) clearInterval(simInterval);
-        resumeFollow();
+        resumeFollow(); resetNorth(); updateOrientBtn();
         log("SIM", "Simulation arrêtée.");
     }
 }
@@ -1576,13 +1705,15 @@ let lastIdx = 0, lastDrawnKm = -1, navSnapped = false, navStateCur = '';
 let followPaused = false, followResumeTimer = null, userZoomOverride = false, navZoomGuardUntil = 0, lastZoomChangeMs = 0;
 let navFrom = null, navTo = null, navShown = null, navT0 = 0, navDur = 1000, navRaf = null, navLastT = 0;
 let headingTarget = 0, headingTau = 150, headingInit = false, navSpeedKmh = null, lastFixMs = 0, navFirstFix = true;
-let wrapEl = null, arrowEl = null, accCircle = null, gpxLatLngs = [], gpxLatLngsSrc = null;
+let accCircle = null, gpxLatLngs = [], gpxLatLngsSrc = null;
 
 function isNavTracking() { return isAutoTrack || isSimulating; }
 
 function resetNavEngine() {
     lastIdx = 0; lastDrawnKm = -1; navSnapped = false; navSpeedKmh = null; lastFixMs = 0;
-    navFirstFix = true; userZoomOverride = false; lastZoomChangeMs = 0;
+    navFirstFix = true; userZoomOverride = false; lastZoomChangeMs = 0; navOverview = 'trip'; navFreeBearing = false;
+    navCamBearing = mapReady ? map.getBearing() : 0; navCamPitch = mapReady ? map.getPitch() : 0;
+    setTimeout(updateOrientBtn, 0);
     resumeFollow();
 }
 
@@ -1620,12 +1751,15 @@ function resumeFollow() {
     const b = document.getElementById('geolocBtn'); if (b) b.classList.remove('follow-paused');
 }
 
-// Centre de la carte décalé devant le pointeur (dans le sens du cap) : on voit plus de route à venir
+// Centre de la carte décalé devant le pointeur (dans le sens du cap) : on voit plus de route à venir.
+// Calcul géographique (et non en pixels) : valable que la carte soit orientée nord ou selon le cap.
 function followCenter(ll) {
-    const z = map.getZoom(), size = map.getSize();
-    const off = (navSpeedKmh !== null && navSpeedKmh < 8) ? 0 : Math.min(size.x, size.y) * 0.2;
-    const h = currentArrowRotation * Math.PI / 180;
-    return map.unproject(map.project(ll, z).add([Math.sin(h) * off, -Math.cos(h) * off]), z);
+    const size = map.getSize();
+    const off = (navSpeedKmh !== null && navSpeedKmh < 8) ? 0 : Math.min(size.x, size.y) * (navOrient === 'heading3d' ? 0.32 : 0.2);
+    if (!off) return ll;
+    const cosLat = Math.cos(ll.lat * Math.PI / 180), h = currentArrowRotation * Math.PI / 180;
+    const d = off * 156543.03392 * cosLat / Math.pow(2, map.getZoom()); // mètres devant le pointeur
+    return { lat: ll.lat + d * Math.cos(h) / 111320, lng: ll.lng + d * Math.sin(h) / (111320 * cosLat) };
 }
 
 /* --- Géométrie du tracé --- */
@@ -1686,19 +1820,22 @@ function locateOnTrace(lat, lng) {
 }
 
 /* --- Préchargement des tuiles devant le pointeur ---
-   Leaflet ne charge que ce qui est visible : en avançant vite, le bord d'attaque de la carte reste gris le
-   temps que les tuiles arrivent. On demande donc en avance (au zoom courant, 3×3 tuiles autour de points
-   échantillonnés sur le tracé à venir) : le navigateur les met en cache et Leaflet les affiche instantanément. */
-const prefetchSeen = new Set(), prefetchImgs = [];
+   La carte ne charge que ce qui est visible : en avançant vite, le bord d'attaque peut rester vide le
+   temps que les tuiles arrivent. On demande donc en avance les tuiles vectorielles (512 px, zoom ≤ 14 :
+   au-delà, MapLibre agrandit les données déjà chargées) autour de points échantillonnés sur le tracé à
+   venir ; le navigateur les met en cache et la carte les affiche instantanément. */
+const prefetchSeen = new Set();
 let prefetchInflight = 0;
 function prefetchAhead(km, lat) {
-    if (!tileLayerRef || gpxPoints.length < 2 || prefetchInflight >= 4) return;
-    const z = map.getZoom(), n = Math.pow(2, z), size = map.getSize();
-    const mPerPx = 156543.03392 * Math.cos(lat * Math.PI / 180) / n;
-    const aheadKm = Math.max(0.5, Math.min(1.5 * Math.max(size.x, size.y) * mPerPx / 1000, 6));
-    const step = Math.max(0.05, 256 * mPerPx / 2000);
+    if (!mapReady || gpxPoints.length < 2 || prefetchInflight >= 4) return;
+    const zl = map.getZoom();                                         // zoom « Leaflet » (256 px)
+    const z = Math.max(0, Math.min(map.tileMaxZoom(), Math.floor(zl - LW.LZ)));
+    const n = Math.pow(2, z), size = map.getSize(), cosLat = Math.cos(lat * Math.PI / 180);
+    const mPerPx = 156543.03392 * cosLat / Math.pow(2, zl);
+    const aheadKm = Math.max(0.5, Math.min(1.5 * Math.max(size.x, size.y) * mPerPx / 1000, 8));
+    const step = Math.max(0.05, 40075.017 * cosLat / n / 2);          // demi-largeur de tuile
     if (prefetchSeen.size > 3000) prefetchSeen.clear();
-    let budget = 10;
+    let budget = 6;
     for (let d = 0; d <= aheadKm && budget > 0; d += step) {
         const p = pointAtKm(km + d); if (!p) break;
         const px = Math.floor((p.lon + 180) / 360 * n);
@@ -1709,12 +1846,124 @@ function prefetchAhead(km, lat) {
             if (y < 0 || y >= n) continue;
             const key = z + '/' + x + '/' + y;
             if (prefetchSeen.has(key)) continue;
+            const url = map.tileUrl(z, x, y); if (!url) return;
             prefetchSeen.add(key); budget--; prefetchInflight++;
-            const img = new Image(), done = () => { prefetchInflight--; };
-            img.onload = done; img.onerror = done;
-            img.src = tileLayerRef.getTileUrl({ x, y, z });
-            prefetchImgs.push(img); if (prefetchImgs.length > 60) prefetchImgs.shift(); // garde les requêtes en cours référencées
+            fetch(url, { credentials: 'omit' }).catch(() => {}).finally(() => { prefetchInflight--; });
         }
+    }
+}
+
+/* ===================== TRAJET HORS LIGNE (zones blanches) =====================
+   Télécharge à l'avance, dans un cache dédié, les tuiles vectorielles d'un couloir le long de la trace
+   (zooms 6 à 14 ; au-delà, MapLibre agrandit les données du zoom 14), plus les polices. Le Service
+   Worker sert ensuite ces tuiles sans réseau. Le cache est remplacé à chaque nouvelle préparation. */
+const OFFLINE_TRIP_CACHE = location.pathname.includes('/beta/') ? 'lawatture-beta-trajet' : 'lawatture-trajet';
+const OFFLINE_TRIP_KEY = 'offline_trip';
+const OFFLINE_ZMIN = 6, OFFLINE_ZMAX = 14;
+const OFFLINE_KB_PER_TILE = 25;           // estimation moyenne (campagne ≈ 10-20 Ko, ville jusqu'à 60 Ko)
+const OFFLINE_FONTS = ['Noto Sans Regular', 'Noto Sans Bold', 'Noto Sans Italic'];
+const OFFLINE_GLYPH_RANGES = ['0-255', '256-511', '8192-8447'];   // latin, accents, ponctuation (’ « » …)
+let offlineTripBusy = false;
+
+function offlineTripSetStatus(txt, ok) {
+    const el = document.getElementById('offlineTripStatus'); if (!el) return;
+    el.textContent = txt || ''; el.classList.toggle('ok', !!ok);
+}
+function offlineTripInfo() { try { return JSON.parse(localStorage.getItem(OFFLINE_TRIP_KEY) || 'null'); } catch (e) { return null; } }
+function showOfflineTripStatus() {
+    const info = offlineTripInfo();
+    if (!info || info.trace !== currentTraceKey) { offlineTripSetStatus(''); return; }
+    const d = new Date(info.date);
+    offlineTripSetStatus(`✓ Trajet disponible hors ligne : ${info.tiles} tuiles, ${info.mb.toFixed(0)} Mo, préparé le ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+        + (info.failed ? ` (${info.failed} échec(s))` : ''), true);
+    checkOfflineTripVersion();
+}
+// OpenFreeMap publie une nouvelle version des tuiles chaque semaine : si la carte affichée utilise une
+// autre version que celle du trajet préparé, les tuiles en cache ne correspondent plus.
+function checkOfflineTripVersion() {
+    const info = offlineTripInfo();
+    if (!info || info.trace !== currentTraceKey || !mapReady) return;
+    const src = map.gl.getSource('openmaptiles'), tpl = src && src.tiles && src.tiles[0];
+    if (tpl && info.tpl && tpl !== info.tpl) {
+        offlineTripSetStatus('⚠ Le fond de carte a été mis à jour depuis la préparation : relancez « Préparer le trajet hors ligne » avant de partir.');
+        log("HORS-LIGNE", "Version des tuiles différente de celle du trajet préparé : préparation à refaire.", true);
+    }
+}
+
+// Tuiles du couloir : à chaque zoom, la tuile sous chaque point échantillonné et ses 8 voisines
+function offlineTripTiles() {
+    const set = new Set(), total = gpxPoints[gpxPoints.length - 1].km;
+    for (let z = OFFLINE_ZMIN; z <= OFFLINE_ZMAX; z++) {
+        const n = Math.pow(2, z);
+        const step = Math.max(0.2, 40075.017 * Math.cos(46.5 * Math.PI / 180) / n / 3);   // 1/3 de tuile
+        for (let km = 0; km <= total + step; km += step) {
+            const p = pointAtKm(Math.min(km, total)); if (!p) continue;
+            const px = Math.floor((p.lon + 180) / 360 * n);
+            const sin = Math.sin(p.lat * Math.PI / 180);
+            const py = Math.floor((0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * n);
+            for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+                const y = py + dy; if (y < 0 || y >= n) continue;
+                set.add(z + '/' + (((px + dx) % n) + n) % n + '/' + y);
+            }
+        }
+    }
+    return [...set];
+}
+
+async function prepareOfflineTrip() {
+    if (offlineTripBusy || gpxPoints.length < 2) return;
+    if (!('caches' in window)) { offlineTripSetStatus("Stockage hors ligne indisponible dans ce navigateur."); return; }
+    const src = mapReady && map.gl.getSource('openmaptiles'), tpl = src && src.tiles && src.tiles[0];
+    const glyphTpl = mapReady && map.gl.getStyle() && map.gl.getStyle().glyphs;
+    if (!tpl || !glyphTpl) { offlineTripSetStatus("La carte n'est pas encore prête : réessayez dans quelques secondes."); return; }
+    const tiles = offlineTripTiles();
+    const estMb = Math.max(1, Math.round(tiles.length * OFFLINE_KB_PER_TILE / 1024));
+    const km = gpxPoints[gpxPoints.length - 1].km;
+    if (!confirm(`Télécharger la carte le long du trajet (${km.toFixed(0)} km) ?\n\n≈ ${tiles.length} tuiles, environ ${estMb} Mo.\nÀ faire de préférence en wifi. Le trajet préparé précédemment sera remplacé.`)) return;
+
+    offlineTripBusy = true;
+    const btn = document.getElementById('offlineTripBtn'); if (btn) btn.disabled = true;
+    const t0 = performance.now();
+    log("HORS-LIGNE", `Préparation : ${tiles.length} tuiles (zooms ${OFFLINE_ZMIN}-${OFFLINE_ZMAX}), ≈ ${estMb} Mo estimés.`);
+    try {
+        await caches.delete(OFFLINE_TRIP_CACHE);
+        const cache = await caches.open(OFFLINE_TRIP_CACHE);
+        const tileUrls = tiles.map(k => { const [z, x, y] = k.split('/'); return tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y); });
+        const extras = ['https://tiles.openfreemap.org/planet'].concat(OFFLINE_FONTS.flatMap(f =>
+            OFFLINE_GLYPH_RANGES.map(r => glyphTpl.replace('{fontstack}', encodeURIComponent(f)).replace('{range}', r))));
+        const all = extras.concat(tileUrls);
+        let next = 0, done = 0, failed = 0, bytes = 0, lastUi = 0;
+        const worker = async () => {
+            while (next < all.length) {
+                const url = all[next++];
+                try {
+                    // marqueur « lwtrip » : le Service Worker le retire et ne range pas la réponse dans le cache
+                    // général de la carte (elle est rangée ici, dans le cache du trajet, sous l'URL normale)
+                    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'lwtrip=1', { credentials: 'omit' });
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    const buf = await r.arrayBuffer();
+                    bytes += buf.byteLength;
+                    await cache.put(url, new Response(buf, { headers: { 'Content-Type': r.headers.get('Content-Type') || 'application/octet-stream' } }));
+                } catch (e) { failed++; }
+                done++;
+                if (Date.now() - lastUi > 400 || done === all.length) {
+                    lastUi = Date.now();
+                    offlineTripSetStatus(`Téléchargement… ${Math.round(done * 100 / all.length)} % (${(bytes / 1048576).toFixed(1)} Mo)`);
+                }
+            }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        const info = { trace: currentTraceKey, tiles: tileUrls.length, failed, mb: bytes / 1048576, date: Date.now(), tpl };
+        localStorage.setItem(OFFLINE_TRIP_KEY, JSON.stringify(info));
+        log("HORS-LIGNE", `Trajet prêt : ${tileUrls.length} tuiles, ${info.mb.toFixed(1)} Mo en ${Math.round((performance.now() - t0) / 1000)} s` + (failed ? `, ${failed} échec(s).` : '.'), failed > 0);
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // limite l'effacement automatique
+        showOfflineTripStatus();
+    } catch (e) {
+        log("HORS-LIGNE", "Échec de la préparation : " + e.message, true);
+        offlineTripSetStatus("Échec de la préparation : " + e.message);
+    } finally {
+        offlineTripBusy = false;
+        if (btn) btn.disabled = false;
     }
 }
 
@@ -1736,33 +1985,82 @@ function shortestAngleDelta(fromDeg, toDeg) {
     if (diff < -180) diff += 360;
     return diff;
 }
+/* --- Curseur de position, dessiné par la carte (couche WebGL) ---
+   Disque opaque (bleu sur le tracé, orange hors tracé, gris si GPS imprécis) à liseré blanc, avec une
+   flèche blanche inscrite qui pointe vers le cap. Orienté et couché sur la carte par MapLibre : il tourne
+   avec elle et suit la perspective en 3D. Taille selon le zoom définie dans le style de la couche.
+   Halo discret dessous, qui ne pulse que hors guidage. */
+const PUCK_COLORS = { track: '#1B5EE0', off: '#E08A00', poor: '#7A8394' };
+function makePuckImage(color) {
+    const pr = 2, size = 46, c = document.createElement('canvas');
+    c.width = c.height = size * pr;
+    const g = c.getContext('2d'); g.scale(pr, pr);
+    const m = size / 2;
+    g.beginPath(); g.arc(m, m, 19, 0, Math.PI * 2);
+    g.fillStyle = color; g.fill();
+    g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
+    // flèche de navigation inscrite dans le disque, pointe vers le haut (= cap 0°, rotation par la carte)
+    g.beginPath(); g.moveTo(m, m - 12); g.lineTo(m + 8.5, m + 10); g.lineTo(m, m + 5); g.lineTo(m - 8.5, m + 10); g.closePath();
+    g.fillStyle = '#fff'; g.fill();
+    const img = g.getImageData(0, 0, c.width, c.height);
+    return { width: img.width, height: img.height, data: img.data, pixelRatio: pr };
+}
+const PUCK_SIZE = ['interpolate', ['linear'], ['zoom'], 7, 0.45, 13, 1];   // zooms MapLibre (= 8 et 14 habituels)
+const PUCK_HALO_R = ['interpolate', ['linear'], ['zoom'], 7, 12, 13, 26];
 function ensureUserMarker(lat, lng) {
     if (userMarker) return;
-    const html = `<div class="user-loc-wrap"><div class="user-loc-halo"></div><div class="user-loc-disc"></div><svg class="user-loc-arrow" viewBox="0 0.7 24 24"><path fill="#fff" d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg></div>`;
-    userMarker = L.marker([lat, lng], { icon: L.divIcon({ html, iconSize: [42, 42], iconAnchor: [21, 21], className: 'user-loc-icon' }), zIndexOffset: 2000, interactive: false, keyboard: false }).addTo(map);
-    const el = userMarker.getElement();
-    wrapEl = el.querySelector('.user-loc-wrap'); arrowEl = el.querySelector('.user-loc-arrow');
-    arrowEl.style.transform = `rotate(${currentArrowRotation}deg)`;
-    navShown = { lat, lng }; navStateCur = '';
-    updateCursorScale();
+    navShown = { lat, lng }; navStateCur = 'track';
+    userMarker = LW.geojson({
+        id: 'user-puck', before: 'top', z: 900,
+        images: { 'puck-track': () => makePuckImage(PUCK_COLORS.track), 'puck-off': () => makePuckImage(PUCK_COLORS.off), 'puck-poor': () => makePuckImage(PUCK_COLORS.poor) },
+        layers: [
+            { type: 'circle', paint: {
+                'circle-radius': PUCK_HALO_R, 'circle-pitch-alignment': 'map', 'circle-pitch-scale': 'map',
+                'circle-color': ['match', ['get', 'st'], 'off', PUCK_COLORS.off, 'poor', PUCK_COLORS.poor, PUCK_COLORS.track],
+                'circle-opacity': 0.22 } },
+            { type: 'symbol', layout: {
+                'icon-image': ['match', ['get', 'st'], 'off', 'puck-off', 'poor', 'puck-poor', 'puck-track'],
+                'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
+                'icon-size': PUCK_SIZE, 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
+        ],
+    }).addTo(map);
+    updatePuck();
+    startPuckPulse();
+}
+// Position, cap et état du curseur -> source GeoJSON (une seule entité)
+function updatePuck() {
+    if (!userMarker || !navShown) return;
+    userMarker.setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [navShown.lng, navShown.lat] },
+        properties: { rot: currentArrowRotation, st: navStateCur === 'off' ? 'off' : navStateCur === 'poor' ? 'poor' : 'track' } });
 }
 // 'track' / 'free' : bleu ; 'off' (hors tracé) : orange ; 'poor' (GPS imprécis) : gris
 function setNavState(state) {
-    if (!wrapEl || state === navStateCur) return;
+    if (!userMarker || state === navStateCur) return;
     navStateCur = state;
-    wrapEl.classList.toggle('st-off', state === 'off');
-    wrapEl.classList.toggle('st-poor', state === 'poor');
+    updatePuck();
 }
-// Taille du curseur selon le zoom : 100 % (42 px) à partir du zoom 14, décroît linéairement jusqu'à 45 % (≈ 19 px) au zoom 8 et en dessous
-const CURSOR_ZOOM_FULL = 14, CURSOR_ZOOM_MIN = 8, CURSOR_SCALE_MIN = 0.45;
-function updateCursorScale() {
-    if (!wrapEl || !map) return;
-    const t = Math.max(0, Math.min(1, (map.getZoom() - CURSOR_ZOOM_MIN) / (CURSOR_ZOOM_FULL - CURSOR_ZOOM_MIN)));
-    wrapEl.style.transform = `scale(${(CURSOR_SCALE_MIN + (1 - CURSOR_SCALE_MIN) * t).toFixed(3)})`;
+// Halo pulsé, seulement hors guidage / simulation (en conduite, il distrairait)
+let puckPulseRaf = null;
+function startPuckPulse() {
+    if (puckPulseRaf || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    const loop = (t) => {
+        puckPulseRaf = null;
+        if (!userMarker || !mapReady || !map.gl.getLayer('user-puck-0')) return;
+        if (isNavTracking()) { map.gl.setPaintProperty('user-puck-0', 'circle-opacity', 0.22); map.gl.setPaintProperty('user-puck-0', 'circle-radius', PUCK_HALO_R); }
+        else {
+            const k = (t % 2000) / 2000;   // cycle de 2 s
+            map.gl.setPaintProperty('user-puck-0', 'circle-opacity', 0.35 * (1 - k));
+            map.gl.setPaintProperty('user-puck-0', 'circle-radius', ['interpolate', ['linear'], ['zoom'], 7, 10 + 8 * k, 13, 21 + 17 * k]);
+        }
+        puckPulseRaf = requestAnimationFrame(loop);
+    };
+    puckPulseRaf = requestAnimationFrame(loop);
 }
+// (ancien réglage de taille en JS : désormais porté par le style de la couche, cf. PUCK_SIZE)
+function updateCursorScale() {}
 function updateAccuracyCircle(acc) {
     if (acc > 0) {
-        if (!accCircle) accCircle = L.circle([navShown.lat, navShown.lng], { radius: acc, color: '#0B72E7', weight: 1, opacity: 0.35, fillColor: '#0B72E7', fillOpacity: 0.08, interactive: false });
+        if (!accCircle) accCircle = LW.circle([navShown.lat, navShown.lng], { radius: acc, z: 300, color: '#0B72E7', weight: 1, opacity: 0.35, fillColor: '#0B72E7', fillOpacity: 0.08 });
         accCircle.setRadius(acc);
         if (!map.hasLayer(accCircle)) accCircle.addTo(map);
     } else if (accCircle && map.hasLayer(accCircle)) map.removeLayer(accCircle);
@@ -1780,16 +2078,30 @@ function navFrame(now) {
     const dt = navLastT ? Math.min(now - navLastT, 100) : 16; navLastT = now;
     const k = Math.min((now - navT0) / navDur, 1);
     navShown = { lat: navFrom.lat + (navTo.lat - navFrom.lat) * k, lng: navFrom.lng + (navTo.lng - navFrom.lng) * k };
-    userMarker.setLatLng(navShown);
     if (accCircle) accCircle.setLatLng(navShown);
-    if (isNavTracking() && !followPaused && navDisplayMode === 'CLOSE' && !map._animatingZoom) {
-        map.panTo(followCenter(navShown), { animate: false });
-    }
     // Cap : lissage exponentiel indépendant du framerate
     const dh = shortestAngleDelta(currentArrowRotation, headingTarget);
     currentArrowRotation = (((currentArrowRotation + dh * (1 - Math.exp(-dt / headingTau))) % 360) + 360) % 360;
-    if (arrowEl) arrowEl.style.transform = `rotate(${currentArrowRotation}deg)`;
-    navRaf = (k < 1 || Math.abs(dh) > 0.3) ? requestAnimationFrame(navFrame) : null;
+    let camMoving = false;
+    if (isNavTracking() && !followPaused && navDisplayMode === 'CLOSE' && !map.isZooming()) {
+        // Suivi rapproché : la carte suit le pointeur ; selon l'orientation choisie, elle tourne avec le cap
+        // (route à venir vers le haut) et s'incline en 3D. Transitions lissées (≈ 0,3 s).
+        const kc = 1 - Math.exp(-dt / 300);
+        if (navFreeBearing) navCamBearing = map.getBearing();     // orientation libre : on garde celle de l'utilisateur
+        const wantB = navFreeBearing ? navCamBearing : navOrient === 'north' ? 0 : currentArrowRotation;
+        const wantP = navOrient === 'heading3d' ? NAV_PITCH_3D : 0;
+        const db = shortestAngleDelta(navCamBearing, wantB), dp = wantP - navCamPitch;
+        navCamBearing = (((navCamBearing + db * kc) % 360) + 360) % 360;
+        navCamPitch += dp * kc;
+        if (Math.abs(db) < 0.2) navCamBearing = wantB;
+        if (Math.abs(dp) < 0.2) navCamPitch = wantP;
+        camMoving = Math.abs(db) >= 0.2 || Math.abs(dp) >= 0.2;
+        navRotating = true;
+        map.setView(followCenter(navShown), null, { bearing: navCamBearing, pitch: navCamPitch });
+        navRotating = false;
+    }
+    updatePuck();   // position et cap (la carte se charge de l'orienter selon sa propre rotation)
+    navRaf = (k < 1 || Math.abs(dh) > 0.3 || camMoving) ? requestAnimationFrame(navFrame) : null;
 }
 
 function updatePosition(lat, lng, heading, speedMps, accuracy) {
@@ -1849,48 +2161,154 @@ function updatePosition(lat, lng, heading, speedMps, accuracy) {
     }
 }
 
+/* ===================== MODÈLE D'ÉNERGIE =====================
+   La conso n'est plus une valeur unique appliquée au km : chaque tronçon de la trace reçoit une énergie
+   (kWh) qui dépend de sa vitesse prévue et de son dénivelé.
+   - Vitesse : conso(v) = CONSO_DEFAUT × (1 − AERO_SHARE + AERO_SHARE × (v / V_REF_KMH)²).
+     CONSO_DEFAUT est la conso à 90 km/h sur le plat ; la part aérodynamique croît avec le carré de la vitesse.
+     Vitesse du tronçon = durées GraphHopper (gpxPoints[i].t) ; sans durée, vitesse moyenne réglée.
+   - Relief : montée = m·g·Δh / DRIVE_EFF ; descente = − m·g·Δh × REGEN_EFF (récupération partielle).
+     Altitudes lissées sur ±ELE_SMOOTH_KM pour ne pas compter le bruit du modèle de terrain comme du dénivelé.
+   energyCum[i] = énergie modèle cumulée du départ au point i, avec un facteur de correction de 1. */
+const V_REF_KMH = 90;          // vitesse de référence de CONSO_DEFAUT
+const AERO_SHARE = 0.45;       // part aérodynamique de la conso à V_REF_KMH (le reste : roulement + auxiliaires)
+const DRIVE_EFF = 0.9;         // rendement batterie → roues en montée
+const REGEN_EFF = 0.6;         // part de l'énergie potentielle récupérée en descente
+const SPEED_MIN_KMH = 15, SPEED_MAX_KMH = 140;
+const ELE_SMOOTH_KM = 0.15;
+let energyCum = [];
+let traceHasEle = false;
+let traceClimbM = 0, traceDescentM = 0;
+
+function consoAtSpeed(kmh) {
+    const r = Math.max(SPEED_MIN_KMH, Math.min(SPEED_MAX_KMH, kmh || V_REF_KMH)) / V_REF_KMH;
+    return CONSO_DEFAUT * (1 - AERO_SHARE + AERO_SHARE * r * r);
+}
+// Altitudes lissées (moyenne glissante en distance, sommes cumulées), ou null si la trace n'en a pas assez.
+function smoothedElevations() {
+    const n = gpxPoints.length;
+    const valid = gpxPoints.filter(p => Number.isFinite(p.ele)).length;
+    if (n < 2 || valid < n * 0.9) return null;
+    let last = null;
+    const raw = gpxPoints.map(p => { if (Number.isFinite(p.ele)) last = p.ele; return last; });
+    const firstValid = raw.find(v => v !== null);
+    for (let i = 0; i < n && raw[i] === null; i++) raw[i] = firstValid;
+    const pre = [0];
+    for (let i = 0; i < n; i++) pre.push(pre[i] + raw[i]);
+    const out = new Array(n);
+    let lo = 0, hi = 0;
+    for (let i = 0; i < n; i++) {
+        const km = gpxPoints[i].km;
+        while (gpxPoints[lo].km < km - ELE_SMOOTH_KM) lo++;
+        while (hi + 1 < n && gpxPoints[hi + 1].km <= km + ELE_SMOOTH_KM) hi++;
+        out[i] = (pre[hi + 1] - pre[lo]) / (hi - lo + 1);
+    }
+    return out;
+}
+function buildEnergyModel() {
+    const n = gpxPoints.length;
+    energyCum = new Array(n).fill(0);
+    traceClimbM = 0; traceDescentM = 0;
+    if (n < 2) return;
+    const ele = smoothedElevations();
+    traceHasEle = !!ele;
+    const g = MASSE_KG * 9.81 / 3.6e6;     // kWh par mètre de dénivelé
+    for (let i = 1; i < n; i++) {
+        const a = gpxPoints[i - 1], b = gpxPoints[i], dkm = b.km - a.km;
+        let v = AVG_SPEED_KMH;
+        if (traceHasTime && dkm > 0 && b.t > a.t) v = dkm / ((b.t - a.t) / 3600000);
+        let e = dkm * consoAtSpeed(v) / 100;
+        if (ele) {
+            const dh = ele[i] - ele[i - 1];
+            if (dh > 0) { e += g * dh / DRIVE_EFF; traceClimbM += dh; }
+            else { e += g * dh * REGEN_EFF; traceDescentM -= dh; }
+        }
+        energyCum[i] = energyCum[i - 1] + e;
+    }
+    const tot = energyCum[n - 1], totKm = gpxPoints[n - 1].km;
+    log("ÉNERGIE", `Modèle : ${tot.toFixed(1)} kWh sur ${totKm.toFixed(0)} km (≈ ${(tot / totKm * 100).toFixed(1)} kWh/100 km)`
+        + (traceHasEle ? ` · relief +${Math.round(traceClimbM)} m / −${Math.round(traceDescentM)} m` : ' · sans relief (pas d\'altitudes dans la trace)')
+        + (traceHasTime ? ' · vitesses de l\'itinéraire' : ` · vitesse fixe ${AVG_SPEED_KMH} km/h`));
+}
+// Énergie modèle cumulée (kWh) au point km de la trace (interpolée).
+function energyAtKm(km) {
+    const n = gpxPoints.length;
+    if (n < 2 || energyCum.length !== n) return km * CONSO_DEFAUT / 100;
+    if (km <= 0) return 0;
+    if (km >= gpxPoints[n - 1].km) return energyCum[n - 1] + (km - gpxPoints[n - 1].km) * CONSO_DEFAUT / 100;
+    const j = Math.max(1, Math.min(firstIdxAfterKm(km), n - 1));
+    const a = gpxPoints[j - 1], b = gpxPoints[j], span = b.km - a.km;
+    return energyCum[j - 1] + (energyCum[j] - energyCum[j - 1]) * (span > 0 ? (km - a.km) / span : 0);
+}
+function traceKwh(kmA, kmB) { return energyAtKm(kmB) - energyAtKm(kmA); }
+// Détour trace → borne (ou écart à la trace) : roulé sur le plat à la vitesse de détour.
+function flatKwh(distKm) { return (distKm || 0) * consoAtSpeed(DETOUR_KMH) / 100; }
+
+/* ===================== FACTEUR DE CORRECTION MESURÉ =====================
+   Les relevés de SoC ne donnent plus une conso brute, mais un facteur réel / modèle : pente du SoC en fonction
+   du compteur d'énergie modèle (moindres carrés sur les CONSO_WINDOW_KM derniers km). Une montée mesurée ne rend
+   donc plus pessimiste la prévision d'une portion plate : seul l'écart au modèle (vent, température, chauffage,
+   style de conduite, conso de référence mal réglée) est reporté sur la suite. Le facteur mesuré est mélangé au
+   facteur connu avant (dernière mesure, sinon 1) selon la distance couverte. */
+let ratioCache = { key: '', fit: null };
+function ratioFit() {
+    if (!BATT_KWH || socReadings.length < 2) return null;
+    const last = socReadings[socReadings.length - 1];
+    const key = socReadings.length + '|' + last.soc + '|' + last.m + '|' + last.odo + '|' + ratioCalib + '|' + BATT_KWH;
+    if (ratioCache.key === key) return ratioCache.fit;
+    const prior = ratioCalib !== null ? ratioCalib : 1;
+    const spanOf = r => Math.max(last.odo - r.odo, last.km - r.km);
+    const w = socReadings.filter(r => spanOf(r) <= CONSO_WINDOW_KM);
+    if (w.length < 2) w.unshift(socReadings[socReadings.length - 2]);
+    const span = spanOf(w[0]);
+    let fit = null;
+    if (span >= CONSO_MIN_KM) {
+        const n = w.length;
+        const mx = w.reduce((s, r) => s + r.m, 0) / n, my = w.reduce((s, r) => s + r.soc, 0) / n;
+        let num = 0, den = 0;
+        w.forEach(r => { num += (r.m - mx) * (r.soc - my); den += (r.m - mx) ** 2; });
+        if (den > 0) {
+            const raw = -(num / den) * BATT_KWH / 100;      // pente en %/kWh modèle → facteur réel / modèle
+            if (raw > 0) {
+                const wt = Math.min(1, span / CONSO_WINDOW_KM);
+                const ratio = Math.max(0.4, Math.min(3, wt * raw + (1 - wt) * prior));
+                fit = { ratio, raw, km: span, full: wt >= 1 };
+            }
+        }
+    }
+    ratioCache = { key, fit };
+    return fit;
+}
+function currentRatio() {
+    const f = ratioFit();
+    return f ? f.ratio : (ratioCalib !== null ? ratioCalib : 1);
+}
+// Conso équivalente à 90 km/h sur le plat (affichage, export) : référence × facteur.
+function currentConso() { return CONSO_DEFAUT * currentRatio(); }
+// Coût en points de SoC d'un trajet sur la trace (kmA → kmB) et d'une distance roulée sur le plat.
+function socTrace(kmA, kmB) { return currentRatio() * traceKwh(kmA, kmB) * 100 / BATT_KWH; }
+function socFlat(distKm) { return currentRatio() * flatKwh(distKm) * 100 / BATT_KWH; }
+
+// Compteur d'énergie modèle (kWh) à la position actuelle, à partir du relevé précédent :
+// trace parcourue depuis + écart à la trace (compteur GPS au-delà des km de trace), compté au plat à 90 km/h.
+function modelCounterNow(last) {
+    if (!last) return 0;
+    const dTrace = positionKm >= last.km ? traceKwh(last.km, positionKm) : 0;
+    const off = Math.max(0, (odoKm - last.odo) - Math.max(0, positionKm - last.km));
+    return (last.m || 0) + dTrace + off * CONSO_DEFAUT / 100;
+}
+
 /* ===================== PRÉVISION DE SoC ===================== */
 
-// Conso mesurée (kWh/100 km), mélangée avec la conso connue avant (dernière mesure, sinon défaut)
-// selon la distance mesurée (poids = distance / CONSO_WINDOW_KM, plafonné à 1). Retourne { conso, raw, km, full } ou null.
-// Pente SoC / km GPS (compteur odoKm, détours compris) par moindres carrés sur les CONSO_WINDOW_KM derniers km.
-function consoFit() {
-    if (!BATT_KWH) return null;
-    const prior = consoCalib !== null ? consoCalib : CONSO_DEFAUT;
-    if (socReadings.length < 2) return null;
-    const last = socReadings[socReadings.length - 1];
-    const w = socReadings.filter(r => r.odo >= last.odo - CONSO_WINDOW_KM);
-    if (w.length < 2) w.unshift(socReadings[socReadings.length - 2]);
-    const span = last.odo - w[0].odo;
-    if (span < CONSO_MIN_KM) return null;
-    const n = w.length;
-    const mx = w.reduce((s, r) => s + r.odo, 0) / n, my = w.reduce((s, r) => s + r.soc, 0) / n;
-    let num = 0, den = 0;
-    w.forEach(r => { num += (r.odo - mx) * (r.soc - my); den += (r.odo - mx) ** 2; });
-    if (!(den > 0)) return null;
-    const raw = -(num / den) * BATT_KWH;      // pente en %/km → kWh/100 km
-    if (!(raw > 0)) return null;
-    const wt = Math.min(1, span / CONSO_WINDOW_KM);
-    return { conso: wt * raw + (1 - wt) * prior, raw, km: span, full: wt >= 1 };
-}
-function measuredConso() {
-    const f = consoFit();
-    return f ? f.conso : null;
-}
-function currentConso() {
-    const m = measuredConso();
-    return m !== null ? m : (consoCalib !== null ? consoCalib : CONSO_DEFAUT);
-}
 // SoC prévu (%) à un point km de la trace + détour aller ; null si prévision impossible.
 function predictSoc(km, detour) {
     const a = socReadings[socReadings.length - 1];
     if (!a || !BATT_KWH || km < a.km) return null;
-    // Point devant la position : distance réellement roulée depuis le relevé (compteur GPS, détours
-    // compris ; km de trace si plus grand, ex. km saisi à la main) + reste de trace jusqu'au point.
-    const d = (km >= positionKm && positionKm >= a.km)
-        ? Math.max(odoKm - a.odo, positionKm - a.km) + (km - positionKm) + (detour || 0)
-        : (km - a.km) + (detour || 0);
-    return a.soc - (d * currentConso() / BATT_KWH);
+    // Point devant la position : énergie de la trace depuis le relevé, plus l'écart à la trace mesuré par le
+    // compteur GPS (détours, déviations), plus le reste de trace jusqu'au point et le détour aller.
+    const off = (km >= positionKm && positionKm >= a.km) ? Math.max(0, (odoKm - a.odo) - (positionKm - a.km)) : 0;
+    const e = traceKwh(a.km, km) + off * CONSO_DEFAUT / 100 + flatKwh(detour);
+    return a.soc - currentRatio() * e * 100 / BATT_KWH;
 }
 // Durée de charge (ms) de socFrom à socTo : P jusqu'à 80 %, P × TAIL_FACTOR au-delà ; P plafonnée par la borne.
 function chargeDurationMs(socFrom, socTo, stationKw) {
@@ -1910,19 +2328,19 @@ function computePlan() {
     if (!gpxPoints.length || !BATT_KWH) return null;
     const soc0 = predictSoc(positionKm, 0);
     if (soc0 === null) return null;
-    const c = currentConso() / BATT_KWH;       // % de batterie par km
     const endKm = gpxPoints[gpxPoints.length - 1].km;
     const stages = stageStations().filter(s => s.km >= positionKm);
     const nodes = [];
     let km = positionKm, soc = soc0, backDetour = 0, t = 0;
     stages.forEach((s, i) => {
         const dist = (s.km - km) + backDetour + s.detour;
-        const socArr = soc - dist * c;
+        const socArr = soc - socTrace(km, s.km) - socFlat(backDetour + s.detour);
         const next = stages[i + 1];
         const nextD = next ? (next.km - s.km) + s.detour + next.detour : (endKm - s.km) + s.detour;
+        const nextCost = next ? socTrace(s.km, next.km) + socFlat(s.detour + next.detour) : socTrace(s.km, endKm) + socFlat(s.detour);
         // SoC visé à l'arrivée suivante : réglage « arrêts » ; réglage « destination » pour la dernière.
         const nextTarget = next ? SOC_RESERVE : SOC_ARR_DEST;
-        const need = Math.ceil(nextTarget + nextD * c);
+        const need = Math.ceil(nextTarget + nextCost);
         // Fin de charge saisie à la main : suivie à la lettre (jusqu'à 100 %), quel que soit le mode.
         const depManual = stageDep[String(s.id)] !== undefined;
         const socDep = depManual ? Math.max(socArr, Math.min(stageDep[String(s.id)], 100))
@@ -1936,7 +2354,7 @@ function computePlan() {
         km = s.km; soc = socDep; backDetour = s.detour;
     });
     t += travelMs(km, endKm);
-    const endSoc = soc - ((endKm - km) + backDetour) * c;
+    const endSoc = soc - socTrace(km, endKm) - socFlat(backDetour);
     return { nodes, endKm, endSoc, endMs: t, startSoc: soc0 };
 }
 // SoC prévu à une station quelconque, en tenant compte des recharges prévues avant elle.
@@ -1945,7 +2363,7 @@ function predictSocPlanned(km, detour, plan) {
     let n = null;
     for (const x of plan.nodes) if (x.km < km) n = x;
     if (!n) return predictSoc(km, detour);
-    return n.socDep - ((km - n.km) + n.s.detour + (detour || 0)) * currentConso() / BATT_KWH;
+    return n.socDep - socTrace(n.km, km) - socFlat(n.s.detour + (detour || 0));
 }
 function socPillHtml(km, detour, plan) {
     return socPillFromValue(predictSocPlanned(km, detour, plan));
@@ -1960,17 +2378,23 @@ function socPillFromValue(v) {
 function updateBattStatus(msg) {
     updateSocBar();
     updateGroupSummaries();
+    updateVehLearn();
     const el = document.getElementById('battStatus');
     if (!el) return;
     if (msg) { el.textContent = msg; return; }
-    const f = consoFit();
-    const src = f ? `mesurée sur ${Math.round(f.km)} km GPS` + (f.full ? '' : `, brute ${f.raw.toFixed(1)}`)
-                  : (consoCalib !== null ? 'dernière mesure' : 'par défaut');
-    el.textContent = `${socReadings.length} relevé(s) · conso ${currentConso().toFixed(1)} kWh/100 km (${src})`;
+    const f = ratioFit();
+    const src = f ? `mesuré sur ${Math.round(f.km)} km` + (f.full ? '' : `, brut ×${f.raw.toFixed(2)}`)
+                  : (ratioCalib !== null ? 'dernière mesure' : 'modèle seul');
+    const relief = gpxPoints.length ? (traceHasEle ? ` · relief +${Math.round(traceClimbM)} m` : ' · sans relief') : '';
+    el.textContent = `${socReadings.length} relevé(s) · facteur ×${currentRatio().toFixed(2)} (${src}) · ≈ ${currentConso().toFixed(1)} kWh/100 km à 90 km/h${relief}`;
 }
 function onBattChange() {
     BATT_KWH = parseFloat(document.getElementById('battKwhInput').value) || 0;
+    const oldRef = CONSO_DEFAUT;
     CONSO_DEFAUT = parseFloat(document.getElementById('consoDefInput').value) || 18;
+    MASSE_KG = Math.max(500, parseFloat(document.getElementById('masseInput').value) || 1500);
+    if (oldRef > 0 && Math.abs(CONSO_DEFAUT - oldRef) > 1e-9) rebaseConsoRef(oldRef, CONSO_DEFAUT, false);
+    buildEnergyModel();
     P_CHARGE_KW = parseFloat(document.getElementById('pChargeInput').value) || 0;
     SOC_CIBLE = Math.min(100, Math.max(20, parseFloat(document.getElementById('socCibleInput').value) || 80));
     SOC_RESERVE = Math.max(0, parseFloat(document.getElementById('socReserveInput').value) || 0);
@@ -1979,6 +2403,7 @@ function onBattChange() {
     STOP_OVERHEAD_MIN = num('stopMinInput', 4, 0);
     DETOUR_KMH = num('detourKmhInput', 50, 10);
     SMALL_SITE_MIN = num('smallSiteInput', 3, 0);
+    storeVehiculeFields();
     sauvegarderReglages();
     updateBattStatus();
     renderList();
@@ -1987,19 +2412,22 @@ function onBattChange() {
 function recordSoc(soc) {
     if (!BATT_KWH) return "Renseignez d'abord la capacité utile.";
     if (isNaN(soc) || soc < 0 || soc > 100) return 'SoC invalide (0 à 100).';
-    socUndo = { readings: socReadings.slice(), consoCalib: consoCalib };
+    socUndo = { readings: socReadings.slice(), ratioCalib: ratioCalib };
     const km = positionKm;
     // Retour en arrière sur la trace, ou même endroit (même km de trace ET compteur GPS quasi inchangé) :
     // on écarte les relevés postérieurs ou égaux. Même km de trace mais GPS avancé = détour : on garde.
     socReadings = socReadings.filter(r => r.km < km || (r.km <= km + 0.05 && odoKm - r.odo >= 0.2));
     const last = socReadings[socReadings.length - 1];
+    const m = modelCounterNow(last);                 // compteur d'énergie modèle à cet endroit
     if (last && soc > last.soc) { // SoC en hausse = recharge : on repart d'un nouvel ancrage
-        const m = measuredConso();
-        if (m !== null) consoCalib = m;
+        const f = ratioFit();
+        if (f) ratioCalib = f.ratio;
         socReadings = [];
     }
-    socReadings.push({ soc, km, odo: odoKm });
-    log("SOC", `Relevé ${soc} % au km ${km.toFixed(1)} · conso ${currentConso().toFixed(1)} kWh/100 km`);
+    socReadings.push({ soc, km, odo: odoKm, m, t: Date.now() });
+    log("SOC", `Relevé ${soc} % au km ${km.toFixed(1)} · facteur ×${currentRatio().toFixed(2)} (≈ ${currentConso().toFixed(1)} kWh/100 km à 90 km/h)`);
+    learnRatio();
+    saveSuivi();
     updateBattStatus();
     renderList(positionKm);
     prefillSoc();
@@ -2025,9 +2453,11 @@ function validateSocBar() {
 function undoLastSocReading() {
     if (!socUndo) return;
     socReadings = socUndo.readings;
-    consoCalib = socUndo.consoCalib;
+    ratioCalib = socUndo.ratioCalib;
     socUndo = null;
     log("SOC", "Dernier relevé annulé.");
+    learnRatio();
+    saveSuivi();
     updateBattStatus();
     renderList(positionKm);
 }
@@ -2080,9 +2510,292 @@ function setPlanAuto(v) {
 function resetSocReadings() {
     socUndo = null;
     socReadings = [];
-    consoCalib = null;
+    ratioCalib = vehPriorRatio();
+    saveSuivi();
     updateBattStatus();
     renderList(positionKm);
+}
+
+/* ===================== PROFILS VÉHICULE =====================
+   Chaque véhicule garde ses caractéristiques (capacité utile, conso à 90 km/h, masse, puissance de recharge,
+   conso WLTP saisie) ET le facteur appris pendant les trajets. Changer de voiture = choisir dans la liste.
+   - Facteur appris : mis à jour à chaque relevé de SoC, il sert de point de départ (ratioCalib) au trajet suivant.
+   - « Intégrer à la conso à 90 » : reporte le facteur dans la conso de référence, qui repart à ×1,00. */
+const VEHICULES_KEY = 'roadbook_vehicules';
+const WLTP_TO_90 = 1.1;            // conso à 90 km/h ≈ conso WLTP mixte × 1,1 (ordre de grandeur, ±15 % selon les modèles)
+let vehicules = [];                // [{ id, nom, battKwh, consoRef, pCharge, masseKg, wltp, ratio }]
+let vehActifId = '';
+let vehDelArmed = null;
+const suiviParVehicule = {};       // relevés mis de côté quand on change de véhicule (retrouvés en y revenant)
+
+function vehActif() { return vehicules.find(v => v.id === vehActifId) || null; }
+function vehPriorRatio() { const v = vehActif(); return v && Number.isFinite(v.ratio) ? v.ratio : null; }
+function saveVehicules() {
+    try { localStorage.setItem(VEHICULES_KEY, JSON.stringify({ actif: vehActifId, liste: vehicules })); }
+    catch (err) { log("VÉHICULE", "Échec de sauvegarde des véhicules : " + err.message, true); }
+}
+function makeVehicule(nom) {
+    return { id: 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nom,
+             battKwh: 0, consoRef: 18, pCharge: 0, masseKg: 1500, wltp: null, ratio: null };
+}
+function loadVehicules() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(VEHICULES_KEY) || 'null'); } catch (err) {}
+    if (d && Array.isArray(d.liste) && d.liste.length) {
+        vehicules = d.liste;
+        vehActifId = vehicules.some(v => v.id === d.actif) ? d.actif : vehicules[0].id;
+    } else {
+        // Première utilisation : le véhicule déjà réglé devient le premier profil.
+        const v = makeVehicule('Mon véhicule');
+        Object.assign(v, { battKwh: BATT_KWH, consoRef: CONSO_DEFAUT, pCharge: P_CHARGE_KW, masseKg: MASSE_KG });
+        vehicules = [v];
+        vehActifId = v.id;
+        saveVehicules();
+    }
+    applyVehicule();
+}
+// Recopie le véhicule actif dans les réglages et les champs.
+function applyVehicule() {
+    const v = vehActif();
+    if (!v) return;
+    BATT_KWH = v.battKwh || 0;
+    CONSO_DEFAUT = v.consoRef || 18;
+    P_CHARGE_KW = v.pCharge || 0;
+    MASSE_KG = v.masseKg || 1500;
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+    setVal('vehNomInput', v.nom || '');
+    setVal('battKwhInput', BATT_KWH || '');
+    setVal('consoDefInput', CONSO_DEFAUT);
+    setVal('pChargeInput', P_CHARGE_KW || '');
+    setVal('masseInput', MASSE_KG);
+    setVal('wltpInput', Number.isFinite(v.wltp) ? v.wltp : '');
+    if (!socReadings.length) ratioCalib = vehPriorRatio();
+    renderVehSelect();
+    buildEnergyModel();
+    sauvegarderReglages();
+    updateBattStatus();
+}
+function renderVehSelect() {
+    const sel = document.getElementById('vehSelect');
+    if (!sel) return;
+    sel.innerHTML = vehicules.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.nom || 'Véhicule')}</option>`).join('');
+    sel.value = vehActifId;
+    disarmVehDelete();
+}
+// Enregistre les champs (appelée par onBattChange).
+function storeVehiculeFields() {
+    const v = vehActif();
+    if (!v) return;
+    Object.assign(v, { battKwh: BATT_KWH, consoRef: CONSO_DEFAUT, pCharge: P_CHARGE_KW, masseKg: MASSE_KG });
+    saveVehicules();
+}
+function onVehNomChange() {
+    const v = vehActif();
+    if (!v) return;
+    v.nom = document.getElementById('vehNomInput').value.trim() || 'Véhicule';
+    saveVehicules();
+    const opt = document.querySelector(`#vehSelect option[value="${CSS.escape(v.id)}"]`);
+    if (opt) opt.textContent = v.nom;
+    updateGroupSummaries();
+}
+// Conso WLTP saisie : on en déduit la conso à 90 km/h.
+function onWltpChange() {
+    const v = vehActif();
+    if (!v) return;
+    const w = parseFloat(document.getElementById('wltpInput').value);
+    v.wltp = w > 0 ? w : null;
+    saveVehicules();
+    if (w > 0) {
+        document.getElementById('consoDefInput').value = Math.round(w * WLTP_TO_90 * 10) / 10;
+        onBattChange();
+    }
+}
+function selectVehicule(id) {
+    if (id === vehActifId || !vehicules.some(v => v.id === id)) return;
+    // Les relevés en cours appartiennent à l'autre voiture : mis de côté, pas effacés (changement par erreur,
+    // retour au véhicule précédent). La sauvegarde du suivi n'est réécrite que si ce véhicule a des relevés.
+    if (vehActifId && socReadings.length) suiviParVehicule[vehActifId] = { readings: socReadings, ratioCalib, undo: socUndo };
+    vehActifId = id;
+    const st = suiviParVehicule[id];
+    delete suiviParVehicule[id];
+    socReadings = st ? st.readings : []; socUndo = st ? st.undo : null; ratioCalib = st ? st.ratioCalib : null;
+    saveVehicules();
+    applyVehicule();
+    if (socReadings.length) saveSuivi();
+    renderList();
+    log("VÉHICULE", `Véhicule actif : ${vehActif().nom}.`);
+}
+function nouveauVehicule() {
+    const v = makeVehicule(`Véhicule ${vehicules.length + 1}`);
+    vehicules.push(v);
+    selectVehicule(v.id);
+    const nom = document.getElementById('vehNomInput');
+    if (nom) { nom.focus(); nom.select(); }
+}
+function disarmVehDelete() {
+    clearTimeout(vehDelArmed); vehDelArmed = null;
+    const b = document.getElementById('vehDelBtn');
+    if (b) { b.classList.remove('confirm'); b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>'; }
+}
+// Suppression en deux appuis (pas de boîte de dialogue) : le 1er arme le bouton 4 s.
+function supprimerVehicule() {
+    const b = document.getElementById('vehDelBtn');
+    if (vehicules.length <= 1) { updateBattStatus('Il faut garder au moins un véhicule.'); return; }
+    if (!vehDelArmed) {
+        b.classList.add('confirm'); b.textContent = 'Supprimer ?';
+        vehDelArmed = setTimeout(disarmVehDelete, 4000);
+        return;
+    }
+    const nom = (vehActif() || {}).nom, gone = vehActifId;
+    vehicules = vehicules.filter(v => v.id !== gone);
+    delete suiviParVehicule[gone];
+    try { const sv = JSON.parse(localStorage.getItem(SUIVI_KEY) || 'null'); if (sv && sv.vehId === gone) localStorage.removeItem(SUIVI_KEY); } catch (e) {}
+    socReadings = []; socUndo = null; ratioCalib = null;
+    vehActifId = '';
+    selectVehicule(vehicules[0].id);
+    log("VÉHICULE", `Véhicule « ${nom} » supprimé.`);
+}
+// Mémorise dans le profil le facteur mesuré (point de départ du prochain trajet).
+function learnRatio() {
+    const v = vehActif(), f = ratioFit();
+    if (!v || !f) return;
+    v.ratio = Math.round(f.ratio * 1000) / 1000;
+    saveVehicules();
+}
+// Change la conso de référence en gardant les mesures du trajet : le compteur d'énergie des relevés est
+// réexprimé avec la nouvelle référence (k). keepFactor = false : saisie manuelle, l'ancien facteur ne vaut plus.
+function rebaseConsoRef(oldRef, newRef, keepFactor) {
+    const k = newRef / oldRef;
+    socReadings.forEach(r => { r.m *= k; });
+    if (socUndo) socUndo.readings = socUndo.readings.map(r => ({ ...r, m: r.m * k }));
+    const v = vehActif();
+    if (keepFactor) {
+        // Le point de départ du facteur (1 par défaut) est réexprimé lui aussi dans la nouvelle référence.
+        ratioCalib = (ratioCalib !== null ? ratioCalib : 1) / k;
+        if (v && Number.isFinite(v.ratio)) v.ratio = Math.round(v.ratio / k * 1000) / 1000;
+    } else {
+        ratioCalib = null;
+        if (v) v.ratio = null;
+    }
+    ratioCache.key = '';
+}
+// « Intégrer à la conso à 90 » : la conso de référence absorbe le facteur appris, qui repart à ×1,00.
+function integrerFacteur() {
+    const r = currentRatio();
+    if (Math.abs(r - 1) < 0.01) { updateBattStatus('Facteur déjà à ×1,00 : rien à intégrer.'); return; }
+    const oldRef = CONSO_DEFAUT;
+    const newRef = Math.round(oldRef * r * 10) / 10;
+    rebaseConsoRef(oldRef, newRef, true);
+    CONSO_DEFAUT = newRef;
+    document.getElementById('consoDefInput').value = newRef;
+    buildEnergyModel();
+    storeVehiculeFields();
+    learnRatio();
+    sauvegarderReglages();
+    saveSuivi();
+    log("VÉHICULE", `Facteur ×${r.toFixed(2)} intégré : conso à 90 km/h ${oldRef} → ${newRef} kWh/100 km.`);
+    updateBattStatus(`Conso à 90 km/h mise à jour : ${oldRef} → ${newRef} kWh/100 km.`);
+    renderList();
+}
+function updateVehLearn() {
+    const el = document.getElementById('vehLearn');
+    if (!el) return;
+    const v = vehActif();
+    const f = ratioFit();
+    const r = currentRatio();
+    if (!f && !(v && Number.isFinite(v.ratio))) {
+        el.innerHTML = 'Aucun facteur appris pour ce véhicule : il se mesure pendant vos trajets, à partir de deux relevés de SoC espacés d\'au moins 15 km.';
+        return;
+    }
+    const pct = Math.round((r - 1) * 100);
+    const sens = Math.abs(pct) < 1 ? 'conforme au réglage' : (pct > 0 ? `${pct} % de plus que le réglage` : `${-pct} % de moins que le réglage`);
+    el.innerHTML = `Facteur appris : <b>×${r.toFixed(2)}</b> (${sens}), soit ≈ <b>${currentConso().toFixed(1)} kWh/100 km</b> à 90 km/h.`
+        + (Math.abs(r - 1) >= 0.01 ? `<button type="button" class="btn-tool-wide" onclick="integrerFacteur()">Intégrer à la conso à 90 km/h (${CONSO_DEFAUT} → ${(Math.round(CONSO_DEFAUT * r * 10) / 10)})</button>` : '');
+}
+
+/* ===================== SAUVEGARDE DU SUIVI BATTERIE =====================
+   Les relevés de SoC, le facteur mesuré et le compteur GPS sont enregistrés pour la trace en cours : si Android
+   ferme l'application en arrière-plan (ou si la page est rechargée), un bandeau propose de reprendre le suivi
+   à la réouverture de la même trace, tant que le dernier enregistrement date de moins de SUIVI_MAX_AGE_H heures. */
+const SUIVI_KEY = 'roadbook_suivi';
+const SUIVI_MAX_AGE_H = 12;
+const SUIVI_SAVE_EVERY_MS = 30000;
+let lastSuiviSave = 0;
+let pendingSuivi = null;
+
+function saveSuivi() {
+    if (!currentTraceKey || pendingSuivi) return;   // tant qu'une reprise est proposée, on n'écrase pas la sauvegarde
+    lastSuiviSave = Date.now();
+    try {
+        if (!socReadings.length && ratioCalib === null) { localStorage.removeItem(SUIVI_KEY); return; }
+        localStorage.setItem(SUIVI_KEY, JSON.stringify({
+            v: 1, traceKey: currentTraceKey, ts: lastSuiviSave,
+            readings: socReadings, ratioCalib, odoKm, positionKm, vehId: vehActifId
+        }));
+    } catch (err) {
+        log("SOC", "Échec de sauvegarde du suivi : " + err.message, true);
+    }
+}
+function fmtAgo(ms) {
+    const min = Math.round(ms / 60000);
+    if (min < 1) return "à l'instant";
+    if (min < 60) return `il y a ${min} min`;
+    return `il y a ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+}
+function showResumeBanner(text) {
+    const b = document.getElementById('resumeBanner');
+    if (!b) return;
+    document.getElementById('resumeText').textContent = text || '';
+    b.hidden = !text;
+    if (sheetState === 'low') setSheetState('low');   // la hauteur de la zone épinglée vient de changer
+}
+// Appelée au chargement d'une trace : propose de reprendre un suivi interrompu sur cette même trace.
+function checkResumeSuivi() {
+    pendingSuivi = null;
+    showResumeBanner('');
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(SUIVI_KEY) || 'null'); } catch (err) { return; }
+    if (!s || s.traceKey !== currentTraceKey || !Array.isArray(s.readings) || !s.readings.length) return;
+    const age = Date.now() - (s.ts || 0);
+    if (age > SUIVI_MAX_AGE_H * 3600000) { try { localStorage.removeItem(SUIVI_KEY); } catch (e) {} return; }
+    const last = s.readings[s.readings.length - 1];
+    pendingSuivi = s;
+    showResumeBanner(`Suivi batterie interrompu ${fmtAgo(age)} : ${Math.round(last.soc)} % au km ${Math.round(last.km)}.`);
+    log("SOC", `Suivi batterie sauvegardé trouvé pour cette trace (${s.readings.length} relevé(s), ${fmtAgo(age)}).`);
+}
+function resumeSuivi() {
+    const s = pendingSuivi;
+    if (!s) return;
+    pendingSuivi = null;
+    // Le suivi appartient au véhicule avec lequel il a été fait : on le resélectionne s'il a changé entre-temps.
+    if (s.vehId && s.vehId !== vehActifId && vehicules.some(v => v.id === s.vehId)) {
+        vehActifId = s.vehId; saveVehicules(); applyVehicule();
+    }
+    // Le compteur GPS repart de zéro à chaque ouverture : on décale les anciens relevés pour qu'ils restent
+    // comparables au compteur actuel (la distance roulée app fermée est couverte par les km de trace).
+    const delta = odoKm - (s.odoKm || 0);
+    socReadings = s.readings
+        .filter(r => Number.isFinite(r.soc) && Number.isFinite(r.km))
+        .map(r => ({ soc: r.soc, km: r.km, odo: (r.odo || 0) + delta, m: Number.isFinite(r.m) ? r.m : 0, t: r.t || s.ts }));
+    ratioCalib = Number.isFinite(s.ratioCalib) ? s.ratioCalib : null;
+    socUndo = null;
+    // Sans GPS actif, on replace aussi la position sur la trace là où le suivi s'était arrêté.
+    if (!isNavTracking() && Number.isFinite(s.positionKm) && s.positionKm > positionKm) {
+        positionKm = s.positionKm;
+        document.getElementById('kmInput').value = Math.round(positionKm);
+        updateTraceDisplay(positionKm);
+    }
+    showResumeBanner('');
+    log("SOC", `Suivi repris : ${socReadings.length} relevé(s), facteur ×${currentRatio().toFixed(2)}.`);
+    saveSuivi();
+    updateBattStatus();
+    renderList(positionKm);
+}
+function dismissResume() {
+    pendingSuivi = null;
+    showResumeBanner('');
+    try { localStorage.removeItem(SUIVI_KEY); } catch (e) {}
+    log("SOC", "Suivi sauvegardé ignoré.");
 }
 
 /* ===================== EXPORT JSON ===================== */
@@ -2144,7 +2857,11 @@ function exportItineraryInner() {
             distance: totalM, time: timeMs, points_encoded: false,
             bbox: [Math.min(...gpxPoints.map(p => p.lon)), Math.min(...gpxPoints.map(p => p.lat)),
                    Math.max(...gpxPoints.map(p => p.lon)), Math.max(...gpxPoints.map(p => p.lat))],
-            points: { type: 'LineString', coordinates: gpxPoints.map(p => [Math.round(p.lon * 1e6) / 1e6, Math.round(p.lat * 1e6) / 1e6]) },
+            points: { type: 'LineString', coordinates: gpxPoints.map(p => {
+                const c = [Math.round(p.lon * 1e6) / 1e6, Math.round(p.lat * 1e6) / 1e6];
+                if (Number.isFinite(p.ele)) c.push(Math.round(p.ele * 10) / 10);
+                return c;
+            }) },
             instructions: instr, details: {}
         }];
     }
@@ -2155,8 +2872,10 @@ function exportItineraryInner() {
         roadbook: {
             version: 2, exportedAt: new Date().toISOString(), traceName: currentTraceName || null,
             vehicle: {
+                name: (vehActif() || {}).nom || null,
                 batteryUsableKwh: BATT_KWH || null,
-                consumptionKwhPer100km: r1(currentConso()), stopOverheadMin: STOP_OVERHEAD_MIN, detourKmh: DETOUR_KMH,
+                consumptionKwhPer100km: r1(currentConso()), consumptionRefKwhPer100km: CONSO_DEFAUT, refSpeedKmh: V_REF_KMH,
+                correctionFactor: Math.round(currentRatio() * 1000) / 1000, massKg: MASSE_KG, stopOverheadMin: STOP_OVERHEAD_MIN, detourKmh: DETOUR_KMH,
                 chargePowerAvg10to80Kw: P_CHARGE_KW || null,
                 targetSocPct: SOC_CIBLE, reserveSocPct: SOC_RESERVE, arrivalStopSocPct: SOC_RESERVE, arrivalDestinationSocPct: SOC_ARR_DEST, chargeMode: PLAN_AUTO ? 'auto' : 'fixed'
             },
@@ -2249,7 +2968,6 @@ function stopCostMs(n, socArr, socDep) {
 // Retourne { ids, costMs } (ids dans l'ordre du trajet, éventuellement vide) ou null si aucun plan n'atteint l'arrivée avec la réserve R.
 function optimizeStops(soc0, R, Rend) {
     if (Rend === undefined) Rend = R;
-    const c = currentConso() / BATT_KWH;       // % de batterie par km
     const endKm = gpxPoints[gpxPoints.length - 1].km;
     const cand = globalData.filter(s => s.km > positionKm && s.km < endKm && s.dispo !== 0 && s.pwr > 0);
     const N = [{ start: true, km: positionKm, detour: 0 }, ...cand, { end: true, km: endKm, detour: 0 }];
@@ -2262,14 +2980,15 @@ function optimizeStops(soc0, R, Rend) {
         for (const [key, st] of states[i]) {
             for (let j = i + 1; j <= last; j++) {
                 const nj = N[j];
-                if ((nj.km - ni.km) * c > 100) break;      // hors de portée même avec une batterie pleine
-                const d = (nj.km - ni.km) + ni.detour + nj.detour;
+                const legSoc = socTrace(ni.km, nj.km);
+                if (legSoc > 115) break;                   // hors de portée même avec une batterie pleine (marge : descentes plus loin)
+                const d = legSoc + socFlat(ni.detour + nj.detour);   // coût du tronçon en points de SoC
                 let dep = st.a;
                 if (i > 0) {
-                    const need = Math.ceil((j === last ? Rend : R) + d * c);
+                    const need = Math.ceil((j === last ? Rend : R) + d);
                     dep = Math.max(st.a, PLAN_AUTO ? Math.min(need, SOC_CIBLE) : SOC_CIBLE);
                 }
-                const arr = dep - d * c;
+                const arr = dep - d;
                 if (arr < (j === last ? Rend : R) - 1e-9) continue;
                 const cost = st.cost + (i > 0 ? stopCostMs(ni, st.a, dep) : 0);
                 const k = j === last ? 'e' : String(Math.round(arr));
@@ -2390,7 +3109,8 @@ function processTraceContent(content, filename) {
     importedStops = [];
     importedRaw = null;
     traceHasTime = false;
-    socReadings = []; consoCalib = null; socUndo = null; updateBattStatus();
+    socReadings = []; ratioCalib = vehPriorRatio(); socUndo = null; traceHasEle = false; energyCum = [];
+    updateBattStatus();
     globalData = []; // les stations de la trace précédente (km/étapes) ne doivent pas survivre
 
     if (filename.endsWith('.json') || filename.endsWith('.geojson') || content.trim().startsWith('{')) {
@@ -2413,12 +3133,17 @@ function processTraceContent(content, filename) {
     // Une trace est chargée : Importer/Logs quittent l'état d'accueil et rejoignent
     // la section "Outils" du panneau réglages (usage occasionnel une fois le trajet en cours).
     document.getElementById('settingsToolsRow').hidden = false;
+    document.getElementById('offlineTripRow').hidden = false;
 
     // Étapes mémorisées pour CETTE trace + bandeau distance/temps (arrivée dès maintenant)
     currentTraceKey = computeTraceKey(filename);
     currentTraceName = filename || '';
+    showOfflineTripStatus();
     loadStages();
     loadStageDep();
+    buildEnergyModel();
+    checkResumeSuivi();
+    updateBattStatus();
     syncStationMarkers([]);
     resolveTripPlaces();
 
@@ -2429,8 +3154,8 @@ function processTraceContent(content, filename) {
 
     const allCoords = gpxPoints.map(p => [p.lat, p.lon]);
 
-    gpxLineFuture = L.polyline(allCoords, {color: '#0B72E7', weight: 4, opacity: 1.0}).addTo(map);
-    gpxLinePast = L.polyline([], {color: '#16a34a', weight: 4, opacity: 0.5}).addTo(map);
+    gpxLineFuture = LW.polyline(allCoords, {id: 'trace-future', before: 'top', z: 400, color: '#0B72E7', weight: 4, opacity: 1.0}).addTo(map);
+    gpxLinePast = LW.polyline([], {id: 'trace-past', before: 'top', z: 401, color: '#16a34a', weight: 4, opacity: 0.5}).addTo(map);
 
     // Épingles de départ (verte) et d'arrivée (rouge, damier)
     const pinFirst = gpxPoints[0], pinLast = gpxPoints[gpxPoints.length - 1];
@@ -2514,8 +3239,10 @@ function parseGPXTrace(xmlString) {
     for(let i=0; i<trkpts.length; i++) {
         let lat = parseFloat(trkpts[i].getAttribute("lat"));
         let lon = parseFloat(trkpts[i].getAttribute("lon"));
+        const eleEl = trkpts[i].getElementsByTagName("ele")[0];
+        const ele = eleEl ? parseFloat(eleEl.textContent) : NaN;
         if(prev) km += distanceHaversine(prev.lat, prev.lon, lat, lon);
-        gpxPoints.push({lat, lon, km});
+        gpxPoints.push(Number.isFinite(ele) ? {lat, lon, km, ele} : {lat, lon, km});
         prev = {lat, lon};
     }
 }
@@ -2562,7 +3289,7 @@ function parseJSONTrace(jsonString) {
             // --- Format GraphHopper (seul format JSON supporté) ---
             log("IMPORT", "Analyse au format GraphHopper...");
             const path = data.paths[0];
-            coords = (path.points && path.points.coordinates || []).map(([lon, lat]) => [lat, lon]);
+            coords = (path.points && path.points.coordinates || []).map(([lon, lat, ele]) => [lat, lon, ele]);
             totalTimeMs = path.time || 0;
 
             (path.instructions || []).forEach((step, i) => {
@@ -2588,15 +3315,15 @@ function parseJSONTrace(jsonString) {
         else if (data.features && data.features[0] && data.features[0].geometry) {
             const geom = data.features[0].geometry;
             if (geom.type === "LineString") {
-                coords = geom.coordinates.map(c => [c[1], c[0]]);
+                coords = geom.coordinates.map(c => [c[1], c[0], c[2]]);
             }
         }
 
         let km = 0, prev = null;
         coords.forEach(pt => {
-            let lat = pt[0], lon = pt[1];
+            let lat = pt[0], lon = pt[1], ele = pt[2];
             if (prev) km += distanceHaversine(prev.lat, prev.lon, lat, lon);
-            gpxPoints.push({ lat, lon, km });
+            gpxPoints.push(Number.isFinite(ele) ? { lat, lon, km, ele } : { lat, lon, km });
             prev = { lat, lon };
         });
 
@@ -3354,27 +4081,14 @@ function makeTracePin(pt, kind) {
         ? '<rect x="9" y="9" width="6" height="6" fill="#111"/><rect x="15" y="15" width="6" height="6" fill="#111"/><rect x="15" y="9" width="6" height="6" fill="#fff"/><rect x="9" y="15" width="6" height="6" fill="#fff"/>'
         : '<path d="M12 9.5v11l9-5.5z" fill="#fff"/>';
     const html = `<svg viewBox="0 0 30 40" width="30" height="40" aria-hidden="true"><path d="M15 1C7.3 1 1 7.3 1 15c0 10.5 14 24 14 24s14-13.5 14-24C29 7.3 22.7 1 15 1z" fill="${fill}" stroke="#fff" stroke-width="2"/>${glyph}</svg>`;
-    const m = L.marker([pt.lat, pt.lon], {
-        icon: L.divIcon({ className: 'trace-pin', html, iconSize: [30, 40], iconAnchor: [15, 39], popupAnchor: [0, -36] }),
-        zIndexOffset: 1200, keyboard: false
-    });
-    m.bindPopup(() => isEnd ? buildEndPopup() : '<b>Départ</b>', { className: 'st-leaflet-popup', autoPanPadding: [12, 12] });
+    const m = LW.marker([pt.lat, pt.lon], { className: 'trace-pin', html, anchor: 'bottom', offset: [0, 1], zIndex: 1200 });
+    m.bindPopup(() => isEnd ? buildEndPopup() : '<b>Départ</b>', { className: 'st-leaflet-popup', offset: 38 });
     return m;
 }
 
 function makeStationIcon(color, n) {
-    if (n) {
-        return L.divIcon({
-            className: 'st-icon',
-            html: `<div class="st-pin" style="border-color:${color}">${n}</div>`,
-            iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -14]
-        });
-    }
-    return L.divIcon({
-        className: 'st-icon',
-        html: `<div class="st-dot" style="background:${color}"></div>`,
-        iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -8]
-    });
+    if (n) return { className: 'st-icon', html: `<div class="st-pin" style="border-color:${color}">${n}</div>` };
+    return { className: 'st-icon', html: `<div class="st-dot" style="background:${color}"></div>` };
 }
 
 // Les marqueurs sont CONSERVÉS d'un rendu à l'autre (on ne met à jour que ce qui change) :
@@ -3390,12 +4104,12 @@ function syncStationMarkers(list) {
         const sig = color + '|' + n;
         let m = markers[sid];
         if (!m) {
-            m = L.marker([s.lat, s.lng], { icon: makeStationIcon(color, n), zIndexOffset: n ? 1000 : 0 });
+            m = LW.marker([s.lat, s.lng], { ...makeStationIcon(color, n), zIndex: n ? 1000 : 0 });
             m.bindPopup(() => buildStationPopup(sid), {
                 className: 'st-leaflet-popup',
                 minWidth: 150,
                 maxWidth: Math.round(Math.min(200, window.innerWidth * 0.62)),
-                autoPanPadding: [12, 12]
+                offset: 14
             });
             m._sig = sig;
             m.addTo(map);
@@ -3748,6 +4462,7 @@ function renderStationsList(kmFilter) {
 // Restaure les réglages bornes de la dernière session (objet JSON unique, même
 // mécanique que GeoRouter) et synchronise l'affichage du panneau réglages en conséquence.
 restaurerReglages();
+loadVehicules();
 
 // Initialisation de la carte
 initMap();
