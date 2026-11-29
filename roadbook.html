@@ -256,6 +256,13 @@
       .dz-row { display: flex; gap: 6px; }
       .dz-row .dz-btn { flex: 1; justify-content: center; }
       .dz-hint { margin: 0; font-size: 11px; color: #6B21A8; opacity: .8; }
+      .live-fresh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--panel-2); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      /* Position basse : on ne garde que la prochaine station / manœuvre (fraîcheur visible dès qu'on remonte le tiroir) */
+      .sheet[data-state="low"] .live-fresh, .sheet[data-state="hidden"] .live-fresh,
+      .sheet[data-state="low"] .dz-guide-head, .sheet[data-state="hidden"] .dz-guide-head { display: none; }
+      .live-fresh .lf-act { color: var(--accent); white-space: nowrap; }
+      .live-fresh.old { background: var(--dispo-warn-bg); color: var(--dispo-warn); }
+      .live-fresh.busy { cursor: default; }
       .dz-guide-head { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: #9333EA; color: #fff; font: 700 13px 'Space Grotesk', sans-serif; }
       @media (prefers-color-scheme: dark) {
         .detour-bar { background: #2E1065; color: #F3E8FF; border-color: #7E22CE; }
@@ -508,7 +515,6 @@
         .roadbook-next .pk-val { font-size: 19px; }
         .roadbook-next .op-title { font-size: 16px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .roadbook-later { padding: 7px 10px; }
-        #liveRefreshBtn { display: none; }   /* disponibilités rafraîchies automatiquement en suivi */
         .header-controls .input-field { width: 54px; }
         .refresh-btn, .header-trailing-group .refresh-btn { width: 38px; height: 38px; }
         .detour-bar { padding: 6px 8px; margin-bottom: 6px; }
@@ -563,9 +569,6 @@
           <a class="refresh-btn" href="./index.html" title="Retour à l'accueil" style="text-decoration:none;" aria-label="Retour à l'accueil">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v9a1 1 0 0 0 1 1h4v-6h2v6h4a1 1 0 0 0 1-1v-9"/></svg>
           </a>
-          <button class='refresh-btn' id="liveRefreshBtn" onclick="fetchLiveQualicharge()" title="Rafraîchir Live" aria-label="Rafraîchir Live">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 1 3 6.7"/><path d="M3 21v-5h5"/></svg>
-          </button>
         </div>
       </div>
 
@@ -850,7 +853,9 @@ function isLandscape() { return landscapeMQ.matches; }
 
 // "basse" = exactement la hauteur du contenu épinglé (poignée + entêtes de contrôle).
 function pinnedContentHeight() {
-  const firstCard = document.querySelector('#stationsContainer > *:first-child');
+  // Première vraie carte (station, manœuvre…) : la ligne de fraîcheur des disponibilités et l'en-tête du guidage
+  // de détour sont masqués en position basse (cf. CSS .sheet[data-state="low"]) et ne comptent pas.
+  const firstCard = document.querySelector('#stationsContainer > :not(.live-fresh):not(.dz-guide-head)');
   const firstCardHeight = firstCard ? firstCard.offsetHeight : 0;
   return sheetHandleZone.offsetHeight + sheetPinned.offsetHeight + firstCardHeight + 6;
 }
@@ -873,8 +878,12 @@ function applySheetHeight(px) {
   sheet.style.height = px + 'px';
   mapEl.style.height = topHeight + 'px';
   sheetDragBuffer.style.bottom = px + 'px';
-  if (mapReady) map.invalidateSize({ pan: false });
+  // resize() de MapLibre annule le geste en cours (pincement) : seulement si la taille de la carte change vraiment.
+  // (en position basse, la liste se réajuste à chaque mise à jour de position, souvent sans changer de hauteur)
+  const key = mapEl.clientWidth * 100000 + topHeight;
+  if (mapReady && key !== lastMapHeight) { lastMapHeight = key; map.invalidateSize({ pan: false }); }
 }
+let lastMapHeight = -1;
 
 function setSheetState(state) {
   sheetState = state;
@@ -887,7 +896,11 @@ function setSheetState(state) {
     sheet.style.height = '';
     mapEl.style.height = '';
     sheetDragBuffer.style.bottom = '';
-    if (mapReady) requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    // resize() seulement si la carte a vraiment changé de taille (il annule un pincement en cours)
+    if (mapReady) requestAnimationFrame(() => {
+      const key = mapEl.clientWidth * 100000 + mapEl.clientHeight;
+      if (key !== lastMapHeight) { lastMapHeight = key; map.invalidateSize({ pan: false }); }
+    });
     return;
   }
 
@@ -1146,6 +1159,7 @@ function setViewMode(mode) {
     const def = VIEW_MODES[mode];
     if (!def) return;
     currentViewMode = mode;
+    if (mode === 'STATIONS') maybeRefreshLive('retour sur la liste des stations');
     const btn = document.getElementById('btnToggleMode');
     btn.innerHTML = def.icon + '<span id="btnToggleModeLabel">' + def.label + '</span>';
     btn.title = 'Passer à : ' + VIEW_MODES[def.next].label;
@@ -1616,16 +1630,35 @@ function initMap() {
     };
     map.on('zoomstart', onUserZoom);
     map.on('zoom', onUserZoom);
+    // Doigt(s) posé(s) sur la carte en suivi / simulation : la caméra ne bouge plus tant qu'on touche.
+    // Sinon le recentrage (jumpTo, à chaque image) appelle stop() dans MapLibre, qui annule le geste en cours :
+    // le pincement (et le glissement) ne pouvait jamais démarrer.
+    const mc = map.getContainer();
+    mc.addEventListener('touchstart', (e) => {
+        if (!isNavTracking()) return;
+        navTouch = true;
+        if (e.touches.length >= 2 && !navUserZooming) { navUserZooming = true; pauseFollow(false); }
+    }, { passive: true, capture: true });
+    const onTouchEnd = (e) => {
+        if (e.touches.length) return;
+        navTouch = false;
+        // Pincement sans changement de zoom (pas de zoomend) : on termine quand même le geste
+        setTimeout(() => { if (navUserZooming && !map.isZooming()) finishUserZoom(); }, 600);
+        if (navRaf === null && isNavTracking()) navRaf = requestAnimationFrame(navFrame);
+    };
+    mc.addEventListener('touchend', onTouchEnd, { passive: true, capture: true });
+    mc.addEventListener('touchcancel', onTouchEnd, { passive: true, capture: true });
     // Fin d'un zoom à la main en suivi rapproché : on retient l'écart avec le zoom automatique, qui continue
     // de s'adapter à la vitesse en le conservant (remis à zéro par le bouton de géolocalisation).
-    map.on('zoomend', () => {
-        if (!navUserZooming) return;
+    map.on('zoomend', finishUserZoom);
+    function finishUserZoom() {
+        if (!navUserZooming || navTouch) return;
         navUserZooming = false;
         if (!isNavTracking() || navDisplayMode !== 'CLOSE') return;
         navZoomOffset = Math.max(-4, Math.min(4, map.getZoom() - navAutoZoom()));
         navZoomTarget = map.getZoom(); lastZoomTargetMs = Date.now();
         log("MAP", `Zoom ajusté à la main : ${navZoomOffset >= 0 ? '+' : ''}${navZoomOffset.toFixed(1)} par rapport au zoom automatique.`);
-    });
+    }
     // Rotation par l'utilisateur (deux doigts, boussole) : la carte arrête de suivre le cap
     // jusqu'au prochain appui sur le bouton de géolocalisation.
     map.on('rotatestart', (e) => {
@@ -1850,6 +1883,7 @@ function toggleAutoTrack() {
 // 220 à 550 : accéléré, pour parcourir un long trajet rapidement.
 const SIM_SPEED_LEVELS = [30, 50, 90, 110, 130, 220, 330, 550];
 let simKm = 0;                 // km de trace simulé (repositionné par detour.js au retour d'un détour)
+let simResumeKm = 0;           // km où reprendre la simulation (arrêt, ou km saisi à la main) ; 0 = début
 let simSpeedKmh = 110;
 
 function simSpeedLabel() { return String(simSpeedKmh); }
@@ -1877,23 +1911,25 @@ function toggleSimulation() {
         if (speedBtn) { speedBtn.style.display = ''; speedBtn.textContent = simSpeedLabel(); }
         navDisplayMode = 'CLOSE';
 
-        if (gpxPoints.length > 0) {
-            resetNavEngine();
-            navSetView([gpxPoints[0].lat, gpxPoints[0].lon], navTargetZoom());
-        }
+        // Reprise là où la simulation s'était arrêtée (ou au km saisi à la main depuis) ; au début sinon
+        const traceEndKm = gpxPoints[gpxPoints.length - 1].km;
+        const startKm = (simResumeKm > 0 && simResumeKm < traceEndKm - 0.05) ? simResumeKm : 0;
+        const p0 = pointAtKm(startKm);
+        resetNavEngine();
+        navSetView([p0.lat, p0.lon], navTargetZoom());
 
         requestWakeLock();
-        log("SIM", "Démarrage de la simulation de trajet...");
+        log("SIM", startKm > 0 ? `Reprise de la simulation au km ${startKm.toFixed(1)} (km 0 dans le champ pour repartir du début).` : "Démarrage de la simulation de trajet...");
         const TICK_MS = 300;
         const kmPerTickPerKmh = (TICK_MS / 1000) / 3600;
-        const traceEndKm = gpxPoints[gpxPoints.length - 1].km;
-        simKm = 0;
+        simKm = startKm;
         simInterval = setInterval(() => {
             // Détour en cours : la simulation roule sur le trajet du détour (detour.js), puis revient sur la trace
             if (window.LWDetour && LWDetour.simTick(kmPerTickPerKmh * simSpeedKmh)) return;
             simKm += kmPerTickPerKmh * simSpeedKmh; // relit la vitesse à chaque tick : effet immédiat sans relancer le timer
             if (simKm >= traceEndKm) {
                 toggleSimulation();
+                simResumeKm = 0;   // fin du tracé : la prochaine simulation repart du début
                 log("SIM", "Simulation terminée (fin du tracé).");
                 return;
             }
@@ -1907,8 +1943,9 @@ function toggleSimulation() {
         if (speedBtn) speedBtn.style.display = 'none';
         releaseWakeLock();
         if(simInterval) clearInterval(simInterval);
+        simResumeKm = (window.LWDetour && LWDetour.active()) ? (positionKm || 0) : simKm;   // point de reprise
         resumeFollow(); resetNorth(); updateOrientBtn();
-        log("SIM", "Simulation arrêtée.");
+        log("SIM", `Simulation arrêtée au km ${simResumeKm.toFixed(1)} : elle reprendra d'ici.`);
     }
     updateTraceDisplay(positionKm || 0, null, true);   // trace effacée derrière le curseur en suivi, entière sinon
 }
@@ -1928,6 +1965,7 @@ const NAV_ZOOM_MIN = 12, NAV_ZOOM_MAX = 17.5, NAV_ZOOM_3D_BONUS = 0.75;
 const NAV_MANEUVER_BOOST = 1;          // zoom supplémentaire à l'approche d'une manœuvre
 const NAV_ZOOM_DEADBAND = 0.35, NAV_ZOOM_MIN_MS = 3000;   // anti-« respiration » de la carte
 const NAV_TRANS_MS = 700;              // transition de caméra lors d'un changement de mode / reprise du suivi
+let navTouch = false;   // doigt posé sur la carte (suivi / simulation) : caméra figée, cf. initMap
 let navZoomOffset = 0, navUserZooming = false, navManeuverBoost = 0, lastZoomTargetMs = 0, navTrans = null;
 
 let lastIdx = 0, lastDrawnKm = -1, navSnapped = false, navStateCur = '';
@@ -2529,7 +2567,7 @@ function navFrame(now) {
     const dh = shortestAngleDelta(currentArrowRotation, headingTarget);
     currentArrowRotation = (((currentArrowRotation + dh * (1 - Math.exp(-dt / headingTau))) % 360) + 360) % 360;
     let camMoving = false;
-    if (navShown && isNavTracking() && !followPaused && navDisplayMode === 'CLOSE' && !map.isZooming()) {
+    if (navShown && isNavTracking() && !followPaused && !navTouch && navDisplayMode === 'CLOSE' && !map.isZooming()) {
         // Suivi rapproché : la carte suit le pointeur ; selon l'orientation choisie, elle tourne avec le cap
         // (route à venir vers le haut) et s'incline en 3D. Transitions lissées (≈ 0,3 s).
         const kc = 1 - Math.exp(-dt / 300);
@@ -3627,6 +3665,7 @@ function suggestStopsUI() {
 
 function onKmInputChange() {
     const kmVal = parseFloat(document.getElementById('kmInput').value) || 0;
+    if (!isSimulating) simResumeKm = Math.max(0, kmVal);   // la prochaine simulation partira de ce km
     updateTraceDisplay(kmVal, null, true);
     renderList(kmVal);
 }
@@ -3651,6 +3690,7 @@ function handleTraceUpload(event) {
 // upload fichier local, partage Android, ou transmission depuis GeoRouter via localStorage.
 function processTraceContent(content, filename, opts) {
     opts = opts || {};
+    simResumeKm = 0;   // nouvelle trace : la simulation repartira du début
     gpxPoints = [];
     roadbookManeuvers = [];
     importedStops = [];
@@ -4021,6 +4061,7 @@ async function fetchAndFilterStations() {
 }
 
 async function processStaticData(rawData) {
+    lastLiveOkMs = 0;   // stations reconstruites sans disponibilités : à recharger (fait en fin de traitement)
     lastRawStationRows = rawData;
     let stationsMap = new Map();
     let codesInseeSet = new Set();
@@ -4315,16 +4356,43 @@ function updateOpCountLabel() {
     label.textContent = chips.length ? ` (${activeCount}/${chips.length})` : '';
 }
 
-// Rafraîchissement automatique pendant le suivi GPS (pas en simulation) : le flux dynamique est
-// national, on espace donc les téléchargements (LIVE_AUTO_MIN) et on n'en lance jamais deux à la fois.
-const LIVE_AUTO_MIN = 10;
-let liveFetching = false, lastLiveFetchMs = 0;
-function maybeAutoRefreshLive() {
-    if (!isAutoTrack || liveFetching || !globalData.length || !navigator.onLine) return;
-    if (Date.now() - lastLiveFetchMs < LIVE_AUTO_MIN * 60000) return;
-    log("LIVE", `Rafraîchissement automatique des disponibilités (toutes les ${LIVE_AUTO_MIN} min en suivi).`);
+// Disponibilités Qualicharge : plus de bouton dans l'en-tête. Mise à jour automatique
+// - toutes les LIVE_AUTO_MIN min pendant le suivi GPS ;
+// - au retour dans l'app et en revenant sur la liste Stations, si les données ont plus de LIVE_AUTO_MIN min.
+// Le flux est national (~87 000 lignes) : jamais plus d'un téléchargement à la fois, jamais sans réseau,
+// et après un échec on attend LIVE_RETRY_MIN avant de réessayer automatiquement.
+// En tête de la liste Stations : fraîcheur des données (orange au-delà de LIVE_OLD_MIN), toucher = mise à jour.
+const LIVE_AUTO_MIN = 10, LIVE_OLD_MIN = 30, LIVE_RETRY_MIN = 2;
+let liveFetching = false, lastLiveFetchMs = 0, lastLiveOkMs = 0;
+function liveAgeMin() { return lastLiveOkMs ? (Date.now() - lastLiveOkMs) / 60000 : Infinity; }
+function maybeRefreshLive(why) {
+    if (liveFetching || !globalData.length || !navigator.onLine) return;
+    if (liveAgeMin() < LIVE_AUTO_MIN || Date.now() - lastLiveFetchMs < LIVE_RETRY_MIN * 60000) return;
+    log("LIVE", `Mise à jour automatique des disponibilités (${why}).`);
     fetchLiveQualicharge();
 }
+function maybeAutoRefreshLive() { if (isAutoTrack) maybeRefreshLive(`toutes les ${LIVE_AUTO_MIN} min en suivi`); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') maybeRefreshLive('retour dans l\'app'); });
+
+function liveFreshHtml() {
+    if (!globalData.length) return '';
+    let cls = '', txt, act = '↻ Mettre à jour';
+    if (liveFetching) { cls = ' busy'; txt = 'Mise à jour des disponibilités…'; act = ''; }
+    else if (!lastLiveOkMs) { cls = ' old'; txt = navigator.onLine ? 'Disponibilités non chargées' : 'Hors ligne : disponibilités non chargées'; }
+    else {
+        const m = Math.floor(liveAgeMin());
+        const age = m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : `il y a ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+        if (m >= LIVE_OLD_MIN) { cls = ' old'; txt = `Disponibilités datant de ${m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0')} : à vérifier`; }
+        else txt = `Disponibilités à jour ${age}`;
+    }
+    return `<div class="live-fresh${cls}" id="liveFresh" onclick="event.stopPropagation(); if (!liveFetching) fetchLiveQualicharge();" role="button" aria-label="Mettre à jour les disponibilités"><span>${txt}</span>${act ? `<span class="lf-act">${act}</span>` : ''}</div>`;
+}
+// Mise à jour de la seule ligne de fraîcheur (sans reconstruire la liste)
+function updateLiveFresh() {
+    const el = document.getElementById('liveFresh');
+    if (el) el.outerHTML = liveFreshHtml();
+}
+setInterval(updateLiveFresh, 30000);
 
 function fetchLiveQualicharge() {
     if (liveFetching) { log("LIVE", "Mise à jour déjà en cours."); return; }
@@ -4340,7 +4408,8 @@ function fetchLiveQualicharge() {
 
     log("LIVE", "Recherche du fichier dynamique Qualicharge sur data.gouv.fr...");
     liveFetching = true; lastLiveFetchMs = Date.now();
-    const liveDone = () => { liveFetching = false; };
+    const liveDone = () => { liveFetching = false; updateLiveFresh(); };
+    updateLiveFresh();
 
     fetch("https://www.data.gouv.fr/api/1/datasets/infrastructures-de-recharge-pour-vehicules-electriques-donnees-ouvertes/")
     .then(res => res.json())
@@ -4384,6 +4453,7 @@ function fetchLiveQualicharge() {
                     });
                     st.dispo = countOk;
                 });
+                lastLiveOkMs = Date.now();
                 log("LIVE", "Disponibilités mises à jour avec succès !");
                 renderList();
 
@@ -5105,7 +5175,7 @@ function renderStationsList(kmFilter) {
             ? "Aucune étape devant vous."
             : "Aucune étape choisie.<br><small>Touchez « ⚡ Étape » sur une station, ou repassez sur « Toutes » dans les réglages.</small>";
     }
-    document.getElementById('stationsContainer').innerHTML = html || `<div style='padding:20px; text-align:center;'>${emptyMsg}</div>`;
+    document.getElementById('stationsContainer').innerHTML = liveFreshHtml() + (html || `<div style='padding:20px; text-align:center;'>${emptyMsg}</div>`);
 }
 
 // Restaure les réglages bornes de la dernière session (objet JSON unique, même
