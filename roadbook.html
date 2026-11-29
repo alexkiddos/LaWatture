@@ -260,6 +260,11 @@
       /* Position basse : on ne garde que la prochaine station / manœuvre (fraîcheur visible dès qu'on remonte le tiroir) */
       .sheet[data-state="low"] .live-fresh, .sheet[data-state="hidden"] .live-fresh,
       .sheet[data-state="low"] .dz-guide-head, .sheet[data-state="hidden"] .dz-guide-head { display: none; }
+      /* Menu burger de la colonne droite de la carte */
+      .maplibregl-ctrl-top-right.lw-collapsed > .maplibregl-ctrl:not(.lw-burger) { display: none; }
+      .lw-burger .brouter-ctrl-btn { position: relative; }
+      .lw-burger-dot { display: none; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #0B72E7; box-shadow: 0 0 0 2px #fff; }
+      .lw-burger .has-active .lw-burger-dot { display: block; }
       .live-fresh .lf-act { color: var(--accent); white-space: nowrap; }
       .live-fresh.old { background: var(--dispo-warn-bg); color: var(--dispo-warn); }
       .live-fresh.busy { cursor: default; }
@@ -1570,6 +1575,16 @@ function initMap() {
             return container;
     });
     map.addControl(CustomActionControls);
+    setTimeout(installBurger, 0);
+    // Menu « burger » : les boutons de droite (fond, transparence, simulation, détour…) sont repliés derrière
+    // un seul bouton. Ajouté en premier pour rester en haut de la colonne (MapLibre empile les suivants dessous).
+    map.addControl(LW.control('topright', () => {
+        const g = LW.el('div', 'maplibregl-ctrl-group lw-burger');
+        const b = LW.el('a', 'brouter-ctrl-btn', g);
+        b.id = 'burgerBtn';
+        b.onclick = (e) => { e.stopPropagation(); setBurgerOpen(!burgerOpen); };
+        return g;
+    }));
     // Fond de carte : LaWatture (jour / nuit) <-> OpenStreetMap avec points d'intérêt, bascule manuelle
     map.addControl(LW.control('topright', () => {
         const g = LW.el('div', 'maplibregl-ctrl-group');
@@ -1728,6 +1743,46 @@ function nextStageTarget() {
 
 
 // Recadrer : en guidage / simulation, alterne trajet complet <-> jusqu'à la prochaine étape
+/* --- Menu burger (colonne de droite de la carte) ---
+   Replié par défaut. Ouvert : se replie seul 6 s après la dernière action dans la colonne, ou en touchant /
+   déplaçant la carte. Replié, un point bleu sur le bouton signale qu'un bouton caché est actif (simulation en
+   cours, fond OpenStreetMap, détour…). Non mémorisé. */
+let burgerOpen = false, burgerTimer = null;
+const BURGER_ICON = '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+const BURGER_CLOSE = '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+function burgerCorner() { return mapReady ? map.getContainer().querySelector('.maplibregl-ctrl-top-right') : null; }
+function setBurgerOpen(open) {
+    const corner = burgerCorner(), b = document.getElementById('burgerBtn');
+    if (!corner || !b) return;
+    burgerOpen = !!open;
+    corner.classList.toggle('lw-collapsed', !burgerOpen);
+    b.innerHTML = (burgerOpen ? BURGER_CLOSE : BURGER_ICON) + '<span class="lw-burger-dot"></span>';
+    b.title = burgerOpen ? 'Replier les boutons' : 'Plus de boutons (fond, transparence, simulation, détour)';
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-expanded', burgerOpen ? 'true' : 'false');
+    clearTimeout(burgerTimer);
+    if (!burgerOpen) document.querySelectorAll('.lw-op-pop').forEach(e => e.remove());   // panneau de transparence ouvert
+    if (burgerOpen) burgerTimer = setTimeout(() => setBurgerOpen(false), 6000);
+    updateBurgerDot();
+}
+function updateBurgerDot() {
+    const corner = burgerCorner(), b = document.getElementById('burgerBtn');
+    if (!corner || !b) return;
+    const active = !!corner.querySelector('.maplibregl-ctrl:not(.lw-burger) .active-track, .maplibregl-ctrl:not(.lw-burger) .active-mode');
+    b.classList.toggle('has-active', active && !burgerOpen);
+}
+function installBurger() {
+    const corner = burgerCorner();
+    if (!corner) return;
+    setBurgerOpen(false);
+    // Toute action dans la colonne relance le délai de repli
+    corner.addEventListener('pointerdown', () => { if (burgerOpen) { clearTimeout(burgerTimer); burgerTimer = setTimeout(() => setBurgerOpen(false), 6000); } }, true);
+    // Point « bouton actif » : suit les changements de classe des boutons de la colonne
+    new MutationObserver(updateBurgerDot).observe(corner, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
+    map.on('dragstart', () => { if (burgerOpen) setBurgerOpen(false); });
+    map.on('click', () => { if (burgerOpen) setBurgerOpen(false); });
+}
+
 function updateFondBtn() {
     const b = document.getElementById('fondBtn'); if (!b || !mapReady) return;
     const osm = map.getFond() === 'osm';
