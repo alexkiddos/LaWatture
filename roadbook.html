@@ -456,6 +456,9 @@
       .brouter-ctrl-btn.follow-paused { background-color: #F59E0B !important; color: #fff !important; }
       /* --- Curseur de position (marqueur MapLibre couché sur la carte) --- */
       .user-puck { width: 46px; height: 46px; pointer-events: none; }
+      /* Précision GPS : anneau dans le marqueur lui-même (bouge dans la même image que le curseur) */
+      .user-puck-acc { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box;
+        border: 1px solid rgba(11,114,231,0.35); background: rgba(11,114,231,0.08); display: none; }
       .user-puck-inner { position: relative; width: 46px; height: 46px; transform-origin: 50% 50%; }
       .user-puck-svg { position: absolute; inset: 0; width: 46px; height: 46px; display: block; }
       .user-puck-disc { fill: #1B5EE0; }
@@ -2410,19 +2413,20 @@ function shortestAngleDelta(fromDeg, toDeg) {
    caméra : pointeur et fond de carte bougent ensemble, sans flottement.
    Halo discret dessous, qui ne pulse que hors guidage. */
 const CURSOR_ZOOM_FULL = 14, CURSOR_ZOOM_MIN = 8, CURSOR_SCALE_MIN = 0.45;   // zooms « habituels »
-let puckEl = null, puckInner = null;
+let puckEl = null, puckInner = null, puckAcc = null, puckAccM = 0;
 function ensureUserMarker(lat, lng) {
     if (userMarker) return;
     navShown = { lat, lng }; navStateCur = 'track';
     puckEl = document.createElement('div');
     puckEl.className = 'user-puck';
-    puckEl.innerHTML = '<div class="user-puck-inner"><div class="user-puck-halo"></div>'
+    puckEl.innerHTML = '<div class="user-puck-acc"></div><div class="user-puck-inner"><div class="user-puck-halo"></div>'
         + '<svg class="user-puck-svg" viewBox="0 0 46 46" aria-hidden="true"><circle class="user-puck-disc" cx="23" cy="23" r="19" stroke="#fff" stroke-width="3"/>'
         + '<path d="M23 11L31.5 33L23 28L14.5 33Z" fill="#fff"/></svg></div>';
-    puckInner = puckEl.firstChild;
+    puckAcc = puckEl.firstChild;
+    puckInner = puckEl.children[1];
     userMarker = new maplibregl.Marker({ element: puckEl, anchor: 'center', rotationAlignment: 'map', pitchAlignment: 'map' })
         .setLngLat([lng, lat]).addTo(map.gl);
-    map.gl.on('zoom', updateCursorScale);
+    map.gl.on('zoom', () => { updateCursorScale(); updateAccuracyCircle(puckAccM); });
     updateCursorScale();
     updatePuck();
 }
@@ -2450,12 +2454,18 @@ function updateCursorScale() {
     const t = Math.max(0, Math.min(1, (map.getZoom() - CURSOR_ZOOM_MIN) / (CURSOR_ZOOM_FULL - CURSOR_ZOOM_MIN)));
     puckInner.style.transform = `scale(${(CURSOR_SCALE_MIN + (1 - CURSOR_SCALE_MIN) * t).toFixed(3)})`;
 }
+/* Cercle de précision GPS. Avant : polygone GeoJSON, déplacé par setData (asynchrone, au plus 4 fois par
+   seconde) -> il sautillait sous le curseur. Maintenant : anneau DOM dans le marqueur du curseur, donc
+   repositionné dans la même image ; diamètre en pixels = 2 × précision ÷ mètres par pixel au zoom courant.
+   Masqué quand il serait plus petit que le curseur (rien à apprendre, juste un liseré qui bouge). */
 function updateAccuracyCircle(acc) {
-    if (acc > 0) {
-        if (!accCircle) accCircle = LW.circle([navShown.lat, navShown.lng], { radius: acc, z: 300, color: '#0B72E7', weight: 1, opacity: 0.35, fillColor: '#0B72E7', fillOpacity: 0.08 });
-        accCircle.setRadius(acc);
-        if (!map.hasLayer(accCircle)) accCircle.addTo(map);
-    } else if (accCircle && map.hasLayer(accCircle)) map.removeLayer(accCircle);
+    puckAccM = acc > 0 ? acc : 0;
+    if (!puckAcc || !mapReady || !navShown) return;
+    const mPerPx = 40075016.686 * Math.cos(navShown.lat * Math.PI / 180) / (512 * Math.pow(2, map.gl.getZoom()));
+    const d = puckAccM ? 2 * puckAccM / mPerPx : 0;
+    const puckPx = 46 * (puckInner ? (parseFloat((puckInner.style.transform.match(/scale\(([\d.]+)\)/) || [])[1]) || 1) : 1);
+    if (d > puckPx + 6) { puckAcc.style.width = puckAcc.style.height = Math.min(d, 4000).toFixed(0) + 'px'; puckAcc.style.display = 'block'; }
+    else puckAcc.style.display = 'none';
 }
 
 function startNavFrame() { if (!navRaf) { navLastT = 0; navRaf = requestAnimationFrame(navFrame); } }
@@ -2515,7 +2525,6 @@ function navFrame(now) {
         k = Math.min((now - navT0) / navDur, 1);
         navShown = { lat: navFrom.lat + (navTo.lat - navFrom.lat) * k, lng: navFrom.lng + (navTo.lng - navFrom.lng) * k };
     }
-    if (accCircle && navShown && now - accLastT > 250) { accLastT = now; accCircle.setLatLng(navShown); }   // polygone : pas à chaque image
     // Cap : lissage exponentiel indépendant du framerate
     const dh = shortestAngleDelta(currentArrowRotation, headingTarget);
     currentArrowRotation = (((currentArrowRotation + dh * (1 - Math.exp(-dt / headingTau))) % 360) + 360) % 360;
