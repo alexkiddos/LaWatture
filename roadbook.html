@@ -2038,7 +2038,12 @@ function traceFracAtKm(km) {
 // (cut : conservé pour compatibilité d'appel, la coupure se fait désormais au km exact)
 function updateTraceDisplay(currentKm, cut, force) {
     if (gpxPoints.length === 0 || !gpxLineFuture) return;
-    if (!force && traceGradKm >= 0 && Math.abs(currentKm - traceGradKm) < 0.004) return;   // ~4 m
+    // Recoloriage (coûteux pour le GPU) seulement quand la coupure bouge d'au moins ~1,5 px à l'écran
+    // (≈ 10 m au zoom 14, ≈ 80 m au zoom 11) : invisible en dessous.
+    if (!force && traceGradKm >= 0) {
+        const lat = gpxPoints[0].lat, mPerPx = mapReady ? 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, map.getZoom()) : 2;
+        if (Math.abs(currentKm - traceGradKm) < Math.max(0.004, 1.5 * mPerPx / 1000)) return;
+    }
     traceGradKm = currentKm;
     gpxLineFuture.setPaint('line-gradient', traceGradient(traceFracAtKm(currentKm)));
 }
@@ -2875,7 +2880,7 @@ function resumeSuivi() {
     if (!isNavTracking() && Number.isFinite(s.positionKm) && s.positionKm > positionKm) {
         positionKm = s.positionKm;
         document.getElementById('kmInput').value = Math.round(positionKm);
-        updateTraceDisplay(positionKm);
+        updateTraceDisplay(positionKm, null, true);
     }
     showResumeBanner('');
     log("SOC", `Suivi repris : ${socReadings.length} relevé(s), facteur ×${currentRatio().toFixed(2)}.`);
@@ -3168,7 +3173,7 @@ function suggestStopsUI() {
 
 function onKmInputChange() {
     const kmVal = parseFloat(document.getElementById('kmInput').value) || 0;
-    updateTraceDisplay(kmVal);
+    updateTraceDisplay(kmVal, null, true);
     renderList(kmVal);
 }
 
