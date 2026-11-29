@@ -34,6 +34,29 @@ SHIELDS = {
 }
 DROP = {"Oneway", "Oneway opposite", "Oneway path"}
 
+# Ligne centrale : jaune au centre des autoroutes, blanche au centre des voies rapides (trunk),
+# sur les routes, ponts et tunnels (pas les bretelles), à partir du zoom 8, 30 % de la largeur.
+CENTRE = {"Highway": "#ffd400", "Trunk": "#ffffff"}
+CENTRE_RATIO = 0.3
+CENTRE_MINZOOM = 8
+
+
+def add_centre_lines(layers):
+    out = []
+    for l in layers:
+        out.append(l)
+        lid = l["id"]
+        cls = next((c for c in CENTRE if lid.startswith(c)), None)
+        if (cls and l["type"] == "line" and "outline" not in lid and "link" not in lid.lower()
+                and "construction" not in lid and "shield" not in lid):
+            w = l["paint"]["line-width"]
+            if isinstance(w, dict) and "stops" in w:
+                w = {**w, "stops": [[z, round(v * CENTRE_RATIO, 2)] for z, v in w["stops"]]}
+            out.append({**copy.deepcopy(l), "id": lid + " centre", "minzoom": max(l.get("minzoom", 0), CENTRE_MINZOOM),
+                        "layout": {**l.get("layout", {}), "line-cap": "butt"},
+                        "paint": {"line-color": CENTRE[cls], "line-width": w, "line-opacity": 0.95}})
+    return out
+
 
 def noto(fontstack):
     name = " ".join(fontstack).lower()
@@ -72,7 +95,7 @@ def convert(style, mode, sprite_url):
             lay["text-letter-spacing"] = 0.04
             l["paint"] = {"text-color": fg, "text-halo-color": bg, "text-halo-width": 3, "text-halo-blur": 0}
         layers.append(l)
-    st["layers"] = layers
+    st["layers"] = add_centre_lines(layers)
     return st
 
 
