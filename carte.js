@@ -455,10 +455,13 @@
   }
 
   // Polyligne de type Leaflet : latlngs [[lat,lng],…] ; opts { color, weight, opacity, dashArray, interactive, before }
+  // + lineMetrics (source avec ['line-progress']) et gradient (expression 'line-gradient', exige lineMetrics)
   class Polyline extends GeoJSONOverlay {
     constructor(latlngs, opts = {}) {
-      super({ id: opts.id, before: opts.before, z: opts.z, layers: [{ type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': opts.color || '#3388ff', 'line-width': opts.weight != null ? opts.weight : 3, 'line-opacity': opts.opacity != null ? opts.opacity : 1, ...(opts.dashArray ? { 'line-dasharray': opts.dashArray } : {}) } }] });
+      super({ id: opts.id, before: opts.before, z: opts.z, sourceOpts: opts.lineMetrics ? { lineMetrics: true } : {},
+        layers: [{ type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': opts.color || '#3388ff', 'line-width': opts.weight != null ? opts.weight : 3, 'line-opacity': opts.opacity != null ? opts.opacity : 1,
+          ...(opts.dashArray ? { 'line-dasharray': opts.dashArray } : {}), ...(opts.gradient ? { 'line-gradient': opts.gradient } : {}) } }] });
       this._ll = [];
       this.setLatLngs(latlngs || []);
     }

@@ -422,6 +422,19 @@
       .tn-time { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; }
       .trip-leg { margin-left: 22px; padding: 4px 0 4px 14px; border-left: 2px dashed var(--line-strong); font-size: 11.5px; font-weight: 600; color: var(--muted); }
       .brouter-ctrl-btn.follow-paused { background-color: #F59E0B !important; color: #fff !important; }
+      /* --- Curseur de position (marqueur MapLibre couché sur la carte) --- */
+      .user-puck { width: 46px; height: 46px; pointer-events: none; }
+      .user-puck-inner { position: relative; width: 46px; height: 46px; transform-origin: 50% 50%; }
+      .user-puck-svg { position: absolute; inset: 0; width: 46px; height: 46px; display: block; }
+      .user-puck-disc { fill: #1B5EE0; }
+      .user-puck.st-off .user-puck-disc { fill: #E08A00; }
+      .user-puck.st-poor .user-puck-disc { fill: #7A8394; }
+      .user-puck-halo { position: absolute; left: -3px; top: -3px; width: 52px; height: 52px; border-radius: 50%; background: #1B5EE0; opacity: 0.22; }
+      .user-puck.st-off .user-puck-halo { background: #E08A00; }
+      .user-puck.st-poor .user-puck-halo { background: #7A8394; }
+      .user-puck.pulse .user-puck-halo { animation: puckPulse 2s ease-out infinite; }
+      @keyframes puckPulse { 0% { transform: scale(0.75); opacity: 0.35; } 100% { transform: scale(1.45); opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .user-puck.pulse .user-puck-halo { animation: none; } }
     </style>
 </head>
 <body>
@@ -1493,7 +1506,7 @@ function cycleNavOrient() {
 }
 // Relance la boucle d'animation (transition de caméra) si elle est arrêtée
 function kickNavFrame() {
-    if (!navRaf && userMarker && navFrom && navTo) { navLastT = 0; navRaf = requestAnimationFrame(navFrame); }
+    if (!navRaf && userMarker && navShown) { navLastT = 0; navRaf = requestAnimationFrame(navFrame); }
 }
 
 // Prochaine étape de recharge devant la position (sinon l'arrivée)
@@ -1570,8 +1583,12 @@ function applyNavBounds(lat, lng) {
         if (lat !== null && lng !== null) b.extend([lat, lng]);
         for (let i = firstIdxAfterKm(positionKm); i < gpxPoints.length && gpxPoints[i].km <= t.km; i++) b.extend([gpxPoints[i].lat, gpxPoints[i].lon]);
         map.fitBounds(b, { ...FIT_BOUNDS_OPTIONS, maxZoom: NAV_MAX_OVERVIEW_ZOOM, bearing: 0, pitch: 0 });
-    } else if (gpxLineFuture && gpxLineFuture.getLatLngs().length > 0) {
-        map.fitBounds(gpxLineFuture.getBounds(), { 
+    } else if (gpxPoints.length > 1) {
+        // Reste du trajet (de la position actuelle à l'arrivée)
+        const b = LW.latLngBounds();
+        if (lat !== null && lng !== null) b.extend([lat, lng]);
+        for (let i = Math.max(0, firstIdxAfterKm(positionKm) - 1); i < gpxPoints.length; i++) b.extend([gpxPoints[i].lat, gpxPoints[i].lon]);
+        map.fitBounds(b, { 
             ...FIT_BOUNDS_OPTIONS,
             maxZoom: NAV_MAX_OVERVIEW_ZOOM,
             bearing: 0, pitch: 0
@@ -1705,12 +1722,22 @@ let lastIdx = 0, lastDrawnKm = -1, navSnapped = false, navStateCur = '';
 let followPaused = false, followResumeTimer = null, userZoomOverride = false, navZoomGuardUntil = 0, lastZoomChangeMs = 0;
 let navFrom = null, navTo = null, navShown = null, navT0 = 0, navDur = 1000, navRaf = null, navLastT = 0;
 let headingTarget = 0, headingTau = 150, headingInit = false, navSpeedKmh = null, lastFixMs = 0, navFirstFix = true;
-let accCircle = null, gpxLatLngs = [], gpxLatLngsSrc = null;
+let accCircle = null, accLastT = 0, gpxLatLngs = [], gpxLatLngsSrc = null;
+/* Interpolation le long du tracé (position collée) : on pilote un km affiché, prédit à partir du dernier
+   fix et de la vitesse, puis corrigé en douceur. Le pointeur reste ainsi exactement sur la ligne (virages
+   compris) et n'a plus un fix de retard. Hors tracé, interpolation GPS classique (navFrom -> navTo). */
+const NAV_PREDICT_MAX_MS = 2000;   // au-delà sans nouveau fix, on n'extrapole plus
+const NAV_KM_TAU = 400;            // ms : correction vers la position prédite
+const NAV_BLEND_MS = 400;          // ms : raccord quand le pointeur se recolle au tracé
+let navOnTrack = false, navKmShown = null, navKmFix = 0, navKmFixT = 0, navKmSpeed = 0, navBlendFrom = null, navBlendT0 = 0;
+let navZoomTarget = null;          // zoom visé (adaptatif), atteint en douceur image par image
+let navLookK = 0;                  // décalage « regard devant » lissé (fraction de l'écran)
 
 function isNavTracking() { return isAutoTrack || isSimulating; }
 
 function resetNavEngine() {
     lastIdx = 0; lastDrawnKm = -1; navSnapped = false; navSpeedKmh = null; lastFixMs = 0;
+    navOnTrack = false; navKmShown = null; navBlendFrom = null; navZoomTarget = null;
     navFirstFix = true; userZoomOverride = false; lastZoomChangeMs = 0; navOverview = 'trip'; navFreeBearing = false;
     navCamBearing = mapReady ? map.getBearing() : 0; navCamPitch = mapReady ? map.getPitch() : 0;
     setTimeout(updateOrientBtn, 0);
@@ -1718,7 +1745,10 @@ function resetNavEngine() {
 }
 
 // Zoom programmatique : la garde évite qu'il soit pris pour un geste de l'utilisateur
-function navSetView(ll, zoom) { navZoomGuardUntil = Date.now() + 1000; map.setView(ll, zoom); }
+function navSetView(ll, zoom) {
+    navZoomGuardUntil = Date.now() + 1000; map.setView(ll, zoom);
+    if (zoom != null && isNavTracking()) navZoomTarget = Math.round(zoom);
+}
 
 // Zoom selon la vitesse lissée, avec hystérésis (±5 km/h) : NAV_CLOSE_ZOOM sur autoroute, jusqu'à +3 en ville
 function zoomForSpeed(kmh, cur) {
@@ -1728,13 +1758,17 @@ function zoomForSpeed(kmh, cur) {
     while (band > 0 && kmh < T[band - 1] - 5) band--;
     return NAV_CLOSE_ZOOM + 3 - band;
 }
-function navTargetZoom() { return navSpeedKmh === null ? NAV_CLOSE_ZOOM : zoomForSpeed(navSpeedKmh, map.getZoom()); }
+// (zoom courant arrondi : zoomForSpeed travaille sur des paliers entiers)
+function navZoomRef() { return navZoomTarget !== null ? navZoomTarget : Math.round(map.getZoom()); }
+function navTargetZoom() { return navSpeedKmh === null ? NAV_CLOSE_ZOOM : zoomForSpeed(navSpeedKmh, navZoomRef()); }
+// Fixe seulement le zoom visé : la boucle d'animation l'atteint progressivement (plus de saut de palier)
 function maybeAdaptZoom() {
     if (userZoomOverride || navSpeedKmh === null || Date.now() - lastZoomChangeMs < ZOOM_MIN_INTERVAL_MS) return;
-    const z = zoomForSpeed(navSpeedKmh, map.getZoom());
-    if (z !== map.getZoom()) {
-        lastZoomChangeMs = Date.now(); navZoomGuardUntil = lastZoomChangeMs + 1000;
-        map.setZoom(z, { animate: false });
+    const cur = navZoomRef(), z = zoomForSpeed(navSpeedKmh, cur);
+    if (z !== cur || navZoomTarget === null) {
+        if (z !== cur) lastZoomChangeMs = Date.now();
+        navZoomTarget = z;
+        kickNavFrame();
     }
 }
 
@@ -1753,11 +1787,17 @@ function resumeFollow() {
 
 // Centre de la carte décalé devant le pointeur (dans le sens du cap) : on voit plus de route à venir.
 // Calcul géographique (et non en pixels) : valable que la carte soit orientée nord ou selon le cap.
-function followCenter(ll) {
+// Carte orientée selon le cap : décalage dans l'axe de la caméra (et non de la flèche), pour que le pointeur
+// reste immobile à l'écran dans les virages. Le décalage s'installe / disparaît en douceur (arrêt ↔ roulage).
+function followCenter(ll, dt) {
     const size = map.getSize();
-    const off = (navSpeedKmh !== null && navSpeedKmh < 8) ? 0 : Math.min(size.x, size.y) * (navOrient === 'heading3d' ? 0.32 : 0.2);
+    const want = (navSpeedKmh !== null && navSpeedKmh < 8) ? 0 : (navOrient === 'heading3d' ? 0.32 : 0.2);
+    navLookK += (want - navLookK) * (1 - Math.exp(-(dt || 16) / 800));
+    if (Math.abs(want - navLookK) < 0.001) navLookK = want;
+    const off = Math.min(size.x, size.y) * navLookK;
     if (!off) return ll;
-    const cosLat = Math.cos(ll.lat * Math.PI / 180), h = currentArrowRotation * Math.PI / 180;
+    const hDeg = (navOrient !== 'north' && !navFreeBearing) ? navCamBearing : currentArrowRotation;
+    const cosLat = Math.cos(ll.lat * Math.PI / 180), h = hDeg * Math.PI / 180;
     const d = off * 156543.03392 * cosLat / Math.pow(2, map.getZoom()); // mètres devant le pointeur
     return { lat: ll.lat + d * Math.cos(h) / 111320, lng: ll.lng + d * Math.sin(h) / (111320 * cosLat) };
 }
@@ -1967,14 +2007,40 @@ async function prepareOfflineTrip() {
     }
 }
 
-// cut = [lat, lon] : point exact de coupure passé/futur (position collée au tracé)
-function updateTraceDisplay(currentKm, cut) {
-    if (gpxPoints.length === 0) return;
-    const ll = getGpxLatLngs(), i = firstIdxAfterKm(currentKm);
-    let past = ll.slice(0, i), future = (i > 0 && i < ll.length) ? [ll[i - 1]].concat(ll.slice(i)) : ll.slice(i);
-    if (cut) { past = past.concat([cut]); future = [cut].concat(i < ll.length ? ll.slice(i) : []); }
-    if (gpxLinePast) gpxLinePast.setLatLngs(past);
-    if (gpxLineFuture) gpxLineFuture.setLatLngs(future);
+/* --- Tracé passé / futur : une seule ligne, coloriée par le GPU ---
+   Source GeoJSON avec lineMetrics ; la couleur suit ['line-progress'] (0 au départ, 1 à l'arrivée) avec un
+   palier à la position courante. La coupure passé/futur tombe ainsi exactement sous le pointeur, sans
+   redécouper ni renvoyer la géométrie. line-progress étant proportionnel à la distance en projection
+   Mercator (pas en haversine), la fraction est calculée sur des longueurs Mercator cumulées. */
+const TRACE_PAST_COLOR = 'rgba(22,163,74,0.5)', TRACE_FUTURE_COLOR = '#0B72E7';
+let traceMerc = [], traceMercSrc = null, traceGradKm = -1;
+function traceGradient(frac) {
+    return ['step', ['line-progress'], TRACE_PAST_COLOR, Math.max(0, Math.min(1, frac)), TRACE_FUTURE_COLOR];
+}
+function traceFracAtKm(km) {
+    const n = gpxPoints.length; if (n < 2) return 0;
+    if (traceMercSrc !== gpxPoints || traceMerc.length !== n) {
+        traceMerc = new Float64Array(n); traceMercSrc = gpxPoints;
+        let px = null, py = null, acc = 0;
+        for (let i = 0; i < n; i++) {
+            const p = gpxPoints[i], s = Math.sin(p.lat * Math.PI / 180);
+            const x = (p.lon + 180) / 360, y = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+            if (px !== null) acc += Math.hypot(x - px, y - py);
+            traceMerc[i] = acc; px = x; py = y;
+        }
+    }
+    const total = traceMerc[n - 1]; if (!(total > 0)) return 0;
+    km = Math.max(0, Math.min(km, gpxPoints[n - 1].km));
+    const j = Math.max(1, Math.min(firstIdxAfterKm(km), n - 1));
+    const a = gpxPoints[j - 1], b = gpxPoints[j], span = b.km - a.km, t = span > 0 ? (km - a.km) / span : 0;
+    return (traceMerc[j - 1] + (traceMerc[j] - traceMerc[j - 1]) * t) / total;
+}
+// (cut : conservé pour compatibilité d'appel, la coupure se fait désormais au km exact)
+function updateTraceDisplay(currentKm, cut, force) {
+    if (gpxPoints.length === 0 || !gpxLineFuture) return;
+    if (!force && traceGradKm >= 0 && Math.abs(currentKm - traceGradKm) < 0.004) return;   // ~4 m
+    traceGradKm = currentKm;
+    gpxLineFuture.setPaint('line-gradient', traceGradient(traceFracAtKm(currentKm)));
 }
 
 /* --- Pointeur --- */
@@ -1985,79 +2051,54 @@ function shortestAngleDelta(fromDeg, toDeg) {
     if (diff < -180) diff += 360;
     return diff;
 }
-/* --- Curseur de position, dessiné par la carte (couche WebGL) ---
+/* --- Curseur de position : marqueur MapLibre (élément DOM) ---
    Disque opaque (bleu sur le tracé, orange hors tracé, gris si GPS imprécis) à liseré blanc, avec une
-   flèche blanche inscrite qui pointe vers le cap. Orienté et couché sur la carte par MapLibre : il tourne
-   avec elle et suit la perspective en 3D. Taille selon le zoom définie dans le style de la couche.
+   flèche blanche inscrite qui pointe vers le cap. Orienté et couché sur la carte par MapLibre
+   (rotationAlignment / pitchAlignment 'map'). Contrairement à une source GeoJSON (setData asynchrone,
+   affichée une ou plusieurs images plus tard), le marqueur est repositionné dans la MÊME image que la
+   caméra : pointeur et fond de carte bougent ensemble, sans flottement.
    Halo discret dessous, qui ne pulse que hors guidage. */
-const PUCK_COLORS = { track: '#1B5EE0', off: '#E08A00', poor: '#7A8394' };
-function makePuckImage(color) {
-    const pr = 2, size = 46, c = document.createElement('canvas');
-    c.width = c.height = size * pr;
-    const g = c.getContext('2d'); g.scale(pr, pr);
-    const m = size / 2;
-    g.beginPath(); g.arc(m, m, 19, 0, Math.PI * 2);
-    g.fillStyle = color; g.fill();
-    g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
-    // flèche de navigation inscrite dans le disque, pointe vers le haut (= cap 0°, rotation par la carte)
-    g.beginPath(); g.moveTo(m, m - 12); g.lineTo(m + 8.5, m + 10); g.lineTo(m, m + 5); g.lineTo(m - 8.5, m + 10); g.closePath();
-    g.fillStyle = '#fff'; g.fill();
-    const img = g.getImageData(0, 0, c.width, c.height);
-    return { width: img.width, height: img.height, data: img.data, pixelRatio: pr };
-}
-const PUCK_SIZE = ['interpolate', ['linear'], ['zoom'], 7, 0.45, 13, 1];   // zooms MapLibre (= 8 et 14 habituels)
-const PUCK_HALO_R = ['interpolate', ['linear'], ['zoom'], 7, 12, 13, 26];
+const CURSOR_ZOOM_FULL = 14, CURSOR_ZOOM_MIN = 8, CURSOR_SCALE_MIN = 0.45;   // zooms « habituels »
+let puckEl = null, puckInner = null;
 function ensureUserMarker(lat, lng) {
     if (userMarker) return;
     navShown = { lat, lng }; navStateCur = 'track';
-    userMarker = LW.geojson({
-        id: 'user-puck', before: 'top', z: 900,
-        images: { 'puck-track': () => makePuckImage(PUCK_COLORS.track), 'puck-off': () => makePuckImage(PUCK_COLORS.off), 'puck-poor': () => makePuckImage(PUCK_COLORS.poor) },
-        layers: [
-            { type: 'circle', paint: {
-                'circle-radius': PUCK_HALO_R, 'circle-pitch-alignment': 'map', 'circle-pitch-scale': 'map',
-                'circle-color': ['match', ['get', 'st'], 'off', PUCK_COLORS.off, 'poor', PUCK_COLORS.poor, PUCK_COLORS.track],
-                'circle-opacity': 0.22 } },
-            { type: 'symbol', layout: {
-                'icon-image': ['match', ['get', 'st'], 'off', 'puck-off', 'poor', 'puck-poor', 'puck-track'],
-                'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
-                'icon-size': PUCK_SIZE, 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
-        ],
-    }).addTo(map);
+    puckEl = document.createElement('div');
+    puckEl.className = 'user-puck';
+    puckEl.innerHTML = '<div class="user-puck-inner"><div class="user-puck-halo"></div>'
+        + '<svg class="user-puck-svg" viewBox="0 0 46 46" aria-hidden="true"><circle class="user-puck-disc" cx="23" cy="23" r="19" stroke="#fff" stroke-width="3"/>'
+        + '<path d="M23 11L31.5 33L23 28L14.5 33Z" fill="#fff"/></svg></div>';
+    puckInner = puckEl.firstChild;
+    userMarker = new maplibregl.Marker({ element: puckEl, anchor: 'center', rotationAlignment: 'map', pitchAlignment: 'map' })
+        .setLngLat([lng, lat]).addTo(map.gl);
+    map.gl.on('zoom', updateCursorScale);
+    updateCursorScale();
     updatePuck();
-    startPuckPulse();
 }
-// Position, cap et état du curseur -> source GeoJSON (une seule entité)
+// Position et cap du curseur (appelé à chaque image de la boucle de suivi)
 function updatePuck() {
     if (!userMarker || !navShown) return;
-    userMarker.setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [navShown.lng, navShown.lat] },
-        properties: { rot: currentArrowRotation, st: navStateCur === 'off' ? 'off' : navStateCur === 'poor' ? 'poor' : 'track' } });
+    userMarker.setLngLat([navShown.lng, navShown.lat]);
+    userMarker.setRotation(currentArrowRotation);
+    updatePuckPulse();
 }
 // 'track' / 'free' : bleu ; 'off' (hors tracé) : orange ; 'poor' (GPS imprécis) : gris
 function setNavState(state) {
     if (!userMarker || state === navStateCur) return;
     navStateCur = state;
-    updatePuck();
+    puckEl.classList.toggle('st-off', state === 'off');
+    puckEl.classList.toggle('st-poor', state === 'poor');
 }
-// Halo pulsé, seulement hors guidage / simulation (en conduite, il distrairait)
-let puckPulseRaf = null;
-function startPuckPulse() {
-    if (puckPulseRaf || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
-    const loop = (t) => {
-        puckPulseRaf = null;
-        if (!userMarker || !mapReady || !map.gl.getLayer('user-puck-0')) return;
-        if (isNavTracking()) { map.gl.setPaintProperty('user-puck-0', 'circle-opacity', 0.22); map.gl.setPaintProperty('user-puck-0', 'circle-radius', PUCK_HALO_R); }
-        else {
-            const k = (t % 2000) / 2000;   // cycle de 2 s
-            map.gl.setPaintProperty('user-puck-0', 'circle-opacity', 0.35 * (1 - k));
-            map.gl.setPaintProperty('user-puck-0', 'circle-radius', ['interpolate', ['linear'], ['zoom'], 7, 10 + 8 * k, 13, 21 + 17 * k]);
-        }
-        puckPulseRaf = requestAnimationFrame(loop);
-    };
-    puckPulseRaf = requestAnimationFrame(loop);
+// Halo pulsé (animation CSS), seulement hors guidage / simulation (en conduite, il distrairait)
+function updatePuckPulse() {
+    if (puckEl) puckEl.classList.toggle('pulse', !isNavTracking());
 }
-// (ancien réglage de taille en JS : désormais porté par le style de la couche, cf. PUCK_SIZE)
-function updateCursorScale() {}
+// Taille selon le zoom : 100 % à partir du zoom 14, décroît jusqu'à 45 % au zoom 8 et en dessous
+function updateCursorScale() {
+    if (!puckInner || !mapReady) return;
+    const t = Math.max(0, Math.min(1, (map.getZoom() - CURSOR_ZOOM_MIN) / (CURSOR_ZOOM_FULL - CURSOR_ZOOM_MIN)));
+    puckInner.style.transform = `scale(${(CURSOR_SCALE_MIN + (1 - CURSOR_SCALE_MIN) * t).toFixed(3)})`;
+}
 function updateAccuracyCircle(acc) {
     if (acc > 0) {
         if (!accCircle) accCircle = LW.circle([navShown.lat, navShown.lng], { radius: acc, z: 300, color: '#0B72E7', weight: 1, opacity: 0.35, fillColor: '#0B72E7', fillOpacity: 0.08 });
@@ -2066,24 +2107,64 @@ function updateAccuracyCircle(acc) {
     } else if (accCircle && map.hasLayer(accCircle)) map.removeLayer(accCircle);
 }
 
+function startNavFrame() { if (!navRaf) { navLastT = 0; navRaf = requestAnimationFrame(navFrame); } }
+// Fix hors tracé : interpolation GPS classique entre la position affichée et le nouveau fix
 function pushFix(lat, lng) {
     const now = performance.now();
     navDur = Math.min(Math.max(now - navT0, 250), 2000); // durée de l'interpolation ≈ intervalle réel entre deux fixes
     navT0 = now;
-    navFrom = navShown; navTo = { lat, lng };
+    navOnTrack = false; navKmShown = null; navBlendFrom = null;
+    navFrom = navShown || { lat, lng }; navTo = { lat, lng };
     if (distanceHaversine(navFrom.lat, navFrom.lng, lat, lng) > 0.3) navFrom = navTo; // grand saut : pas d'interpolation
-    if (!navRaf) { navLastT = 0; navRaf = requestAnimationFrame(navFrame); }
+    startNavFrame();
+}
+// Fix collé au tracé : nouvelle référence (km, instant, vitesse) pour la prédiction le long de la ligne
+function pushTrackFix(km) {
+    const now = performance.now();
+    navT0 = now;
+    navKmSpeed = Math.max(0, navSpeedKmh || 0) / 3600000;   // km par ms
+    if (!navOnTrack || navKmShown === null || Math.abs(km - navKmShown) > 0.3) {
+        // (re)collage au tracé ou grand saut : on repart du km mesuré ; raccord en douceur depuis la position affichée
+        navBlendFrom = (!navOnTrack && navShown) ? { ...navShown } : null;
+        navBlendT0 = now;
+        navKmShown = km;
+    }
+    navOnTrack = true; navKmFix = km; navKmFixT = now;
+    startNavFrame();
 }
 function navFrame(now) {
     const dt = navLastT ? Math.min(now - navLastT, 100) : 16; navLastT = now;
-    const k = Math.min((now - navT0) / navDur, 1);
-    navShown = { lat: navFrom.lat + (navTo.lat - navFrom.lat) * k, lng: navFrom.lng + (navTo.lng - navFrom.lng) * k };
-    if (accCircle) accCircle.setLatLng(navShown);
+    let k = 1, moving = false;
+    if (navOnTrack && navKmShown !== null) {
+        // Avance à la vitesse mesurée + correction douce vers la position prédite (pas de retard en régime établi)
+        const since = now - navKmFixT, predicting = since < NAV_PREDICT_MAX_MS;
+        const kmPred = navKmFix + navKmSpeed * Math.min(since, NAV_PREDICT_MAX_MS);
+        const adv = navKmShown + (predicting ? navKmSpeed * dt : 0);
+        let next = adv + (kmPred - adv) * (1 - Math.exp(-dt / NAV_KM_TAU));
+        if (next < navKmShown) next = navKmShown;   // jamais de recul visible (un vrai recul passe par le grand saut)
+        moving = next - navKmShown > 1e-6;
+        navKmShown = next;
+        const p = pointAtKm(navKmShown);
+        let ll = { lat: p.lat, lng: p.lon };
+        if (navBlendFrom) {
+            const b = (now - navBlendT0) / NAV_BLEND_MS;
+            if (b >= 1) navBlendFrom = null;
+            else { const e = b * (2 - b); ll = { lat: navBlendFrom.lat + (ll.lat - navBlendFrom.lat) * e, lng: navBlendFrom.lng + (ll.lng - navBlendFrom.lng) * e }; moving = true; }
+        }
+        navShown = ll;
+        const h = getRouteHeadingAtKm(navKmShown);   // cap de la route au point affiché, image par image
+        if (h !== null) headingTarget = h;
+        updateTraceDisplay(navKmShown);
+    } else if (navFrom && navTo) {
+        k = Math.min((now - navT0) / navDur, 1);
+        navShown = { lat: navFrom.lat + (navTo.lat - navFrom.lat) * k, lng: navFrom.lng + (navTo.lng - navFrom.lng) * k };
+    }
+    if (accCircle && navShown && now - accLastT > 250) { accLastT = now; accCircle.setLatLng(navShown); }   // polygone : pas à chaque image
     // Cap : lissage exponentiel indépendant du framerate
     const dh = shortestAngleDelta(currentArrowRotation, headingTarget);
     currentArrowRotation = (((currentArrowRotation + dh * (1 - Math.exp(-dt / headingTau))) % 360) + 360) % 360;
     let camMoving = false;
-    if (isNavTracking() && !followPaused && navDisplayMode === 'CLOSE' && !map.isZooming()) {
+    if (navShown && isNavTracking() && !followPaused && navDisplayMode === 'CLOSE' && !map.isZooming()) {
         // Suivi rapproché : la carte suit le pointeur ; selon l'orientation choisie, elle tourne avec le cap
         // (route à venir vers le haut) et s'incline en 3D. Transitions lissées (≈ 0,3 s).
         const kc = 1 - Math.exp(-dt / 300);
@@ -2096,12 +2177,22 @@ function navFrame(now) {
         if (Math.abs(db) < 0.2) navCamBearing = wantB;
         if (Math.abs(dp) < 0.2) navCamPitch = wantP;
         camMoving = Math.abs(db) >= 0.2 || Math.abs(dp) >= 0.2;
+        // Zoom adaptatif atteint progressivement (≈ 1,2 s) dans le même mouvement de caméra
+        let z = null;
+        if (navZoomTarget !== null && !userZoomOverride) {
+            const cz = map.getZoom(), dz = navZoomTarget - cz;
+            if (Math.abs(dz) > 0.005) { z = cz + dz * (1 - Math.exp(-dt / 1200)); camMoving = true; }
+            else if (dz !== 0) z = navZoomTarget;
+        }
+        const lookBefore = navLookK;
+        const center = followCenter(navShown, dt);
+        if (navLookK !== lookBefore) camMoving = true;
         navRotating = true;
-        map.setView(followCenter(navShown), null, { bearing: navCamBearing, pitch: navCamPitch });
+        map.setView(center, z, { bearing: navCamBearing, pitch: navCamPitch });
         navRotating = false;
     }
-    updatePuck();   // position et cap (la carte se charge de l'orienter selon sa propre rotation)
-    navRaf = (k < 1 || Math.abs(dh) > 0.3 || camMoving) ? requestAnimationFrame(navFrame) : null;
+    updatePuck();   // même image que la caméra : position et cap (la carte l'oriente selon sa propre rotation)
+    navRaf = (k < 1 || moving || Math.abs(dh) > 0.3 || camMoving) ? requestAnimationFrame(navFrame) : null;
 }
 
 function updatePosition(lat, lng, heading, speedMps, accuracy) {
@@ -2142,7 +2233,8 @@ function updatePosition(lat, lng, heading, speedMps, accuracy) {
     ensureUserMarker(dLat, dLng);
     setNavState(!loc ? 'free' : navSnapped ? 'track' : 'off');
     updateAccuracyCircle(accuracy);
-    pushFix(dLat, dLng);
+    if (navSnapped && tracking) pushTrackFix(loc.km);   // collé au tracé : interpolation le long de la ligne
+    else pushFix(dLat, dLng);
 
     if (tracking) {
         if (navFirstFix) { navFirstFix = false; navSetView([dLat, dLng], navTargetZoom()); }
@@ -2154,7 +2246,7 @@ function updatePosition(lat, lng, heading, speedMps, accuracy) {
         document.getElementById('kmInput').value = Math.round(loc.km);
         if (lastDrawnKm < 0 || Math.abs(loc.km - lastDrawnKm) >= 0.03) { // tracé + tuiles : seulement tous les ~30 m
             lastDrawnKm = loc.km;
-            updateTraceDisplay(loc.km, navSnapped ? [loc.lat, loc.lon] : null);
+            if (!(navSnapped && tracking)) updateTraceDisplay(loc.km);   // collé au tracé : mis à jour à chaque image par navFrame
             renderList(loc.km);
             if (tracking) prefetchAhead(loc.km, loc.lat);
         }
@@ -3154,8 +3246,11 @@ function processTraceContent(content, filename) {
 
     const allCoords = gpxPoints.map(p => [p.lat, p.lon]);
 
-    gpxLineFuture = LW.polyline(allCoords, {id: 'trace-future', before: 'top', z: 400, color: '#0B72E7', weight: 4, opacity: 1.0}).addTo(map);
-    gpxLinePast = LW.polyline([], {id: 'trace-past', before: 'top', z: 401, color: '#16a34a', weight: 4, opacity: 0.5}).addTo(map);
+    // Une seule ligne : passé (vert translucide) / futur (bleu) coloriés par line-gradient, cf. updateTraceDisplay
+    gpxLineFuture = LW.polyline(allCoords, {id: 'trace-future', before: 'top', z: 400, color: TRACE_FUTURE_COLOR, weight: 4, opacity: 1.0,
+        lineMetrics: true, gradient: traceGradient(0)}).addTo(map);
+    gpxLinePast = null;
+    traceGradKm = -1;
 
     // Épingles de départ (verte) et d'arrivée (rouge, damier)
     const pinFirst = gpxPoints[0], pinLast = gpxPoints[gpxPoints.length - 1];
