@@ -873,8 +873,12 @@ function applySheetHeight(px) {
   sheet.style.height = px + 'px';
   mapEl.style.height = topHeight + 'px';
   sheetDragBuffer.style.bottom = px + 'px';
-  if (mapReady) map.invalidateSize({ pan: false });
+  // resize() de MapLibre annule le geste en cours (pincement) : seulement si la taille de la carte change vraiment.
+  // (en position basse, la liste se réajuste à chaque mise à jour de position, souvent sans changer de hauteur)
+  const key = mapEl.clientWidth * 100000 + topHeight;
+  if (mapReady && key !== lastMapHeight) { lastMapHeight = key; map.invalidateSize({ pan: false }); }
 }
+let lastMapHeight = -1;
 
 function setSheetState(state) {
   sheetState = state;
@@ -887,7 +891,11 @@ function setSheetState(state) {
     sheet.style.height = '';
     mapEl.style.height = '';
     sheetDragBuffer.style.bottom = '';
-    if (mapReady) requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    // resize() seulement si la carte a vraiment changé de taille (il annule un pincement en cours)
+    if (mapReady) requestAnimationFrame(() => {
+      const key = mapEl.clientWidth * 100000 + mapEl.clientHeight;
+      if (key !== lastMapHeight) { lastMapHeight = key; map.invalidateSize({ pan: false }); }
+    });
     return;
   }
 
@@ -1616,16 +1624,35 @@ function initMap() {
     };
     map.on('zoomstart', onUserZoom);
     map.on('zoom', onUserZoom);
+    // Doigt(s) posé(s) sur la carte en suivi / simulation : la caméra ne bouge plus tant qu'on touche.
+    // Sinon le recentrage (jumpTo, à chaque image) appelle stop() dans MapLibre, qui annule le geste en cours :
+    // le pincement (et le glissement) ne pouvait jamais démarrer.
+    const mc = map.getContainer();
+    mc.addEventListener('touchstart', (e) => {
+        if (!isNavTracking()) return;
+        navTouch = true;
+        if (e.touches.length >= 2 && !navUserZooming) { navUserZooming = true; pauseFollow(false); }
+    }, { passive: true, capture: true });
+    const onTouchEnd = (e) => {
+        if (e.touches.length) return;
+        navTouch = false;
+        // Pincement sans changement de zoom (pas de zoomend) : on termine quand même le geste
+        setTimeout(() => { if (navUserZooming && !map.isZooming()) finishUserZoom(); }, 600);
+        if (navRaf === null && isNavTracking()) navRaf = requestAnimationFrame(navFrame);
+    };
+    mc.addEventListener('touchend', onTouchEnd, { passive: true, capture: true });
+    mc.addEventListener('touchcancel', onTouchEnd, { passive: true, capture: true });
     // Fin d'un zoom à la main en suivi rapproché : on retient l'écart avec le zoom automatique, qui continue
     // de s'adapter à la vitesse en le conservant (remis à zéro par le bouton de géolocalisation).
-    map.on('zoomend', () => {
-        if (!navUserZooming) return;
+    map.on('zoomend', finishUserZoom);
+    function finishUserZoom() {
+        if (!navUserZooming || navTouch) return;
         navUserZooming = false;
         if (!isNavTracking() || navDisplayMode !== 'CLOSE') return;
         navZoomOffset = Math.max(-4, Math.min(4, map.getZoom() - navAutoZoom()));
         navZoomTarget = map.getZoom(); lastZoomTargetMs = Date.now();
         log("MAP", `Zoom ajusté à la main : ${navZoomOffset >= 0 ? '+' : ''}${navZoomOffset.toFixed(1)} par rapport au zoom automatique.`);
-    });
+    }
     // Rotation par l'utilisateur (deux doigts, boussole) : la carte arrête de suivre le cap
     // jusqu'au prochain appui sur le bouton de géolocalisation.
     map.on('rotatestart', (e) => {
@@ -1928,6 +1955,7 @@ const NAV_ZOOM_MIN = 12, NAV_ZOOM_MAX = 17.5, NAV_ZOOM_3D_BONUS = 0.75;
 const NAV_MANEUVER_BOOST = 1;          // zoom supplémentaire à l'approche d'une manœuvre
 const NAV_ZOOM_DEADBAND = 0.35, NAV_ZOOM_MIN_MS = 3000;   // anti-« respiration » de la carte
 const NAV_TRANS_MS = 700;              // transition de caméra lors d'un changement de mode / reprise du suivi
+let navTouch = false;   // doigt posé sur la carte (suivi / simulation) : caméra figée, cf. initMap
 let navZoomOffset = 0, navUserZooming = false, navManeuverBoost = 0, lastZoomTargetMs = 0, navTrans = null;
 
 let lastIdx = 0, lastDrawnKm = -1, navSnapped = false, navStateCur = '';
@@ -2529,7 +2557,7 @@ function navFrame(now) {
     const dh = shortestAngleDelta(currentArrowRotation, headingTarget);
     currentArrowRotation = (((currentArrowRotation + dh * (1 - Math.exp(-dt / headingTau))) % 360) + 360) % 360;
     let camMoving = false;
-    if (navShown && isNavTracking() && !followPaused && navDisplayMode === 'CLOSE' && !map.isZooming()) {
+    if (navShown && isNavTracking() && !followPaused && !navTouch && navDisplayMode === 'CLOSE' && !map.isZooming()) {
         // Suivi rapproché : la carte suit le pointeur ; selon l'orientation choisie, elle tourne avec le cap
         // (route à venir vers le haut) et s'incline en 3D. Transitions lissées (≈ 0,3 s).
         const kc = 1 - Math.exp(-dt / 300);
