@@ -700,7 +700,7 @@
       b.id = 'detourCtlBtn';
       b.title = 'Détour (lieu, commerce, station) ou retour à la trace';
       b.setAttribute('aria-label', b.title);
-      b.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="M5 20V9a4 4 0 0 1 4-4h9"/><path d="m14 1 4 4-4 4"/></svg>';
+      b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 20V10a4 4 0 0 1 4-4h9"/><path d="m15 2 4 4-4 4"/></svg>';
       b.onclick = (e) => { e.stopPropagation(); togglePanel(); };
       return g;
     }));

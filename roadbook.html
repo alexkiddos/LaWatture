@@ -78,16 +78,8 @@
       .log-line.log-err .log-cat { color: #f85149; }
       .log-line.log-err { color: #ffa198; }
 
-      .brouter-ctrl-btn { width: 30px; height: 30px; line-height: 30px; display: flex; align-items: center; justify-content: center; text-decoration: none; color: #444; border-bottom: 1px solid #eee; cursor: pointer; background-color: #fff; position: relative; box-sizing: border-box; }
-      .brouter-ctrl-btn:last-child { border-bottom: none; }
-      .brouter-ctrl-btn:hover { background-color: #f4f4f4; color: #000; }
-      .brouter-ctrl-btn.active-track { background-color: var(--accent) !important; color: #fff !important; }
-      .brouter-ctrl-btn.active-mode { background-color: var(--accent) !important; color: #fff !important; }
-      .brouter-ctrl-btn svg { width: 15px; height: 15px; vertical-align: middle; fill: currentColor; }
-      .orient-btn { position: relative; }
-      .orient-btn .orient-needle { width: 18px; height: 18px; transition: transform .15s linear; }
-      .orient-btn .orient-label { position: absolute; right: 1px; bottom: 0; font-size: 8.5px; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
-      .orient-btn.active-mode .orient-needle path:last-child { fill: #fff; }
+      /* Boutons de la carte : tuiles communes dans carte.css. Ici, seulement l'aiguille de la boussole (pleine). */
+      .maplibregl-ctrl-group > a > svg.orient-needle { stroke: none; transition: transform .15s linear; }
 
       /* --- BOTTOM SHEET : mêmes 3 positions (basse/milieu/haute) que GeoRouter --- */
       .sheet {
@@ -261,9 +253,8 @@
       .sheet[data-state="low"] .live-fresh, .sheet[data-state="hidden"] .live-fresh,
       .sheet[data-state="low"] .dz-guide-head, .sheet[data-state="hidden"] .dz-guide-head { display: none; }
       /* Menu burger de la colonne droite de la carte */
-      .maplibregl-ctrl-top-right.lw-collapsed > .maplibregl-ctrl:not(.lw-burger) { display: none; }
-      .lw-burger .brouter-ctrl-btn { position: relative; }
-      .lw-burger-dot { display: none; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #0B72E7; box-shadow: 0 0 0 2px #fff; }
+      .maplibregl-map .maplibregl-ctrl-top-right.lw-collapsed > .maplibregl-ctrl:not(.lw-burger) { display: none; }
+      .lw-burger-dot { display: none; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
       .lw-burger .has-active .lw-burger-dot { display: block; }
       .live-fresh .lf-act { color: var(--accent); white-space: nowrap; }
       .live-fresh.old { background: var(--dispo-warn-bg); color: var(--dispo-warn); }
@@ -465,7 +456,6 @@
       .tn-km { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 14px; white-space: nowrap; }
       .tn-time { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; }
       .trip-leg { margin-left: 22px; padding: 4px 0 4px 14px; border-left: 2px dashed var(--line-strong); font-size: 11.5px; font-weight: 600; color: var(--muted); }
-      .brouter-ctrl-btn.follow-paused { background-color: #F59E0B !important; color: #fff !important; }
       /* --- Curseur de position (marqueur MapLibre couché sur la carte) --- */
       .user-puck { width: 46px; height: 46px; pointer-events: none; }
       /* Précision GPS : anneau dans le marqueur lui-même (bouge dans la même image que le curseur) */
@@ -487,9 +477,6 @@
          Portrait étroit (≤ 380 px de large) ou paysage bas (≤ 420 px de haut). Rien ne change ailleurs. */
       @media (max-width: 380px), (max-height: 420px) {
         /* Carte : pas de boutons +/− (pincer pour zoomer, zoom auto en suivi), boutons de 40 px */
-        .maplibregl-ctrl-group:has(> .maplibregl-ctrl-zoom-in) { display: none; }
-        .maplibregl-ctrl-group a, .brouter-ctrl-btn { width: 40px; height: 40px; line-height: 40px; }
-        .brouter-ctrl-btn svg { width: 19px; height: 19px; }
         /* Cibles tactiles : boutons à choix, puces, liens Tout / Aucun, réglages de SoC */
         .segmented-btn { min-height: 38px; }
         .op-chip { padding: 10px 14px; }
@@ -1529,7 +1516,7 @@ function initMap() {
         const c = LW.el('div', 'maplibregl-ctrl-group');
         const b = LW.el('a', 'brouter-ctrl-btn orient-btn', c);
         b.id = 'orientBtn';
-        b.innerHTML = '<svg viewBox="0 0 24 24" class="orient-needle"><path d="M12 2 8 12h8z" fill="#e5484d"/><path d="M12 22l-4-10h8z" fill="currentColor" opacity=".55"/></svg><span class="orient-label"></span>';
+        b.innerHTML = '<svg viewBox="0 0 24 24" class="orient-needle"><path d="M12 2 8 12h8z" fill="#e5484d"/><path d="M12 22l-4-10h8z" fill="currentColor" opacity=".55"/></svg><span class="orient-label lw-ctl-badge"></span>';
         b.onclick = (e) => { e.stopPropagation(); cycleNavOrient(); };
         return c;
     }));
@@ -1540,25 +1527,25 @@ function initMap() {
             
             let b1 = LW.el('a', 'brouter-ctrl-btn', container);
             b1.id = 'recadrageBtn';
-            b1.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round;"><line x1="19" y1="5" x2="14" y2="10"/><polyline points="14 5 19 5 19 10"/><line x1="5" y1="19" x2="10" y2="14"/><polyline points="10 19 5 19 5 14"/></svg>';
+            b1.innerHTML = '<svg viewBox="0 0 24 24"><path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/></svg>';
             b1.title = "Recadrer"; b1.setAttribute("aria-label", b1.title);
             b1.onclick = (e) => { e.stopPropagation(); handleButton1Click(); };
 
             let b2 = LW.el('a', 'brouter-ctrl-btn', container);
             b2.id = 'geolocBtn';
-            b2.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>';
+            b2.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
             b2.title = "Géolocalisation (en suivi : recentre et oriente la carte selon le cap)"; b2.setAttribute("aria-label", b2.title);
             b2.onclick = (e) => { e.stopPropagation(); handleButton2Click(); };
 
             let b3 = LW.el('a', 'brouter-ctrl-btn', container);
             b3.id = 'autoTrackBtn';
-            b3.innerHTML = '<svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.22.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.04 3H5.81l1.04-3zM19 17H5v-4.66l.12-.34h13.76l.12.34V17z"/><circle cx="7.5" cy="14.5" r="1.5"/><circle cx="16.5" cy="14.5" r="1.5"/></svg>';
+            b3.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 17v-4.5l1.9-5.1A2 2 0 0 1 7.8 6h8.4a2 2 0 0 1 1.9 1.4l1.9 5.1V17a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 12.5h16M6.5 18v2M17.5 18v2"/><circle cx="7.5" cy="15" r=".6" fill="currentColor"/><circle cx="16.5" cy="15" r=".6" fill="currentColor"/></svg>';
             b3.title = "Activer/Désactiver suivi live"; b3.setAttribute("aria-label", b3.title);
             b3.onclick = (e) => { e.stopPropagation(); toggleAutoTrack(); };
 
             let b4 = LW.el('a', 'brouter-ctrl-btn', container);
             b4.id = 'simTrackBtn';
-            b4.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+            b4.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg>';
             b4.title = "Simuler le trajet sur la trace"; b4.setAttribute("aria-label", b4.title);
             b4.onclick = (e) => { e.stopPropagation(); toggleSimulation(); };
 
@@ -1567,9 +1554,6 @@ function initMap() {
             b5.textContent = simSpeedLabel();
             b5.title = "Vitesse de simulation en km/h (appui pour changer : 30, 50, 90, 110, 130, 220, 330, 550)"; b5.setAttribute("aria-label", b5.title);
             b5.style.display = 'none';
-            b5.style.fontWeight = '700';
-            b5.style.fontSize = '11px';
-            b5.style.letterSpacing = '-0.3px';
             b5.onclick = (e) => { e.stopPropagation(); cycleSimSpeed(); };
 
             return container;
@@ -1590,7 +1574,7 @@ function initMap() {
         const g = LW.el('div', 'maplibregl-ctrl-group');
         const b = LW.el('a', 'brouter-ctrl-btn', g);
         b.id = 'fondBtn';
-        b.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>';
+        b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>';
         b.onclick = (e) => { e.stopPropagation(); map.setFond(map.getFond() === 'osm' ? 'lawatture' : 'osm'); };
         return g;
     }));
@@ -1748,8 +1732,8 @@ function nextStageTarget() {
    déplaçant la carte. Replié, un point bleu sur le bouton signale qu'un bouton caché est actif (simulation en
    cours, fond OpenStreetMap, détour…). Non mémorisé. */
 let burgerOpen = false, burgerTimer = null;
-const BURGER_ICON = '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
-const BURGER_CLOSE = '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const BURGER_ICON = '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+const BURGER_CLOSE = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 function burgerCorner() { return mapReady ? map.getContainer().querySelector('.maplibregl-ctrl-top-right') : null; }
 function setBurgerOpen(open) {
     const corner = burgerCorner(), b = document.getElementById('burgerBtn');
