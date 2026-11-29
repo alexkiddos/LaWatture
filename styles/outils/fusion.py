@@ -65,35 +65,53 @@ def _gray_fill(c):
     return fmt(r, g, b, a)
 
 
-# Mode nuit : Dark Matter écrit tous les noms en #656565, illisible sur fond noir.
-# Luminosité graduée selon l'importance du lieu, halo noir franc pour les détacher des routes.
-NIGHT_LABELS = {
-    "place_city_large":    "#f0f0f0",
-    "place_city":          "#e2e2e2",
-    "place_capital":       "#f0f0f0",
-    "place_town":          "#c8c8c8",
-    "place_village":       "#a6a6a6",
-    "place_suburb":        "#8f8f8f",
-    "place_other":         "#8f8f8f",
-    "place_state":         "#8a8a8a",
-    "place_country_major": "#b0b0b0",
-    "place_country_minor": "#a0a0a0",
-    "place_country_other": "#909090",
-    "highway_name_other":  "#9a9a9a",
-    "water_name":          "#8a96a3",
+# Textes du fond (noms de lieux, de rues, d'eau) : contraste renforcé, luminosité graduée selon
+# l'importance du lieu, halo franc pour les détacher des routes et du fond.
+# Jour : Positron écrit tout en gris bleu pâle (#758191 à #bbb) ; nuit : Dark Matter tout en #656565.
+DAY_LABELS = {
+    "place_city_large":    "#1f2933",
+    "place_city":          "#26313d",
+    "place_capital":       "#1f2933",
+    "place_town":          "#36414d",
+    "place_village":       "#4a5561",
+    "place_suburb":        "#5a6470",
+    "place_other":         "#5a6470",
+    "place_state":         "#56606b",
+    "place_country_major": "#3f4954",
+    "place_country_minor": "#4a5561",
+    "place_country_other": "#56606b",
+    "highway_name_other":  "#5c5c5c",
+    "water_name":          "#4f6f86",
 }
-NIGHT_HALO = "rgba(0, 0, 0, 0.9)"
+DAY_HALO = "rgba(255, 255, 255, 0.92)"
+NIGHT_LABELS = {
+    "place_city_large":    "#ffffff",
+    "place_city":          "#f4f4f4",
+    "place_capital":       "#ffffff",
+    "place_town":          "#dedede",
+    "place_village":       "#c2c2c2",
+    "place_suburb":        "#acacac",
+    "place_other":         "#acacac",
+    "place_state":         "#a6a6a6",
+    "place_country_major": "#cfcfcf",
+    "place_country_minor": "#bdbdbd",
+    "place_country_other": "#ababab",
+    "highway_name_other":  "#bababa",
+    "water_name":          "#a3b4c4",
+}
+NIGHT_HALO = "rgba(0, 0, 0, 0.92)"
 
 
-def night_labels(layer):
-    color = NIGHT_LABELS.get(layer["id"])
+def style_labels(layer, mode):
+    table, halo = (DAY_LABELS, DAY_HALO) if mode == "jour" else (NIGHT_LABELS, NIGHT_HALO)
+    color = table.get(layer["id"])
     if not color:
         return
     p = layer.setdefault("paint", {})
     p["text-color"] = color
-    p["text-halo-color"] = NIGHT_HALO
-    p["text-halo-width"] = max(1.5, p.get("text-halo-width", 0) if isinstance(p.get("text-halo-width"), (int, float)) else 0)
-    p["text-halo-blur"] = 0.5
+    p["text-halo-color"] = halo
+    p["text-halo-width"] = 1.6
+    p["text-halo-blur"] = 0.3
 
 
 def merge(osm, base, mode):
@@ -133,8 +151,7 @@ def merge(osm, base, mode):
             continue
         if l.get("source-layer") == "transportation_name" and l["id"] != "highway_name_other":
             continue                                    # numéros d'autoroute du fond : doublon des cartouches
-        if mode == "nuit":
-            night_labels(l)
+        style_labels(l, mode)
         layers.append(l)
         if l["id"] == "highway_name_other" and not shields_done:
             layers += shields
