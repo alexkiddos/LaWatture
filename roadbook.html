@@ -1826,6 +1826,45 @@ function bearingDeg(la1, lo1, la2, lo2) { // azimut initial (0-360°), correct �
     return (Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / r + 360) % 360;
 }
 // Cap du tracé entre (km − 30 m) et (km + 80 m) : fenêtre en distance, avec un léger regard vers l'avant
+/* Cap de la flèche : direction exacte du segment du tracé sous le pointeur (aucun regard devant, pour que la
+   flèche reste dans l'axe de la route jusqu'au virage). Autour de chaque sommet du tracé (intersection,
+   changement de direction), on passe d'un segment au suivant sur une courte distance R (≈ braquage dans le
+   carrefour) : la rotation est continue, sans à-coup, et ne commence qu'à R mètres du sommet. */
+function segHeading(i, dir) {   // cap du segment partant du point i vers i+dir, en sautant les points confondus (< 2 m)
+    const n = gpxPoints.length, a = gpxPoints[i];
+    for (let j = i + dir; j >= 0 && j < n; j += dir) {
+        if (Math.abs(gpxPoints[j].km - a.km) >= 0.002) {
+            const b = gpxPoints[j];
+            return dir > 0 ? bearingDeg(a.lat, a.lon, b.lat, b.lon) : bearingDeg(b.lat, b.lon, a.lat, a.lon);
+        }
+    }
+    return null;
+}
+function getRoadHeadingAtKm(km, roundM) {
+    const n = gpxPoints.length; if (n < 2) return null;
+    km = Math.max(0, Math.min(km, gpxPoints[n - 1].km));
+    const j = Math.max(1, Math.min(firstIdxAfterKm(km), n - 1));   // segment [j-1, j]
+    const h = segHeading(j - 1, 1); if (h === null) return null;
+    const R = roundM / 1000;
+    let out = h;
+    const dNext = gpxPoints[j].km - km, dPrev = km - gpxPoints[j - 1].km;
+    if (dNext < R && j < n - 1) { const h2 = segHeading(j, 1); if (h2 !== null) out += shortestAngleDelta(h, h2) * 0.5 * (1 - dNext / R); }
+    if (dPrev < R && j - 1 > 0) { const h0 = segHeading(j - 1, -1); if (h0 !== null) out += shortestAngleDelta(h, h0) * 0.5 * (1 - dPrev / R); }
+    return (out % 360 + 360) % 360;
+}
+// Cap de la caméra (carte orientée selon le cap) : elle regarde un point du tracé situé devant, via
+// calculateCameraOptionsFromTo de MapLibre (caméra « derrière la voiture, qui vise devant »). La carte
+// anticipe ainsi les virages en douceur, pendant que la flèche reste collée à la route.
+let navLookAt = null;
+function cameraBearingTo(from, to) {
+    try {
+        if (map.gl.calculateCameraOptionsFromTo) {
+            const c = map.gl.calculateCameraOptionsFromTo(new maplibregl.LngLat(from.lng, from.lat), 300, new maplibregl.LngLat(to.lon, to.lat), 0);
+            if (c && isFinite(c.bearing)) return (c.bearing % 360 + 360) % 360;
+        }
+    } catch (e) { /* repli ci-dessous */ }
+    return bearingDeg(from.lat, from.lng, to.lat, to.lon);
+}
 function getRouteHeadingAtKm(km) {
     const a = pointAtKm(km - 0.03), b = pointAtKm(km + 0.08);
     if (!a || !b || distanceHaversine(a.lat, a.lon, b.lat, b.lon) < 0.005) return null;
@@ -2118,7 +2157,7 @@ function pushFix(lat, lng) {
     const now = performance.now();
     navDur = Math.min(Math.max(now - navT0, 250), 2000); // durée de l'interpolation ≈ intervalle réel entre deux fixes
     navT0 = now;
-    navOnTrack = false; navKmShown = null; navBlendFrom = null;
+    navOnTrack = false; navKmShown = null; navBlendFrom = null; navLookAt = null;
     navFrom = navShown || { lat, lng }; navTo = { lat, lng };
     if (distanceHaversine(navFrom.lat, navFrom.lng, lat, lng) > 0.3) navFrom = navTo; // grand saut : pas d'interpolation
     startNavFrame();
@@ -2157,8 +2196,13 @@ function navFrame(now) {
             else { const e = b * (2 - b); ll = { lat: navBlendFrom.lat + (ll.lat - navBlendFrom.lat) * e, lng: navBlendFrom.lng + (ll.lng - navBlendFrom.lng) * e }; moving = true; }
         }
         navShown = ll;
-        const h = getRouteHeadingAtKm(navKmShown);   // cap de la route au point affiché, image par image
-        if (h !== null) headingTarget = h;
+        // Flèche : cap du segment sous le pointeur, arrondi sur 5 à 15 m autour des sommets selon la vitesse
+        const vms = Math.max(0, navSpeedKmh || 0) / 3.6;
+        const h = getRoadHeadingAtKm(navKmShown, Math.max(5, Math.min(15, vms * 0.4)));
+        if (h !== null) { headingTarget = h; headingTau = 100; }
+        // Caméra : point visé 100 à 250 m devant (≈ 5 s de route)
+        const ahead = navKmShown + Math.max(0.1, Math.min(0.25, vms * 5 / 1000));
+        navLookAt = ahead < gpxPoints[gpxPoints.length - 1].km - 0.005 ? pointAtKm(ahead) : null;
         updateTraceDisplay(navKmShown);
     } else if (navFrom && navTo) {
         k = Math.min((now - navT0) / navDur, 1);
@@ -2174,7 +2218,8 @@ function navFrame(now) {
         // (route à venir vers le haut) et s'incline en 3D. Transitions lissées (≈ 0,3 s).
         const kc = 1 - Math.exp(-dt / 300);
         if (navFreeBearing) navCamBearing = map.getBearing();     // orientation libre : on garde celle de l'utilisateur
-        const wantB = navFreeBearing ? navCamBearing : navOrient === 'north' ? 0 : currentArrowRotation;
+        const wantB = navFreeBearing ? navCamBearing : navOrient === 'north' ? 0
+            : (navOnTrack && navLookAt) ? cameraBearingTo(navShown, navLookAt) : currentArrowRotation;
         const wantP = navOrient === 'heading3d' ? NAV_PITCH_3D : 0;
         const db = shortestAngleDelta(navCamBearing, wantB), dp = wantP - navCamPitch;
         navCamBearing = (((navCamBearing + db * kc) % 360) + 360) % 360;
