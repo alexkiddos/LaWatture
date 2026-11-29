@@ -359,8 +359,8 @@
       const g = el('div', 'maplibregl-ctrl-group');
       btn = el('a', 'lw-op-btn brouter-ctrl-btn', g);
       btn.title = 'Transparence des tracés'; btn.setAttribute('aria-label', btn.title);
-      btn.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>';
-      lbl = el('span', 'lw-op-val', btn); lbl.textContent = Math.round(value * 100);
+      btn.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>';
+      lbl = el('span', 'lw-ctl-badge', btn); lbl.textContent = Math.round(value * 100);
       btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); open(); };
       return g;
     });
