@@ -16,3 +16,24 @@
 
 /* Attribution compacte, discrète */
 .maplibregl-ctrl-attrib { font-size: 10px; }
+
+/* Bouton de transparence des tracés (LW.opacityControl) et son panneau */
+.lw-op-btn { position: relative; }
+.lw-op-val { position: absolute; right: 1px; bottom: 0; font: 700 8px/1 'Inter', sans-serif; color: #555; pointer-events: none; }
+.lw-op-btn.active-mode { background-color: #0B72E7 !important; color: #fff !important; }
+.lw-op-btn.active-mode .lw-op-val { color: #fff; }
+.lw-op-pop { position: absolute; z-index: 2600; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.3); }
+.lw-op-row { display: flex; gap: 4px; }
+.lw-op-lvl { min-width: 46px; height: 36px; border: 1px solid #C3C4CB; border-radius: 8px; background: #F3F4F6; color: #111; font: 600 12px 'Inter', sans-serif; cursor: pointer; padding: 0 6px; }
+.lw-op-lvl.on { background: #0B72E7; border-color: #0B72E7; color: #fff; }
+/* Curseur dessiné entièrement ici : Roadbook remet tous les champs à « appearance: none », ce qui
+   effaçait la piste du curseur natif (seul le rond restait visible). */
+.lw-op-pop input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; margin: 0; padding: 0; background: transparent; cursor: pointer; }
+.lw-op-pop input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, rgba(11,114,231,0.15), #0B72E7); }
+.lw-op-pop input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, rgba(11,114,231,0.15), #0B72E7); }
+.lw-op-pop input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: #fff; border: 3px solid #0B72E7; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+.lw-op-pop input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid #0B72E7; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+
+/* Boutons de la carte toujours au-dessus des épingles, stations, curseur et étiquettes (marqueurs DOM,
+   z-index jusqu'à ~2000) : sinon une épingle ou une étiquette ouverte pouvait recouvrir un bouton. */
+.maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { z-index: 2500; }

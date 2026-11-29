@@ -506,23 +506,6 @@
       pointer-events: none;
     }
 
-    .btn-opacity-slider {
-      background-color: #fff;
-      width: 30px;
-      height: 92px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-    }
-    .btn-opacity-slider input[type="range"] {
-      width: 76px;
-      height: 30px;
-      margin: 0;
-      transform: rotate(-90deg);
-      cursor: pointer;
-      accent-color: #2980b9;
-    }
 
     .btn-fit-bounds {
       background-color: #fff;
@@ -572,10 +555,26 @@
     .lw-layers.expanded .lw-layers-panel { display: block; }
     .lw-layers-panel .lw-layers-title { font-size: 11px; color: #666; margin-bottom: 6px; }
     .lw-layers-panel label { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
+    .lw-layers-panel label + .lw-layers-title { margin-top: 8px; }
     .lw-layers-panel input { -webkit-appearance: auto; appearance: auto; margin: 0; }
     .irve-popup .irve-proj { margin-top: 6px; color: #6B6B72; font-size: 11px; }
     .irve-popup .irve-proj b { color: #1f2937; font-size: 12.5px; }
     .irve-popup .pt-popup-add { margin-top: 8px; }
+
+    /* ===================== PETITS ÉCRANS (ex. Galaxy XCover 5 : 360 × 740 px CSS) ===================== */
+    @media (max-width: 380px), (max-height: 420px) {
+      .maplibregl-ctrl-group:has(> .maplibregl-ctrl-zoom-in) { display: none; }   /* pincer pour zoomer */
+      .maplibregl-ctrl-group a, .btn-fit-bounds { width: 40px; height: 40px; }
+      .segmented-btn { min-height: 38px; }
+      .switch { width: 48px; height: 28px; }
+      .switch-thumb { width: 22px; height: 22px; }
+      .switch input:checked ~ .switch-track .switch-thumb { transform: translateX(20px); }
+      .icon-btn-sm { width: 38px; height: 38px; }
+      .route-dot-via { width: 20px; height: 20px; font-size: 0.7rem; }
+    }
+    @media (orientation: landscape) and (min-width: 560px) and (max-width: 760px) {
+      .sheet { width: calc(clamp(300px, 40vw, 420px) + env(safe-area-inset-right)); }
+    }
   </style>
 </head>
 <body>
@@ -623,7 +622,7 @@
         <div class="input-group">
           <div class="input-row">
             <div class="input-with-clear">
-              <input type="text" id="start-input" placeholder="Départ (clic carte ou recherche)" oninput="toggleClearBtn('start-input', 'start-clear')" />
+              <input type="text" id="start-input" placeholder="Départ" title="Départ : recherche, ou appui sur la carte" oninput="toggleClearBtn('start-input', 'start-clear')" />
               <button type="button" class="btn-clear-text" id="start-clear" onmousedown="handleClearClick(event, 'start', 'start-input', 'start-clear')">✕</button>
             </div>
             <button class="icon-btn icon-btn-ghost" onclick="useCurrentLocation()" title="Ma position actuelle" aria-label="Ma position actuelle">
@@ -643,7 +642,7 @@
         <div class="input-group">
           <div class="input-row">
             <div class="input-with-clear">
-              <input type="text" id="end-input" placeholder="Arrivée (clic carte ou recherche)" oninput="toggleClearBtn('end-input', 'end-clear')" />
+              <input type="text" id="end-input" placeholder="Arrivée" title="Arrivée : recherche, ou appui sur la carte" oninput="toggleClearBtn('end-input', 'end-clear')" />
               <button type="button" class="btn-clear-text" id="end-clear" onmousedown="handleClearClick(event, 'end', 'end-input', 'end-clear')">✕</button>
             </div>
             <button class="icon-btn icon-btn-ghost" onclick="reverseFullRoute()" title="Inverser le trajet" aria-label="Inverser le trajet">
@@ -1249,11 +1248,24 @@
 
     // Carte MapLibre (fond vectoriel OpenFreeMap, jour/nuit automatique) via carte.js
     const map = LW.map('map', { minZoom: 2, maxZoom: 19, onError: (m) => log('CARTE', m, true) });
+    log('ÉCRAN', `${window.innerWidth} × ${window.innerHeight} px CSS, densité ${window.devicePixelRatio}.`);
     mapReady = true;
     setSheetState('mid'); // dimensionne carte + sheet maintenant que la carte existe
     const franceBounds = LW.latLngBounds([41.3, -5.2], [51.1, 9.6]);
     requestAnimationFrame(() => { map.invalidateSize(); map.fitBounds(franceBounds, { padding: [10, 10] }); });
-    map.on('themechange', (e) => log('CARTE', `Fond de carte ${e.mode} appliqué.`));
+    map.on('themechange', (e) => log('CARTE', `Fond de carte ${e.mode === 'osm' ? 'OpenStreetMap (Liberty)' : e.mode} appliqué.`));
+    map.on('fondchange', (e) => { if (e.fond === 'osm') showToast("Fond OpenStreetMap : zoomez sur une ville pour voir les commerces et services, puis touchez-en un."); });
+
+    // Point d'intérêt touché (fond OpenStreetMap) : nom, type, et ajout à l'itinéraire comme une borne
+    map.on('poiclick', (e) => {
+      closeAllSuggestions();
+      const label = e.name || e.type || 'Point d\'intérêt';
+      const el = document.createElement('div');
+      el.className = 'irve-popup';
+      el.innerHTML = '<div class="irve-name">' + irveEsc(label) + '</div>' + (e.name && e.type ? '<div class="irve-sub">' + irveEsc(e.type) + '</div>' : '');
+      el.appendChild(makePopupBtn(irveRouteActionLabel(), 'add', () => poiAddToRoute(e.latlng, label)));
+      LW.popup({ maxWidth: 230 }).setLatLng(e.latlng).setContent(el).openOn(map);
+    });
     map.on('error', (e) => log('CARTE', e.message, true));
 
     // Ordre d'empilement des surcouches (z croissant = au-dessus) : péages < tracé < surbrillance péage < bornes IRVE.
@@ -1515,6 +1527,30 @@
       log('IRVE', 'Station ajoutée à l\'itinéraire : ' + label);
       map.closePopup();
     }
+    // Point d'intérêt (fond OpenStreetMap) ajouté à l'itinéraire : même logique que pour une borne, nom repris dans le champ
+    function poiAddToRoute(ll, label) {
+      const latlng = LW.latLng(ll.lat, ll.lng);
+      if (!routePoints.start) setPoint('start', latlng, label);
+      else if (!routePoints.end) setPoint('end', latlng, label);
+      else if (routeIsDisplayed()) {
+        const snap = snapToRoute(latlng);
+        const info = snap ? locateOnRoute(snap) : null;
+        const at = info ? info.insertAt : routePoints.vias.length;
+        insertViaAt(at, latlng);
+        const input = document.getElementById(`via-input-${at}`);
+        if (input) { input.value = label; toggleClearBtn(`via-input-${at}`, `via-clear-${at}`); }
+        map.closePopup();
+        log('CARTE', 'Point d\'intérêt ajouté comme étape : ' + label + (info ? ` (≈ ${fmtDistKm(info.distFromPrev)} après ${info.prevName})` : ''));
+        calculateRoute({ keepView: true });
+        return;
+      } else {
+        addViaPoint(latlng);
+        const i = routePoints.vias.length - 1, input = document.getElementById(`via-input-${i}`);
+        if (input) { input.value = label; toggleClearBtn(`via-input-${i}`, `via-clear-${i}`); }
+      }
+      log('CARTE', 'Point d\'intérêt ajouté à l\'itinéraire : ' + label);
+      map.closePopup();
+    }
     function irvePopup(st) {
       const el = document.createElement('div');
       el.className = 'irve-popup';
@@ -1639,7 +1675,16 @@
       btn.onclick = (e) => { e.preventDefault(); c.classList.add('expanded'); };
       c.addEventListener('mouseleave', () => c.classList.remove('expanded'));   // comme Leaflet sur ordinateur
       const panel = LW.el('div', 'lw-layers-panel', c);
-      LW.el('div', 'lw-layers-title', panel).textContent = 'Fond : LaWatture (jour / nuit automatique)';
+      // Fond de carte : LaWatture (jour / nuit automatique) ou OpenStreetMap (points d'intérêt), au choix
+      LW.el('div', 'lw-layers-title', panel).textContent = 'Fond de carte';
+      [['lawatture', 'LaWatture (jour / nuit auto)'], ['osm', "OpenStreetMap (points d'intérêt)"]].forEach(([val, name]) => {
+        const lab = LW.el('label', '', panel);
+        const rb = LW.el('input', '', lab); rb.type = 'radio'; rb.name = 'lw-fond'; rb.value = val;
+        rb.checked = map.getFond() === val;
+        lab.appendChild(document.createTextNode(name));
+        rb.onchange = () => { if (rb.checked) map.setFond(val); };
+      });
+      LW.el('div', 'lw-layers-title', panel).textContent = 'Surcouches';
       Object.entries(overlayLayers).forEach(([name, layer]) => {
         const lab = LW.el('label', '', panel);
         const cb = LW.el('input', '', lab); cb.type = 'checkbox';
@@ -1710,23 +1755,13 @@
       map.fitBounds(franceBounds, { padding: [10, 10] });
     }
 
-    let routeOpacity = 0.85;
-    const opacityControl = LW.control('topleft', () => {
-      const container = LW.el('div', 'maplibregl-ctrl-group');
-      const div = LW.el('div', 'btn-opacity-slider', container);
-      div.title = "Opacité de la surcouche péages";
-      div.innerHTML = `
-        <input type="range" id="opacity-slider" min="0" max="1" step="0.05" value="${routeOpacity}" orient="vertical" aria-label="Opacité de la surcouche péages">
-      `;
-      return container;
-    });
-    opacityControl.addTo(map);
-
-    document.getElementById('opacity-slider').addEventListener('input', (e) => {
-      routeOpacity = parseFloat(e.target.value);
+    // Transparence de l'itinéraire et du surlignage des péages : bouton compact (niveaux + curseur), non mémorisé
+    let routeOpacity = 1;
+    LW.opacityControl(map, 'topleft', (v) => {
+      routeOpacity = v;
       if (routeLayer) routeLayer.setStyle({ opacity: routeOpacity });
       if (peageHighlightLayer) peageHighlightLayer.setStyle({ opacity: routeOpacity });
-    });
+    }, routeOpacity);
 
     let routePoints = { start: null, end: null, vias: [], viaKinds: [] };   // viaKinds[i] : 'stop' (étape) ou 'pass' (point de passage)
     let lastRouteViaKinds = [];   // types des points intermédiaires effectivement envoyés au dernier calcul

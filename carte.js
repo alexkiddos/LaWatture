@@ -11,12 +11,34 @@
    - Les couches de l'app (tracé, péages, bornes…) sont des sources GeoJSON
      MapLibre ; elles sont réinstallées automatiquement après un changement de
      style (jour/nuit), qui efface toutes les couches.
+   - Fond optionnel « OpenStreetMap » : style Liberty d'OpenFreeMap (mêmes tuiles
+     que le fond LaWatture, donc même cache et même hors-ligne), avec les points
+     d'intérêt. Choix manuel, mémorisé (LW_FOND_KEY), commun aux deux pages.
+     Un appui sur un point d'intérêt émet « poiclick » (et pas « click »).
    ========================================================================== */
 (function (global) {
   'use strict';
 
   const LZ = 1; // zoom « Leaflet » = zoom MapLibre + 1
-  const STYLES = { jour: 'styles/lawatture-jour.json', nuit: 'styles/lawatture-nuit.json' };
+  const STYLES = { jour: 'styles/lawatture-jour.json', nuit: 'styles/lawatture-nuit.json', osm: 'https://tiles.openfreemap.org/styles/liberty' };
+  const FOND_KEY = 'lw_fond';   // 'lawatture' (défaut) | 'osm'
+  function getFond() { try { return localStorage.getItem(FOND_KEY) === 'osm' ? 'osm' : 'lawatture'; } catch (e) { return 'lawatture'; } }
+
+  /* Types de points d'intérêt (schéma OpenMapTiles : class / subclass) en français */
+  const POI_FR = {
+    supermarket: 'Supermarché', convenience: 'Épicerie', grocery: 'Alimentation', bakery: 'Boulangerie', butcher: 'Boucherie',
+    restaurant: 'Restaurant', fast_food: 'Restauration rapide', cafe: 'Café', bar: 'Bar', pub: 'Bar', ice_cream: 'Glacier',
+    fuel: 'Station-service', charging_station: 'Borne de recharge', parking: 'Parking', toilets: 'Toilettes', drinking_water: 'Eau potable',
+    pharmacy: 'Pharmacie', hospital: 'Hôpital', doctors: 'Médecin', clinic: 'Clinique', dentist: 'Dentiste',
+    hotel: 'Hôtel', motel: 'Motel', guest_house: "Chambre d'hôtes", camp_site: 'Camping', caravan_site: 'Aire de camping-car',
+    picnic_site: 'Aire de pique-nique', viewpoint: 'Point de vue', attraction: 'Attraction', museum: 'Musée', information: 'Information',
+    bank: 'Banque', atm: 'Distributeur', post: 'Poste', post_office: 'Poste', police: 'Police', town_hall: 'Mairie',
+    shop: 'Commerce', clothes: 'Vêtements', hardware: 'Bricolage', doityourself: 'Bricolage', car_repair: 'Garage', car: 'Garage',
+    laundry: 'Laverie', library: 'Bibliothèque', school: 'École', college: 'Lycée', place_of_worship: 'Lieu de culte',
+    playground: 'Aire de jeux', park: 'Parc', sports: 'Sport', swimming_pool: 'Piscine', cinema: 'Cinéma', theatre: 'Théâtre',
+    railway: 'Gare', bus: 'Arrêt de bus', airport: 'Aéroport', ferry_terminal: 'Bac / ferry', rest_area: "Aire d'autoroute", services: "Aire de services",
+  };
+  const poiType = (cls, sub) => POI_FR[sub] || POI_FR[cls] || (sub || cls || '').replace(/_/g, ' ');
   const darkMQ = global.matchMedia ? global.matchMedia('(prefers-color-scheme: dark)') : { matches: false, addEventListener() {} };
   const POS = { topleft: 'top-left', topright: 'top-right', bottomleft: 'bottom-left', bottomright: 'bottom-right' };
   let uid = 0;
@@ -94,7 +116,8 @@
     }
     return JSON.parse(JSON.stringify(await styleCache[mode]));
   }
-  const themeMode = () => (darkMQ.matches ? 'nuit' : 'jour');
+  // Fond OpenStreetMap choisi : Liberty (pas de version sombre) ; sinon LaWatture jour / nuit selon le thème
+  const themeMode = () => (getFond() === 'osm' ? 'osm' : (darkMQ.matches ? 'nuit' : 'jour'));
 
   /* -------------------------------- Carte -------------------------------- */
   class LWMap {
@@ -124,9 +147,38 @@
         lastErr = Date.now();
         opts.onError(e && e.error ? e.error.message || String(e.error) : 'erreur carte');
       });
+      // Points d'intérêt (fond OpenStreetMap) : appui -> « poiclick » ; curseur main au survol
+      this.gl.on('click', (e) => {
+        const tg = e.originalEvent && e.originalEvent.target;
+        if (tg && tg.closest && tg.closest('.maplibregl-marker, .maplibregl-popup, .maplibregl-ctrl')) return;
+        if (this._hitsInteractive(e.point)) return;   // une surcouche de l'app (bornes, tracé…) passe avant
+        const f = this._poiAt(e.point);
+        if (!f) return;
+        const p = f.properties || {}, c = f.geometry && f.geometry.coordinates;
+        const ll = (f.geometry && f.geometry.type === 'Point' && c) ? { lat: c[1], lng: c[0] } : { lat: e.lngLat.lat, lng: e.lngLat.lng };
+        this._emit('poiclick', { latlng: ll, name: p['name:fr'] || p.name || p['name:latin'] || '', type: poiType(p.class, p.subclass), cls: p.class, subclass: p.subclass, properties: p });
+      });
+      this.gl.on('mousemove', (e) => { if (this.mode === 'osm') this.gl.getCanvas().style.cursor = this._poiAt(e.point) ? 'pointer' : ''; });
       if (opts.zoomControl !== false) this.gl.addControl(new global.maplibregl.NavigationControl({ showCompass: !!opts.rotate && opts.compass !== false, visualizePitch: false }), 'top-left');
       this.setTheme(this.mode);
       darkMQ.addEventListener('change', () => this.setTheme(themeMode()));
+    }
+
+    /* --- fond : 'lawatture' (jour / nuit automatique) ou 'osm' (points d'intérêt) --- */
+    getFond() { return getFond(); }
+    setFond(f) {
+      try { localStorage.setItem(FOND_KEY, f === 'osm' ? 'osm' : 'lawatture'); } catch (e) {}
+      this.closePopup();
+      this.setTheme(themeMode());
+      this._emit('fondchange', { fond: getFond() });
+      return this;
+    }
+    _poiAt(point) {
+      if (this.mode !== 'osm') return null;
+      const layers = ((this.gl.getStyle() || {}).layers || []).filter((l) => l['source-layer'] === 'poi' && l.type === 'symbol').map((l) => l.id);
+      if (!layers.length) return null;
+      const r = 12, feats = this.gl.queryRenderedFeatures([[point.x - r, point.y - r], [point.x + r, point.y + r]], { layers });
+      return feats.find((f) => f.properties && (f.properties.name || f.properties['name:fr'])) || feats[0] || null;
     }
 
     /* --- style jour/nuit --- */
@@ -215,13 +267,14 @@
     on(types, fn) {
       types.split(/\s+/).forEach((t) => {
         if (!t) return;
-        if (['popupclose', 'themechange', 'styleready', 'error', 'overlayadd', 'overlayremove'].includes(t)) { (this._handlers[t] = this._handlers[t] || []).push(fn); return; }
+        if (['popupclose', 'themechange', 'styleready', 'error', 'overlayadd', 'overlayremove', 'poiclick', 'fondchange'].includes(t)) { (this._handlers[t] = this._handlers[t] || []).push(fn); return; }
         let w = fn;
         if (t === 'click' || t === 'contextmenu' || t === 'dblclick') {
           w = (e) => {
             const tg = e.originalEvent && e.originalEvent.target;
             if (tg && tg.closest && tg.closest('.maplibregl-marker, .maplibregl-popup, .maplibregl-ctrl')) return;
             if (t === 'click' && this._hitsInteractive(e.point)) return;
+            if (t === 'click' && this._poiAt(e.point)) return;   // appui sur un point d'intérêt : géré par « poiclick »
             fn({ latlng: { lat: e.lngLat.lat, lng: e.lngLat.lng }, originalEvent: e.originalEvent, point: e.point });
           };
         }
@@ -270,6 +323,52 @@
     remove() { if (this._map && this._ctl) this._map.gl.removeControl(this._ctl); this._map = null; this._el = null; return this; }
     getContainer() { return this._el || null; }
   }
+  /* Transparence des tracés : un bouton de la taille des autres ; un appui ouvre, à côté, 4 niveaux
+     (100 / 70 / 40 / 15 %) et un curseur fin. Fermeture 3 s après le dernier réglage ou au toucher de
+     la carte. Valeur non mémorisée : 100 % à chaque ouverture de la page. onChange(valeur 0-1). */
+  function opacityControl(map, position, onChange, initial) {
+    let value = initial != null ? initial : 1, pop = null, timer = null, btn = null, lbl = null;
+    const LEVELS = [1, 0.7, 0.4, 0.15];
+    const close = () => { clearTimeout(timer); if (pop) { pop.remove(); pop = null; } if (btn) btn.classList.remove('active-mode'); };
+    const arm = () => { clearTimeout(timer); timer = setTimeout(close, 3000); };
+    const set = (v) => {
+      value = Math.max(0.05, Math.min(1, v));
+      if (lbl) lbl.textContent = Math.round(value * 100);
+      if (pop) { pop.querySelectorAll('.lw-op-lvl').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.v - value) < 0.01)); const r = pop.querySelector('input'); if (r && document.activeElement !== r) r.value = value; }
+      onChange(value);
+    };
+    const open = () => {
+      if (pop) { close(); return; }
+      const box = map.getContainer(), cr = box.getBoundingClientRect(), br = btn.getBoundingClientRect();
+      pop = el('div', 'lw-op-pop', box);
+      stopEvents(pop);
+      const row = el('div', 'lw-op-row', pop);
+      LEVELS.forEach((v) => { const b = el('button', 'lw-op-lvl', row); b.type = 'button'; b.dataset.v = v; b.textContent = Math.round(v * 100) + ' %'; b.onclick = (e) => { e.stopPropagation(); set(v); arm(); }; });
+      const r = el('input', '', pop); r.type = 'range'; r.min = '0.05'; r.max = '1'; r.step = '0.05'; r.value = value; r.setAttribute('aria-label', 'Transparence des tracés');
+      r.oninput = () => { set(parseFloat(r.value)); arm(); };
+      // à droite du bouton s'il est à gauche de la carte, sinon à sa gauche
+      const left = br.left - cr.left < cr.width / 2;
+      pop.style.top = Math.max(4, br.top - cr.top) + 'px';
+      if (left) pop.style.left = (br.right - cr.left + 8) + 'px'; else pop.style.right = (cr.right - br.left + 8) + 'px';
+      btn.classList.add('active-mode');
+      set(value); arm();
+    };
+    map.on('dragstart', close);   // geste de l'utilisateur (pas les recentrages automatiques du guidage)
+    map.on('click', close);
+    const ctl = new Control(position, () => {
+      const g = el('div', 'maplibregl-ctrl-group');
+      btn = el('a', 'lw-op-btn brouter-ctrl-btn', g);
+      btn.title = 'Transparence des tracés'; btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>';
+      lbl = el('span', 'lw-op-val', btn); lbl.textContent = Math.round(value * 100);
+      btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); open(); };
+      return g;
+    });
+    ctl.addTo(map);
+    ctl.setValue = set; ctl.getValue = () => value; ctl.close = close;
+    return ctl;
+  }
+
   function scaleControl(map, position) { map.gl.addControl(new global.maplibregl.ScaleControl({ unit: 'metric', maxWidth: 100 }), POS[position] || 'bottom-left'); }
 
   /* ------------------------------- Popups -------------------------------- */
@@ -432,6 +531,12 @@
       this._layerIds().forEach((id, i) => { if (suffixIndex != null && i !== suffixIndex) return; const L = this._layers[i]; if (this._map.gl.getLayer(id) && L.paint && prop in L.paint) this._map.gl.setPaintProperty(id, prop, v); });
       return this;
     }
+    setFilter(filter, suffixIndex) {
+      this._layers.forEach((l, i) => { if (suffixIndex == null || i === suffixIndex) l.filter = filter; });
+      if (!this._map) return this;
+      this._layerIds().forEach((id, i) => { if ((suffixIndex == null || i === suffixIndex) && this._map.gl.getLayer(id)) this._map.gl.setFilter(id, filter); });
+      return this;
+    }
     bringToFront() { if (!this._map) return this; const b = this._beforeId(); this._layerIds().forEach((id) => { if (this._map.gl.getLayer(id)) this._map.gl.moveLayer(id, b); }); return this; }
     getBounds() {
       const b = new Bounds();
@@ -511,7 +616,7 @@
 
   /* -------------------------------- Export ------------------------------- */
   global.LW = {
-    LZ, STYLES,
+    LZ, STYLES, poiType,
     map: (container, opts) => new LWMap(container, opts),
     latLng, latLngBounds, distance,
     marker: (x, opts) => new Marker(x, opts),
@@ -520,7 +625,7 @@
     circle: (x, opts) => new Circle(x, opts),
     geojson: (opts) => new GeoJSONOverlay(opts),
     control: (position, onAdd) => new Control(position, onAdd),
-    scaleControl,
+    scaleControl, opacityControl,
     el, stopEvents,
     closestPointOnSegment, pointToSegmentDistance,
     themeMode,
