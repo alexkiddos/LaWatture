@@ -258,6 +258,7 @@
     prevViewMode = null;
     renderBar();
     if (typeof km === 'number') {
+      if (isSimulating) simKm = km;   // la simulation repart du point où la trace a été rejointe
       document.getElementById('kmInput').value = Math.round(km);
       updateTraceDisplay(km);
       renderList(km);
