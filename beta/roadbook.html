@@ -1495,7 +1495,7 @@ function initMap() {
         map.invalidateSize();
         map.fitBounds(franceBounds, { padding: [10, 10] });
     });
-    map.on('themechange', (e) => log("CARTE", `Fond de carte ${e.mode === 'nuit' ? 'nuit' : 'jour'} appliqué.`));
+    map.on('themechange', (e) => log("CARTE", `Fond de carte ${e.mode === 'osm' ? 'OpenStreetMap (Liberty)' : e.mode === 'nuit' ? 'nuit' : 'jour'} appliqué.`));
     map.gl.on('sourcedata', (e) => { if (e.sourceId === 'openmaptiles' && e.isSourceLoaded && e.sourceDataType === 'metadata') checkOfflineTripVersion(); });
     map.on('error', (e) => log("CARTE", e.message, true));
 
@@ -1553,6 +1553,46 @@ function initMap() {
             return container;
     });
     map.addControl(CustomActionControls);
+    // Fond de carte : LaWatture (jour / nuit) <-> OpenStreetMap avec points d'intérêt, bascule manuelle
+    map.addControl(LW.control('topright', () => {
+        const g = LW.el('div', 'maplibregl-ctrl-group');
+        const b = LW.el('a', 'brouter-ctrl-btn', g);
+        b.id = 'fondBtn';
+        b.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>';
+        b.onclick = (e) => { e.stopPropagation(); map.setFond(map.getFond() === 'osm' ? 'lawatture' : 'osm'); };
+        return g;
+    }));
+    updateFondBtn();
+    map.on('fondchange', (e) => {
+        updateFondBtn();
+        log("CARTE", e.fond === 'osm' ? "Fond OpenStreetMap : zoomez sur une ville pour voir commerces et services, touchez-en un pour y aller." : "Fond LaWatture rétabli.");
+    });
+    // Point d'intérêt touché (fond OpenStreetMap) : nom, type, distance, et détour avec retour à la trace
+    map.on('poiclick', (e) => {
+        const label = e.name || e.type || "Point d'intérêt";
+        const here = (lastValidLat !== null) ? { lat: lastValidLat, lon: lastValidLng } : (gpxPoints.length ? pointAtKm(positionKm || 0) : null);
+        const el = document.createElement('div');
+        el.className = 'st-popup';
+        el.innerHTML = `<div class="pp-op"><span class="pp-op-name">${escapeHtml(label)}</span></div>`
+            + (e.name && e.type ? `<div class="pp-name">${escapeHtml(e.type)}</div>` : '')
+            + (here ? `<div class="pp-name">≈ ${formatDistKm(distanceHaversine(here.lat, here.lon, e.latlng.lat, e.latlng.lng))} à vol d'oiseau</div>` : '');
+        const row = document.createElement('div');
+        row.className = 'pp-actions';
+        if (gpxPoints.length) {
+            const go = document.createElement('button');
+            go.type = 'button'; go.className = 'pp-btn pp-btn-wide';
+            go.textContent = '↪ Y aller (détour puis retour à la trace)';
+            go.onclick = (ev) => { ev.stopPropagation(); LWDetour.toTarget({ lat: e.latlng.lat, lon: e.latlng.lng, name: label }); };
+            row.appendChild(go);
+        }
+        const nav = document.createElement('a');
+        nav.className = 'pp-btn'; nav.style.cssText = 'display:flex;align-items:center;justify-content:center;text-decoration:none;grid-column:1 / -1;';
+        nav.href = buildGpsNavUrl(e.latlng.lat, e.latlng.lng); nav.target = '_blank'; nav.rel = 'noopener noreferrer';
+        nav.textContent = '📍 Ouvrir dans le GPS';
+        row.appendChild(nav);
+        el.appendChild(row);
+        LW.popup({ className: 'st-leaflet-popup', maxWidth: 230 }).setLatLng(e.latlng).setContent(el).openOn(map);
+    });
     // Petit écran : simulation et vitesse passent dans une colonne à droite (la colonne de gauche restait trop haute)
     if (SMALL_SCREEN) {
         const sim = document.getElementById('simTrackBtn'), spd = document.getElementById('simSpeedBtn');
@@ -1648,6 +1688,14 @@ function nextStageTarget() {
 
 
 // Recadrer : en guidage / simulation, alterne trajet complet <-> jusqu'à la prochaine étape
+function updateFondBtn() {
+    const b = document.getElementById('fondBtn'); if (!b || !mapReady) return;
+    const osm = map.getFond() === 'osm';
+    b.classList.toggle('active-mode', osm);
+    b.title = osm ? 'Fond OpenStreetMap (points d\'intérêt) : revenir au fond LaWatture' : 'Afficher le fond OpenStreetMap (commerces, services, points d\'intérêt)';
+    b.setAttribute('aria-label', b.title);
+}
+
 function handleButton1Click() {
     if (isAutoTrack || isSimulating) {
         const order = nextManeuverAhead() ? ['trip', 'next', 'turn'] : ['trip', 'next'];
@@ -2131,6 +2179,9 @@ const OFFLINE_TRIP_KEY = 'offline_trip';
 const OFFLINE_ZMIN = 6, OFFLINE_ZMAX = 14;
 const OFFLINE_KB_PER_TILE = 25;           // estimation moyenne (campagne ≈ 10-20 Ko, ville jusqu'à 60 Ko)
 const OFFLINE_FONTS = ['Noto Sans Regular', 'Noto Sans Bold', 'Noto Sans Italic'];
+// Fond optionnel OpenStreetMap (Liberty) : mêmes tuiles et polices ; il faut en plus son style et ses icônes
+const OFFLINE_LIBERTY = ['https://tiles.openfreemap.org/styles/liberty'].concat(
+    ['', '@2x'].flatMap(r => ['.json', '.png'].map(x => 'https://tiles.openfreemap.org/sprites/ofm_f384/ofm' + r + x)));
 const OFFLINE_GLYPH_RANGES = ['0-255', '256-511', '8192-8447'];   // latin, accents, ponctuation (’ « » …)
 let offlineTripBusy = false;
 
@@ -2198,7 +2249,7 @@ async function prepareOfflineTrip() {
         await caches.delete(OFFLINE_TRIP_CACHE);
         const cache = await caches.open(OFFLINE_TRIP_CACHE);
         const tileUrls = tiles.map(k => { const [z, x, y] = k.split('/'); return tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y); });
-        const extras = ['https://tiles.openfreemap.org/planet'].concat(OFFLINE_FONTS.flatMap(f =>
+        const extras = ['https://tiles.openfreemap.org/planet'].concat(OFFLINE_LIBERTY, OFFLINE_FONTS.flatMap(f =>
             OFFLINE_GLYPH_RANGES.map(r => glyphTpl.replace('{fontstack}', encodeURIComponent(f)).replace('{range}', r))));
         const all = extras.concat(tileUrls);
         let next = 0, done = 0, failed = 0, bytes = 0, lastUi = 0;

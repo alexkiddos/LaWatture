@@ -572,6 +572,7 @@
     .lw-layers.expanded .lw-layers-panel { display: block; }
     .lw-layers-panel .lw-layers-title { font-size: 11px; color: #666; margin-bottom: 6px; }
     .lw-layers-panel label { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
+    .lw-layers-panel label + .lw-layers-title { margin-top: 8px; }
     .lw-layers-panel input { -webkit-appearance: auto; appearance: auto; margin: 0; }
     .irve-popup .irve-proj { margin-top: 6px; color: #6B6B72; font-size: 11px; }
     .irve-popup .irve-proj b { color: #1f2937; font-size: 12.5px; }
@@ -1270,7 +1271,19 @@
     setSheetState('mid'); // dimensionne carte + sheet maintenant que la carte existe
     const franceBounds = LW.latLngBounds([41.3, -5.2], [51.1, 9.6]);
     requestAnimationFrame(() => { map.invalidateSize(); map.fitBounds(franceBounds, { padding: [10, 10] }); });
-    map.on('themechange', (e) => log('CARTE', `Fond de carte ${e.mode} appliqué.`));
+    map.on('themechange', (e) => log('CARTE', `Fond de carte ${e.mode === 'osm' ? 'OpenStreetMap (Liberty)' : e.mode} appliqué.`));
+    map.on('fondchange', (e) => { if (e.fond === 'osm') showToast("Fond OpenStreetMap : zoomez sur une ville pour voir les commerces et services, puis touchez-en un."); });
+
+    // Point d'intérêt touché (fond OpenStreetMap) : nom, type, et ajout à l'itinéraire comme une borne
+    map.on('poiclick', (e) => {
+      closeAllSuggestions();
+      const label = e.name || e.type || 'Point d\'intérêt';
+      const el = document.createElement('div');
+      el.className = 'irve-popup';
+      el.innerHTML = '<div class="irve-name">' + irveEsc(label) + '</div>' + (e.name && e.type ? '<div class="irve-sub">' + irveEsc(e.type) + '</div>' : '');
+      el.appendChild(makePopupBtn(irveRouteActionLabel(), 'add', () => poiAddToRoute(e.latlng, label)));
+      LW.popup({ maxWidth: 230 }).setLatLng(e.latlng).setContent(el).openOn(map);
+    });
     map.on('error', (e) => log('CARTE', e.message, true));
 
     // Ordre d'empilement des surcouches (z croissant = au-dessus) : péages < tracé < surbrillance péage < bornes IRVE.
@@ -1532,6 +1545,30 @@
       log('IRVE', 'Station ajoutée à l\'itinéraire : ' + label);
       map.closePopup();
     }
+    // Point d'intérêt (fond OpenStreetMap) ajouté à l'itinéraire : même logique que pour une borne, nom repris dans le champ
+    function poiAddToRoute(ll, label) {
+      const latlng = LW.latLng(ll.lat, ll.lng);
+      if (!routePoints.start) setPoint('start', latlng, label);
+      else if (!routePoints.end) setPoint('end', latlng, label);
+      else if (routeIsDisplayed()) {
+        const snap = snapToRoute(latlng);
+        const info = snap ? locateOnRoute(snap) : null;
+        const at = info ? info.insertAt : routePoints.vias.length;
+        insertViaAt(at, latlng);
+        const input = document.getElementById(`via-input-${at}`);
+        if (input) { input.value = label; toggleClearBtn(`via-input-${at}`, `via-clear-${at}`); }
+        map.closePopup();
+        log('CARTE', 'Point d\'intérêt ajouté comme étape : ' + label + (info ? ` (≈ ${fmtDistKm(info.distFromPrev)} après ${info.prevName})` : ''));
+        calculateRoute({ keepView: true });
+        return;
+      } else {
+        addViaPoint(latlng);
+        const i = routePoints.vias.length - 1, input = document.getElementById(`via-input-${i}`);
+        if (input) { input.value = label; toggleClearBtn(`via-input-${i}`, `via-clear-${i}`); }
+      }
+      log('CARTE', 'Point d\'intérêt ajouté à l\'itinéraire : ' + label);
+      map.closePopup();
+    }
     function irvePopup(st) {
       const el = document.createElement('div');
       el.className = 'irve-popup';
@@ -1656,7 +1693,16 @@
       btn.onclick = (e) => { e.preventDefault(); c.classList.add('expanded'); };
       c.addEventListener('mouseleave', () => c.classList.remove('expanded'));   // comme Leaflet sur ordinateur
       const panel = LW.el('div', 'lw-layers-panel', c);
-      LW.el('div', 'lw-layers-title', panel).textContent = 'Fond : LaWatture (jour / nuit automatique)';
+      // Fond de carte : LaWatture (jour / nuit automatique) ou OpenStreetMap (points d'intérêt), au choix
+      LW.el('div', 'lw-layers-title', panel).textContent = 'Fond de carte';
+      [['lawatture', 'LaWatture (jour / nuit auto)'], ['osm', "OpenStreetMap (points d'intérêt)"]].forEach(([val, name]) => {
+        const lab = LW.el('label', '', panel);
+        const rb = LW.el('input', '', lab); rb.type = 'radio'; rb.name = 'lw-fond'; rb.value = val;
+        rb.checked = map.getFond() === val;
+        lab.appendChild(document.createTextNode(name));
+        rb.onchange = () => { if (rb.checked) map.setFond(val); };
+      });
+      LW.el('div', 'lw-layers-title', panel).textContent = 'Surcouches';
       Object.entries(overlayLayers).forEach(([name, layer]) => {
         const lab = LW.el('label', '', panel);
         const cb = LW.el('input', '', lab); cb.type = 'checkbox';

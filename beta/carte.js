@@ -11,12 +11,34 @@
    - Les couches de l'app (tracé, péages, bornes…) sont des sources GeoJSON
      MapLibre ; elles sont réinstallées automatiquement après un changement de
      style (jour/nuit), qui efface toutes les couches.
+   - Fond optionnel « OpenStreetMap » : style Liberty d'OpenFreeMap (mêmes tuiles
+     que le fond LaWatture, donc même cache et même hors-ligne), avec les points
+     d'intérêt. Choix manuel, mémorisé (LW_FOND_KEY), commun aux deux pages.
+     Un appui sur un point d'intérêt émet « poiclick » (et pas « click »).
    ========================================================================== */
 (function (global) {
   'use strict';
 
   const LZ = 1; // zoom « Leaflet » = zoom MapLibre + 1
-  const STYLES = { jour: 'styles/lawatture-jour.json', nuit: 'styles/lawatture-nuit.json' };
+  const STYLES = { jour: 'styles/lawatture-jour.json', nuit: 'styles/lawatture-nuit.json', osm: 'https://tiles.openfreemap.org/styles/liberty' };
+  const FOND_KEY = 'lw_fond';   // 'lawatture' (défaut) | 'osm'
+  function getFond() { try { return localStorage.getItem(FOND_KEY) === 'osm' ? 'osm' : 'lawatture'; } catch (e) { return 'lawatture'; } }
+
+  /* Types de points d'intérêt (schéma OpenMapTiles : class / subclass) en français */
+  const POI_FR = {
+    supermarket: 'Supermarché', convenience: 'Épicerie', grocery: 'Alimentation', bakery: 'Boulangerie', butcher: 'Boucherie',
+    restaurant: 'Restaurant', fast_food: 'Restauration rapide', cafe: 'Café', bar: 'Bar', pub: 'Bar', ice_cream: 'Glacier',
+    fuel: 'Station-service', charging_station: 'Borne de recharge', parking: 'Parking', toilets: 'Toilettes', drinking_water: 'Eau potable',
+    pharmacy: 'Pharmacie', hospital: 'Hôpital', doctors: 'Médecin', clinic: 'Clinique', dentist: 'Dentiste',
+    hotel: 'Hôtel', motel: 'Motel', guest_house: "Chambre d'hôtes", camp_site: 'Camping', caravan_site: 'Aire de camping-car',
+    picnic_site: 'Aire de pique-nique', viewpoint: 'Point de vue', attraction: 'Attraction', museum: 'Musée', information: 'Information',
+    bank: 'Banque', atm: 'Distributeur', post: 'Poste', post_office: 'Poste', police: 'Police', town_hall: 'Mairie',
+    shop: 'Commerce', clothes: 'Vêtements', hardware: 'Bricolage', doityourself: 'Bricolage', car_repair: 'Garage', car: 'Garage',
+    laundry: 'Laverie', library: 'Bibliothèque', school: 'École', college: 'Lycée', place_of_worship: 'Lieu de culte',
+    playground: 'Aire de jeux', park: 'Parc', sports: 'Sport', swimming_pool: 'Piscine', cinema: 'Cinéma', theatre: 'Théâtre',
+    railway: 'Gare', bus: 'Arrêt de bus', airport: 'Aéroport', ferry_terminal: 'Bac / ferry', rest_area: "Aire d'autoroute", services: "Aire de services",
+  };
+  const poiType = (cls, sub) => POI_FR[sub] || POI_FR[cls] || (sub || cls || '').replace(/_/g, ' ');
   const darkMQ = global.matchMedia ? global.matchMedia('(prefers-color-scheme: dark)') : { matches: false, addEventListener() {} };
   const POS = { topleft: 'top-left', topright: 'top-right', bottomleft: 'bottom-left', bottomright: 'bottom-right' };
   let uid = 0;
@@ -94,7 +116,8 @@
     }
     return JSON.parse(JSON.stringify(await styleCache[mode]));
   }
-  const themeMode = () => (darkMQ.matches ? 'nuit' : 'jour');
+  // Fond OpenStreetMap choisi : Liberty (pas de version sombre) ; sinon LaWatture jour / nuit selon le thème
+  const themeMode = () => (getFond() === 'osm' ? 'osm' : (darkMQ.matches ? 'nuit' : 'jour'));
 
   /* -------------------------------- Carte -------------------------------- */
   class LWMap {
@@ -124,9 +147,38 @@
         lastErr = Date.now();
         opts.onError(e && e.error ? e.error.message || String(e.error) : 'erreur carte');
       });
+      // Points d'intérêt (fond OpenStreetMap) : appui -> « poiclick » ; curseur main au survol
+      this.gl.on('click', (e) => {
+        const tg = e.originalEvent && e.originalEvent.target;
+        if (tg && tg.closest && tg.closest('.maplibregl-marker, .maplibregl-popup, .maplibregl-ctrl')) return;
+        if (this._hitsInteractive(e.point)) return;   // une surcouche de l'app (bornes, tracé…) passe avant
+        const f = this._poiAt(e.point);
+        if (!f) return;
+        const p = f.properties || {}, c = f.geometry && f.geometry.coordinates;
+        const ll = (f.geometry && f.geometry.type === 'Point' && c) ? { lat: c[1], lng: c[0] } : { lat: e.lngLat.lat, lng: e.lngLat.lng };
+        this._emit('poiclick', { latlng: ll, name: p['name:fr'] || p.name || p['name:latin'] || '', type: poiType(p.class, p.subclass), cls: p.class, subclass: p.subclass, properties: p });
+      });
+      this.gl.on('mousemove', (e) => { if (this.mode === 'osm') this.gl.getCanvas().style.cursor = this._poiAt(e.point) ? 'pointer' : ''; });
       if (opts.zoomControl !== false) this.gl.addControl(new global.maplibregl.NavigationControl({ showCompass: !!opts.rotate && opts.compass !== false, visualizePitch: false }), 'top-left');
       this.setTheme(this.mode);
       darkMQ.addEventListener('change', () => this.setTheme(themeMode()));
+    }
+
+    /* --- fond : 'lawatture' (jour / nuit automatique) ou 'osm' (points d'intérêt) --- */
+    getFond() { return getFond(); }
+    setFond(f) {
+      try { localStorage.setItem(FOND_KEY, f === 'osm' ? 'osm' : 'lawatture'); } catch (e) {}
+      this.closePopup();
+      this.setTheme(themeMode());
+      this._emit('fondchange', { fond: getFond() });
+      return this;
+    }
+    _poiAt(point) {
+      if (this.mode !== 'osm') return null;
+      const layers = ((this.gl.getStyle() || {}).layers || []).filter((l) => l['source-layer'] === 'poi' && l.type === 'symbol').map((l) => l.id);
+      if (!layers.length) return null;
+      const r = 12, feats = this.gl.queryRenderedFeatures([[point.x - r, point.y - r], [point.x + r, point.y + r]], { layers });
+      return feats.find((f) => f.properties && (f.properties.name || f.properties['name:fr'])) || feats[0] || null;
     }
 
     /* --- style jour/nuit --- */
@@ -215,13 +267,14 @@
     on(types, fn) {
       types.split(/\s+/).forEach((t) => {
         if (!t) return;
-        if (['popupclose', 'themechange', 'styleready', 'error', 'overlayadd', 'overlayremove'].includes(t)) { (this._handlers[t] = this._handlers[t] || []).push(fn); return; }
+        if (['popupclose', 'themechange', 'styleready', 'error', 'overlayadd', 'overlayremove', 'poiclick', 'fondchange'].includes(t)) { (this._handlers[t] = this._handlers[t] || []).push(fn); return; }
         let w = fn;
         if (t === 'click' || t === 'contextmenu' || t === 'dblclick') {
           w = (e) => {
             const tg = e.originalEvent && e.originalEvent.target;
             if (tg && tg.closest && tg.closest('.maplibregl-marker, .maplibregl-popup, .maplibregl-ctrl')) return;
             if (t === 'click' && this._hitsInteractive(e.point)) return;
+            if (t === 'click' && this._poiAt(e.point)) return;   // appui sur un point d'intérêt : géré par « poiclick »
             fn({ latlng: { lat: e.lngLat.lat, lng: e.lngLat.lng }, originalEvent: e.originalEvent, point: e.point });
           };
         }
@@ -511,7 +564,7 @@
 
   /* -------------------------------- Export ------------------------------- */
   global.LW = {
-    LZ, STYLES,
+    LZ, STYLES, poiType,
     map: (container, opts) => new LWMap(container, opts),
     latLng, latLngBounds, distance,
     marker: (x, opts) => new Marker(x, opts),
