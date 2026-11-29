@@ -2424,8 +2424,7 @@ function speak(text) {
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'fr-FR';
         if (voiceVoice) u.voice = voiceVoice;
-        speechSynthesis.cancel();
-        speechSynthesis.speak(u);
+        speechSynthesis.speak(u);   // mis en file : deux manœuvres rapprochées sont annoncées l'une après l'autre
     } catch (e) { log("VOIX", "Synthèse vocale indisponible : " + e.message, true); }
 }
 
@@ -2442,7 +2441,8 @@ function resetVoiceGuidance() { voiceDone = new Map(); }
 
 function voiceGuidance(km, onTrack) {
     if (!VOICE_ON || !onTrack || !roadbookManeuvers.length) return;
-    const idx = roadbookManeuvers.findIndex(m => !m.isDepart && m.km > km + 0.01);
+    // « Continuez sur … » (signe 0) = simple changement de nom de rue : pas annoncé, trop bavard en ville
+    const idx = roadbookManeuvers.findIndex(m => !m.isDepart && m.km > km + 0.01 && (m.sign !== 0 || m.isArrive));
     if (idx < 0) return;
     const m = roadbookManeuvers[idx];
     const dist = m.km - km;
@@ -2457,7 +2457,6 @@ function voiceGuidance(km, onTrack) {
         speak(m.isArrive ? 'Vous arrivez à destination.' : txt);
     } else if (!st.far && dist <= far && dist > near * 1.5) {
         st.far = true;
-        if (m.sign === 0 && !m.isArrive) return;   // « continuer tout droit » : une seule annonce, la proche
         speak('Dans ' + spokenDistance(dist) + ', ' + txt.charAt(0).toLowerCase() + txt.slice(1));
     }
 }
@@ -2468,6 +2467,7 @@ function setVoice(v) {
     sauvegarderReglages();
     if (VOICE_ON) {
         if (!('speechSynthesis' in window)) { log("VOIX", "Synthèse vocale non prise en charge par ce navigateur.", true); return; }
+        speechSynthesis.cancel();
         speak('Annonces vocales activées.');   // appel déclenché par un appui : débloque la synthèse sur iOS
     } else if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
