@@ -1877,6 +1877,7 @@ function toggleAutoTrack() {
 // 220 à 550 : accéléré, pour parcourir un long trajet rapidement.
 const SIM_SPEED_LEVELS = [30, 50, 90, 110, 130, 220, 330, 550];
 let simKm = 0;                 // km de trace simulé (repositionné par detour.js au retour d'un détour)
+let simResumeKm = 0;           // km où reprendre la simulation (arrêt, ou km saisi à la main) ; 0 = début
 let simSpeedKmh = 110;
 
 function simSpeedLabel() { return String(simSpeedKmh); }
@@ -1904,23 +1905,25 @@ function toggleSimulation() {
         if (speedBtn) { speedBtn.style.display = ''; speedBtn.textContent = simSpeedLabel(); }
         navDisplayMode = 'CLOSE';
 
-        if (gpxPoints.length > 0) {
-            resetNavEngine();
-            navSetView([gpxPoints[0].lat, gpxPoints[0].lon], navTargetZoom());
-        }
+        // Reprise là où la simulation s'était arrêtée (ou au km saisi à la main depuis) ; au début sinon
+        const traceEndKm = gpxPoints[gpxPoints.length - 1].km;
+        const startKm = (simResumeKm > 0 && simResumeKm < traceEndKm - 0.05) ? simResumeKm : 0;
+        const p0 = pointAtKm(startKm);
+        resetNavEngine();
+        navSetView([p0.lat, p0.lon], navTargetZoom());
 
         requestWakeLock();
-        log("SIM", "Démarrage de la simulation de trajet...");
+        log("SIM", startKm > 0 ? `Reprise de la simulation au km ${startKm.toFixed(1)} (km 0 dans le champ pour repartir du début).` : "Démarrage de la simulation de trajet...");
         const TICK_MS = 300;
         const kmPerTickPerKmh = (TICK_MS / 1000) / 3600;
-        const traceEndKm = gpxPoints[gpxPoints.length - 1].km;
-        simKm = 0;
+        simKm = startKm;
         simInterval = setInterval(() => {
             // Détour en cours : la simulation roule sur le trajet du détour (detour.js), puis revient sur la trace
             if (window.LWDetour && LWDetour.simTick(kmPerTickPerKmh * simSpeedKmh)) return;
             simKm += kmPerTickPerKmh * simSpeedKmh; // relit la vitesse à chaque tick : effet immédiat sans relancer le timer
             if (simKm >= traceEndKm) {
                 toggleSimulation();
+                simResumeKm = 0;   // fin du tracé : la prochaine simulation repart du début
                 log("SIM", "Simulation terminée (fin du tracé).");
                 return;
             }
@@ -1934,8 +1937,9 @@ function toggleSimulation() {
         if (speedBtn) speedBtn.style.display = 'none';
         releaseWakeLock();
         if(simInterval) clearInterval(simInterval);
+        simResumeKm = (window.LWDetour && LWDetour.active()) ? (positionKm || 0) : simKm;   // point de reprise
         resumeFollow(); resetNorth(); updateOrientBtn();
-        log("SIM", "Simulation arrêtée.");
+        log("SIM", `Simulation arrêtée au km ${simResumeKm.toFixed(1)} : elle reprendra d'ici.`);
     }
     updateTraceDisplay(positionKm || 0, null, true);   // trace effacée derrière le curseur en suivi, entière sinon
 }
@@ -3655,6 +3659,7 @@ function suggestStopsUI() {
 
 function onKmInputChange() {
     const kmVal = parseFloat(document.getElementById('kmInput').value) || 0;
+    if (!isSimulating) simResumeKm = Math.max(0, kmVal);   // la prochaine simulation partira de ce km
     updateTraceDisplay(kmVal, null, true);
     renderList(kmVal);
 }
@@ -3679,6 +3684,7 @@ function handleTraceUpload(event) {
 // upload fichier local, partage Android, ou transmission depuis GeoRouter via localStorage.
 function processTraceContent(content, filename, opts) {
     opts = opts || {};
+    simResumeKm = 0;   // nouvelle trace : la simulation repartira du début
     gpxPoints = [];
     roadbookManeuvers = [];
     importedStops = [];
