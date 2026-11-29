@@ -1563,6 +1563,8 @@ function initMap() {
         return g;
     }));
     updateFondBtn();
+    // Transparence de la trace et du détour : bouton compact, niveaux 100 / 70 / 40 / 15 % + curseur (non mémorisé)
+    LW.opacityControl(map, 'topright', setTraceOpacity, 1);
     map.on('fondchange', (e) => {
         updateFondBtn();
         log("CARTE", e.fond === 'osm' ? "Fond OpenStreetMap : zoomez sur une ville pour voir commerces et services, touchez-en un pour y aller." : "Fond LaWatture rétabli.");
@@ -1634,7 +1636,9 @@ function initMap() {
     map.on('pitch', updateOrientBtn);
 
     log("INIT", "Carte MapLibre initialisée (fond vectoriel OpenFreeMap).");
-    log("ÉCRAN", `${window.innerWidth} × ${window.innerHeight} px CSS, densité ${window.devicePixelRatio}${SMALL_SCREEN ? ' : mise en page petit écran' : ''}.`);
+    let maxTex = '?';
+    try { const c = map.gl.getCanvas(), g = c.getContext('webgl2') || c.getContext('webgl'); if (g) maxTex = g.getParameter(g.MAX_TEXTURE_SIZE); } catch (e) {}
+    log("ÉCRAN", `${window.innerWidth} × ${window.innerHeight} px CSS, densité ${window.devicePixelRatio}, texture max ${maxTex} px${SMALL_SCREEN ? ' : mise en page petit écran' : ''}.`);
     loadOrFetchCommunesDB();
 }
 
@@ -1835,6 +1839,7 @@ function toggleAutoTrack() {
         resumeFollow(); resetNorth(); updateOrientBtn();
         log("GPS", "Suivi live désactivé.");
     }
+    updateTraceDisplay(positionKm || 0, null, true);   // trace effacée derrière le curseur en suivi, entière sinon
 }
 
 // Vitesse de simulation (km/h) : appliquée à la distance parcourue par tick (le tick lui-même reste fixe)
@@ -1902,6 +1907,7 @@ function toggleSimulation() {
         resumeFollow(); resetNorth(); updateOrientBtn();
         log("SIM", "Simulation arrêtée.");
     }
+    updateTraceDisplay(positionKm || 0, null, true);   // trace effacée derrière le curseur en suivi, entière sinon
 }
 
 /* ======================= Moteur de suivi =======================
@@ -2287,45 +2293,105 @@ async function prepareOfflineTrip() {
     }
 }
 
-/* --- Tracé passé / futur : une seule ligne, coloriée par le GPU ---
-   Source GeoJSON avec lineMetrics ; la couleur suit ['line-progress'] (0 au départ, 1 à l'arrivée) avec un
-   palier à la position courante. La coupure passé/futur tombe ainsi exactement sous le pointeur, sans
-   redécouper ni renvoyer la géométrie. line-progress étant proportionnel à la distance en projection
-   Mercator (pas en haversine), la fraction est calculée sur des longueurs Mercator cumulées. */
-const TRACE_PAST_COLOR = 'rgba(22,163,74,0.5)', TRACE_FUTURE_COLOR = '#0B72E7';
-let traceMerc = [], traceMercSrc = null, traceGradKm = -1;
-function traceGradient(frac) {
-    return ['step', ['line-progress'], TRACE_PAST_COLOR, Math.max(0, Math.min(1, frac)), TRACE_FUTURE_COLOR];
-}
-function traceFracAtKm(km) {
-    const n = gpxPoints.length; if (n < 2) return 0;
-    if (traceMercSrc !== gpxPoints || traceMerc.length !== n) {
-        traceMerc = new Float64Array(n); traceMercSrc = gpxPoints;
-        let px = null, py = null, acc = 0;
-        for (let i = 0; i < n; i++) {
-            const p = gpxPoints[i], s = Math.sin(p.lat * Math.PI / 180);
-            const x = (p.lon + 180) / 360, y = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
-            if (px !== null) acc += Math.hypot(x - px, y - py);
-            traceMerc[i] = acc; px = x; py = y;
-        }
+/* --- Affichage de la trace : effacée derrière le curseur en guidage, entière sinon ---
+   Comme les applis de navigation du marché : en suivi GPS ou en simulation, la trace ne montre que ce qu'il
+   reste à rouler (coupée exactement sous le curseur) ; hors suivi et pendant un détour, elle est entière.
+   La coupure se fait sur le GPU (line-gradient sur ['line-progress'], aucun renvoi de géométrie). MapLibre
+   dessine ce dégradé dans une texture plafonnée par le téléphone (souvent 4096-8192 px) qui couvre toute la
+   ligne : sur une trace de 1000 km, la coupure ne pourrait tomber que tous les ~120 m (petits sauts visibles).
+   La trace est donc découpée en tronçons de TRACE_CHUNK_KM, chacun avec son propre line-progress (précision
+   ≈ 1-2 m) : couche « devant » (tronçons suivants, couleur pleine) + couche « courant » (dégradé). On ne
+   change de filtre qu'en passant d'un tronçon au suivant. line-progress étant proportionnel à la distance
+   en projection Mercator, la fraction est calculée sur des longueurs Mercator cumulées. */
+const TRACE_COLOR = '#0B72E7', TRACE_CLEAR = 'rgba(11,114,231,0)', TRACE_CHUNK_KM = 10;
+let traceMerc = [], traceMercSrc = null, traceGradKm = -1, traceChunks = [], traceChunkCur = null, traceErase = null;
+let traceOpacity = 1;   // bouton de transparence (non mémorisé)
+function traceMercInit() {
+    const n = gpxPoints.length;
+    if (traceMercSrc === gpxPoints && traceMerc.length === n) return;
+    traceMerc = new Float64Array(n); traceMercSrc = gpxPoints;
+    let px = null, py = null, acc = 0;
+    for (let i = 0; i < n; i++) {
+        const p = gpxPoints[i], s = Math.sin(p.lat * Math.PI / 180);
+        const x = (p.lon + 180) / 360, y = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+        if (px !== null) acc += Math.hypot(x - px, y - py);
+        traceMerc[i] = acc; px = x; py = y;
     }
-    const total = traceMerc[n - 1]; if (!(total > 0)) return 0;
+}
+// Position Mercator cumulée au km donné (interpolée entre deux points)
+function traceMercAtKm(km) {
+    const n = gpxPoints.length;
     km = Math.max(0, Math.min(km, gpxPoints[n - 1].km));
     const j = Math.max(1, Math.min(firstIdxAfterKm(km), n - 1));
     const a = gpxPoints[j - 1], b = gpxPoints[j], span = b.km - a.km, t = span > 0 ? (km - a.km) / span : 0;
-    return (traceMerc[j - 1] + (traceMerc[j] - traceMerc[j - 1]) * t) / total;
+    return traceMerc[j - 1] + (traceMerc[j] - traceMerc[j - 1]) * t;
 }
-// (cut : conservé pour compatibilité d'appel, la coupure se fait désormais au km exact)
+// Tronçons : [{ i, a, b }] indices de points (le dernier point d'un tronçon est le premier du suivant)
+function buildTraceChunks() {
+    traceMercInit();
+    const n = gpxPoints.length, chunks = [];
+    let a = 0;
+    while (a < n - 1) {
+        let b = firstIdxAfterKm(gpxPoints[a].km + TRACE_CHUNK_KM);
+        b = Math.max(a + 1, Math.min(b, n - 1));
+        chunks.push({ i: chunks.length, a, b, kmA: gpxPoints[a].km, kmB: gpxPoints[b].km });
+        a = b;
+    }
+    return chunks;
+}
+function traceChunksGeoJSON(chunks) {
+    return { type: 'FeatureCollection', features: chunks.map(c => ({ type: 'Feature', properties: { i: c.i },
+        geometry: { type: 'LineString', coordinates: gpxPoints.slice(c.a, c.b + 1).map(p => [p.lon, p.lat]) } })) };
+}
+function makeTraceLayer() {
+    traceChunks = buildTraceChunks();
+    traceChunkCur = null; traceErase = null; traceGradKm = -1;
+    const base = { 'line-width': 4, 'line-opacity': traceOpacity };
+    return LW.geojson({ id: 'trace', before: 'top', z: 400, sourceOpts: { lineMetrics: true }, data: traceChunksGeoJSON(traceChunks),
+        layers: [
+            { suffix: '-ahead', type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { ...base, 'line-color': TRACE_COLOR }, filter: ['>=', ['get', 'i'], 0] },
+            { suffix: '-cur', type: 'line', layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { ...base, 'line-color': TRACE_COLOR, 'line-gradient': ['step', ['line-progress'], TRACE_CLEAR, 0, TRACE_COLOR] }, filter: ['==', ['get', 'i'], -1] },
+        ] });
+}
+function traceChunkAtKm(km) {
+    let lo = 0, hi = traceChunks.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (traceChunks[m].kmA <= km) lo = m; else hi = m - 1; }
+    return traceChunks[lo];
+}
+// Effacement derrière le curseur : en suivi GPS / simulation, hors détour
+function traceShouldErase() { return isNavTracking() && !(window.LWDetour && LWDetour.active()); }
+// (cut : conservé pour compatibilité d'appel)
 function updateTraceDisplay(currentKm, cut, force) {
-    if (gpxPoints.length === 0 || !gpxLineFuture) return;
-    // Recoloriage (coûteux pour le GPU) seulement quand la coupure bouge d'au moins ~1,5 px à l'écran
-    // (≈ 10 m au zoom 14, ≈ 80 m au zoom 11) : invisible en dessous.
+    if (gpxPoints.length < 2 || !gpxLineFuture || !traceChunks.length) return;
+    const erase = traceShouldErase();
+    if (!erase) {
+        if (traceErase !== false || force) {   // trace entière : tous les tronçons dans la couche « devant »
+            gpxLineFuture.setFilter(['>=', ['get', 'i'], 0], 0);
+            gpxLineFuture.setFilter(['==', ['get', 'i'], -1], 1);
+            traceErase = false; traceChunkCur = null; traceGradKm = -1;
+        }
+        return;
+    }
+    const c = traceChunkAtKm(currentKm);
+    if (traceErase !== true || traceChunkCur !== c.i || force) {
+        gpxLineFuture.setFilter(['>', ['get', 'i'], c.i], 0);
+        gpxLineFuture.setFilter(['==', ['get', 'i'], c.i], 1);
+        traceErase = true; traceChunkCur = c.i; traceGradKm = -1;
+    }
+    // Recoloriage seulement quand la coupure bouge d'au moins ~1,5 px à l'écran (invisible en dessous)
     if (!force && traceGradKm >= 0) {
         const lat = gpxPoints[0].lat, mPerPx = mapReady ? 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, map.getZoom()) : 2;
-        if (Math.abs(currentKm - traceGradKm) < Math.max(0.004, 1.5 * mPerPx / 1000)) return;
+        if (Math.abs(currentKm - traceGradKm) < Math.max(0.002, 1.5 * mPerPx / 1000)) return;
     }
     traceGradKm = currentKm;
-    gpxLineFuture.setPaint('line-gradient', traceGradient(traceFracAtKm(currentKm)));
+    const m0 = traceMerc[c.a], m1 = traceMerc[c.b];
+    const frac = m1 > m0 ? (traceMercAtKm(currentKm) - m0) / (m1 - m0) : 0;
+    gpxLineFuture.setPaint('line-gradient', ['step', ['line-progress'], TRACE_CLEAR, Math.max(0, Math.min(1, frac)), TRACE_COLOR], 1);
+}
+function setTraceOpacity(v) {
+    traceOpacity = v;
+    if (gpxLineFuture) gpxLineFuture.setPaint('line-opacity', v);
+    if (window.LWDetour) LWDetour.setOpacity(v);
 }
 
 /* --- Pointeur --- */
@@ -3626,13 +3692,11 @@ function processTraceContent(content, filename, opts) {
     if(gpxPinStart) { map.removeLayer(gpxPinStart); gpxPinStart = null; }
     if(gpxPinEnd) { map.removeLayer(gpxPinEnd); gpxPinEnd = null; }
 
-    const allCoords = gpxPoints.map(p => [p.lat, p.lon]);
 
-    // Une seule ligne : passé (vert translucide) / futur (bleu) coloriés par line-gradient, cf. updateTraceDisplay
-    gpxLineFuture = LW.polyline(allCoords, {id: 'trace-future', before: 'top', z: 400, color: TRACE_FUTURE_COLOR, weight: 4, opacity: 1.0,
-        lineMetrics: true, gradient: traceGradient(0)}).addTo(map);
+    // Trace en tronçons : entière hors suivi, effacée derrière le curseur en guidage (cf. updateTraceDisplay)
+    gpxLineFuture = makeTraceLayer().addTo(map);
     gpxLinePast = null;
-    traceGradKm = -1;
+    updateTraceDisplay(positionKm || 0, null, true);
 
     // Épingles de départ (verte) et d'arrivée (rouge, damier)
     const pinFirst = gpxPoints[0], pinLast = gpxPoints[gpxPoints.length - 1];

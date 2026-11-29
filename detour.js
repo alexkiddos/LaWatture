@@ -57,7 +57,8 @@
   let lastRenderKm = -1, lastRenderMs = 0;
   let simLegKm = 0, simStopTicks = 0, simHandover = false;
   let lineLayer = null, crowLayer = null, targetMarker = null, rejoinMarker = null;
-  let barMode = null;                               // null | 'panel' | 'prompt' (hors détour)
+  let barMode = null;
+  let legOpacity = 0.95;                            // bouton de transparence (roadbook.html : setTraceOpacity)                               // null | 'panel' | 'prompt' (hors détour)
 
   const now = () => Date.now();
   const crowKm = (a, b) => distanceHaversine(a.lat, a.lon, b.lat, b.lon);
@@ -194,7 +195,7 @@
     clearLayers();
     if (!detour) return;
     if (detour.leg) {
-      lineLayer = LW.polyline(detour.leg.pts.map((p) => [p.lat, p.lon]), { id: 'detour-leg', before: 'top', z: 450, color: COLOR, weight: 6, opacity: 0.95, dashArray: [1.4, 1] }).addTo(map);
+      lineLayer = LW.polyline(detour.leg.pts.map((p) => [p.lat, p.lon]), { id: 'detour-leg', before: 'top', z: 450, color: COLOR, weight: 6, opacity: legOpacity, dashArray: [1.4, 1] }).addTo(map);
     }
     if (detour.target) {
       targetMarker = LW.marker([detour.target.lat, detour.target.lon], { html: pinHtml('↪', COLOR), anchor: 'center', zIndex: 1300 }).addTo(map);
@@ -244,6 +245,7 @@
     if (currentViewMode !== 'ROADBOOK') { prevViewMode = currentViewMode; setViewMode('ROADBOOK'); }
     else if (!prevViewMode) prevViewMode = 'ROADBOOK';
     if (mapReady) map.closePopup();
+    updateTraceDisplay(positionKm || 0, null, true);   // pendant un détour, la trace reste entière
   }
 
   function end(reason, km) {
@@ -263,6 +265,7 @@
       updateTraceDisplay(km);
       renderList(km);
     } else renderList();
+    updateTraceDisplay(typeof km === 'number' ? km : (positionKm || 0), null, true);
   }
 
   /* ------------------------------ Lancer un détour ------------------------------ */
@@ -751,5 +754,6 @@
     dismissPrompt: () => { prompting = false; dismissedUntil = now() + 120000; renderBar(); },
     closePanel: () => { barMode = null; renderBar(); },
     setRejoinMode, getRejoinMode: () => REJOIN_MODE,
+    setOpacity: (v) => { legOpacity = 0.95 * v; if (lineLayer) lineLayer.setStyle({ opacity: legOpacity }); },
   };
 })();

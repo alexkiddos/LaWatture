@@ -323,6 +323,52 @@
     remove() { if (this._map && this._ctl) this._map.gl.removeControl(this._ctl); this._map = null; this._el = null; return this; }
     getContainer() { return this._el || null; }
   }
+  /* Transparence des tracés : un bouton de la taille des autres ; un appui ouvre, à côté, 4 niveaux
+     (100 / 70 / 40 / 15 %) et un curseur fin. Fermeture 3 s après le dernier réglage ou au toucher de
+     la carte. Valeur non mémorisée : 100 % à chaque ouverture de la page. onChange(valeur 0-1). */
+  function opacityControl(map, position, onChange, initial) {
+    let value = initial != null ? initial : 1, pop = null, timer = null, btn = null, lbl = null;
+    const LEVELS = [1, 0.7, 0.4, 0.15];
+    const close = () => { clearTimeout(timer); if (pop) { pop.remove(); pop = null; } if (btn) btn.classList.remove('active-mode'); };
+    const arm = () => { clearTimeout(timer); timer = setTimeout(close, 3000); };
+    const set = (v) => {
+      value = Math.max(0.05, Math.min(1, v));
+      if (lbl) lbl.textContent = Math.round(value * 100);
+      if (pop) { pop.querySelectorAll('.lw-op-lvl').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.v - value) < 0.01)); const r = pop.querySelector('input'); if (r && document.activeElement !== r) r.value = value; }
+      onChange(value);
+    };
+    const open = () => {
+      if (pop) { close(); return; }
+      const box = map.getContainer(), cr = box.getBoundingClientRect(), br = btn.getBoundingClientRect();
+      pop = el('div', 'lw-op-pop', box);
+      stopEvents(pop);
+      const row = el('div', 'lw-op-row', pop);
+      LEVELS.forEach((v) => { const b = el('button', 'lw-op-lvl', row); b.type = 'button'; b.dataset.v = v; b.textContent = Math.round(v * 100) + ' %'; b.onclick = (e) => { e.stopPropagation(); set(v); arm(); }; });
+      const r = el('input', '', pop); r.type = 'range'; r.min = '0.05'; r.max = '1'; r.step = '0.05'; r.value = value; r.setAttribute('aria-label', 'Transparence des tracés');
+      r.oninput = () => { set(parseFloat(r.value)); arm(); };
+      // à droite du bouton s'il est à gauche de la carte, sinon à sa gauche
+      const left = br.left - cr.left < cr.width / 2;
+      pop.style.top = Math.max(4, br.top - cr.top) + 'px';
+      if (left) pop.style.left = (br.right - cr.left + 8) + 'px'; else pop.style.right = (cr.right - br.left + 8) + 'px';
+      btn.classList.add('active-mode');
+      set(value); arm();
+    };
+    map.on('dragstart', close);   // geste de l'utilisateur (pas les recentrages automatiques du guidage)
+    map.on('click', close);
+    const ctl = new Control(position, () => {
+      const g = el('div', 'maplibregl-ctrl-group');
+      btn = el('a', 'lw-op-btn brouter-ctrl-btn', g);
+      btn.title = 'Transparence des tracés'; btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = '<svg viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>';
+      lbl = el('span', 'lw-op-val', btn); lbl.textContent = Math.round(value * 100);
+      btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); open(); };
+      return g;
+    });
+    ctl.addTo(map);
+    ctl.setValue = set; ctl.getValue = () => value; ctl.close = close;
+    return ctl;
+  }
+
   function scaleControl(map, position) { map.gl.addControl(new global.maplibregl.ScaleControl({ unit: 'metric', maxWidth: 100 }), POS[position] || 'bottom-left'); }
 
   /* ------------------------------- Popups -------------------------------- */
@@ -485,6 +531,12 @@
       this._layerIds().forEach((id, i) => { if (suffixIndex != null && i !== suffixIndex) return; const L = this._layers[i]; if (this._map.gl.getLayer(id) && L.paint && prop in L.paint) this._map.gl.setPaintProperty(id, prop, v); });
       return this;
     }
+    setFilter(filter, suffixIndex) {
+      this._layers.forEach((l, i) => { if (suffixIndex == null || i === suffixIndex) l.filter = filter; });
+      if (!this._map) return this;
+      this._layerIds().forEach((id, i) => { if ((suffixIndex == null || i === suffixIndex) && this._map.gl.getLayer(id)) this._map.gl.setFilter(id, filter); });
+      return this;
+    }
     bringToFront() { if (!this._map) return this; const b = this._beforeId(); this._layerIds().forEach((id) => { if (this._map.gl.getLayer(id)) this._map.gl.moveLayer(id, b); }); return this; }
     getBounds() {
       const b = new Bounds();
@@ -573,7 +625,7 @@
     circle: (x, opts) => new Circle(x, opts),
     geojson: (opts) => new GeoJSONOverlay(opts),
     control: (position, onAdd) => new Control(position, onAdd),
-    scaleControl,
+    scaleControl, opacityControl,
     el, stopEvents,
     closestPointOnSegment, pointToSegmentDistance,
     themeMode,
