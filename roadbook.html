@@ -1436,11 +1436,12 @@ function initMap() {
 
             let b5 = LW.el('a', 'brouter-ctrl-btn', container);
             b5.id = 'simSpeedBtn';
-            b5.textContent = simSpeedMultiplier + '×';
-            b5.title = "Vitesse de simulation (appui pour changer)";
+            b5.textContent = simSpeedLabel();
+            b5.title = "Vitesse de simulation en km/h (appui pour changer : 30, 50, 90, 110, 130, 220, 330, 550)";
             b5.style.display = 'none';
             b5.style.fontWeight = '700';
-            b5.style.fontSize = '12px';
+            b5.style.fontSize = '11px';
+            b5.style.letterSpacing = '-0.3px';
             b5.onclick = (e) => { e.stopPropagation(); cycleSimSpeed(); };
 
             return container;
@@ -1676,16 +1677,19 @@ function toggleAutoTrack() {
     }
 }
 
-// Multiplicateur de vitesse de simulation : appliqué à la distance parcourue par tick
-// (le tick lui-même reste fixe) pour garder une cadence de rendu stable quel que soit le multiplicateur.
-let simSpeedMultiplier = 1;
-const SIM_SPEED_LEVELS = [1, 2, 3, 5];
+// Vitesse de simulation (km/h) : appliquée à la distance parcourue par tick (le tick lui-même reste fixe)
+// pour garder une cadence de rendu stable. 30 / 50 : ville (zoom serré) ; 90 à 130 : route / autoroute ;
+// 220 à 550 : accéléré, pour parcourir un long trajet rapidement.
+const SIM_SPEED_LEVELS = [30, 50, 90, 110, 130, 220, 330, 550];
+let simSpeedKmh = 110;
 
+function simSpeedLabel() { return String(simSpeedKmh); }
 function cycleSimSpeed() {
-    const idx = SIM_SPEED_LEVELS.indexOf(simSpeedMultiplier);
-    simSpeedMultiplier = SIM_SPEED_LEVELS[(idx + 1) % SIM_SPEED_LEVELS.length];
+    const idx = SIM_SPEED_LEVELS.indexOf(simSpeedKmh);
+    simSpeedKmh = SIM_SPEED_LEVELS[(idx + 1) % SIM_SPEED_LEVELS.length];
     const btn = document.getElementById('simSpeedBtn');
-    if (btn) btn.textContent = simSpeedMultiplier + '×';
+    if (btn) btn.textContent = simSpeedLabel();
+    log("SIM", `Vitesse de simulation : ${simSpeedKmh} km/h.`);
 }
 
 function toggleSimulation() {
@@ -1701,7 +1705,7 @@ function toggleSimulation() {
             return;
         }
         btn.classList.add('active-track');
-        if (speedBtn) { speedBtn.style.display = ''; speedBtn.textContent = simSpeedMultiplier + '×'; }
+        if (speedBtn) { speedBtn.style.display = ''; speedBtn.textContent = simSpeedLabel(); }
         navDisplayMode = 'CLOSE';
 
         if (gpxPoints.length > 0) {
@@ -1711,13 +1715,12 @@ function toggleSimulation() {
 
         requestWakeLock();
         log("SIM", "Démarrage de la simulation de trajet...");
-        const SIM_SPEED_KMH = 110; // vitesse de référence pour le multiplicateur 1×
         const TICK_MS = 300;
-        const kmPerTickBase = (SIM_SPEED_KMH / 3600) * (TICK_MS / 1000);
+        const kmPerTickPerKmh = (TICK_MS / 1000) / 3600;
         const traceEndKm = gpxPoints[gpxPoints.length - 1].km;
         let simKm = 0;
         simInterval = setInterval(() => {
-            simKm += kmPerTickBase * simSpeedMultiplier; // relit le multiplicateur à chaque tick : effet immédiat sans relancer le timer
+            simKm += kmPerTickPerKmh * simSpeedKmh; // relit la vitesse à chaque tick : effet immédiat sans relancer le timer
             if (simKm >= traceEndKm) {
                 toggleSimulation();
                 log("SIM", "Simulation terminée (fin du tracé).");
@@ -1726,7 +1729,7 @@ function toggleSimulation() {
             // Position interpolée sur le tracé + bruit GPS réaliste (±4 m, précision annoncée 6 m) pour tester le lissage
             const pt = pointAtKm(simKm);
             const jit = () => (Math.random() - 0.5) * 8 / 111195;
-            updatePosition(pt.lat + jit(), pt.lon + jit() / Math.cos(pt.lat * Math.PI / 180), null, SIM_SPEED_KMH * simSpeedMultiplier / 3.6, 6);
+            updatePosition(pt.lat + jit(), pt.lon + jit() / Math.cos(pt.lat * Math.PI / 180), null, simSpeedKmh / 3.6, 6);
         }, TICK_MS);
     } else {
         btn.classList.remove('active-track');
