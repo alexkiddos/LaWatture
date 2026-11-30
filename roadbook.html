@@ -1977,7 +1977,7 @@ const NAV_KM_TAU = 400;            // ms : correction vers la position prédite
 const NAV_BLEND_MS = 400;          // ms : raccord quand le pointeur se recolle au tracé
 let navOnTrack = false, navKmShown = null, navKmFix = 0, navKmFixT = 0, navKmSpeed = 0, navBlendFrom = null, navBlendT0 = 0;
 let navZoomTarget = null;          // zoom visé (adaptatif), atteint en douceur image par image
-let navLookK = 0;                  // décalage « regard devant » lissé (fraction de l'écran)
+let navLookK = 0;                  // décalage « regard devant » lissé (0 = curseur au centre, 1 = décalage complet)
 
 function isNavTracking() { return isAutoTrack || isSimulating; }
 /* Feuille du bas en navigation : descendue en position basse au lancement du suivi et au recentrage
@@ -1986,7 +1986,11 @@ function isNavTracking() { return isAutoTrack || isSimulating; }
 function navSheetDown() { if (!isLandscape() && (sheetState === 'mid' || sheetState === 'high')) setSheetState('low'); }
 function onMapInsetChange() {
     if (!isNavTracking() || followPaused) return;
-    if (navDisplayMode === 'CLOSE') startNavTransition();
+    if (navDisplayMode === 'CLOSE') {
+        // La hauteur visible a changé : zoom visé recalculé tout de suite (sinon au prochain fix, après le délai anti-respiration)
+        if (!navUserZooming && navZoomTarget !== null) { navZoomTarget = navTargetZoom(); lastZoomTargetMs = Date.now(); }
+        startNavTransition();
+    }
     else if (navDisplayMode === 'OVERVIEW') applyNavBounds(lastValidLat, lastValidLng, true);
 }
 
@@ -2022,7 +2026,9 @@ function speedZoom(kmh) {
     if (!mapReady) return 16;
     const v = Math.max(kmh == null ? 50 : kmh, 15) / 3.6;                 // m/s (plancher 15 km/h)
     const size = map.getSize();
-    const pxAhead = Math.max(120, size.y / 2 + Math.min(size.x, size.y) * (is3d ? 0.32 : 0.2));
+    // Pixels entre le curseur et le haut de la partie visible (cf. followCenter)
+    const below = navOrient === 'north' ? Math.min(size.x, size.y) * 0.2 : navCursorDrop(size);
+    const pxAhead = Math.max(120, size.y / 2 + below);
     const lat = navShown ? navShown.lat : 46.5;
     const z = Math.log2(156543.03392 * Math.cos(lat * Math.PI / 180) * pxAhead / (v * NAV_LOOK_SEC));
     return Math.max(NAV_ZOOM_MIN, Math.min(NAV_ZOOM_MAX, z)) + (is3d ? NAV_ZOOM_3D_BONUS : 0);
@@ -2079,16 +2085,42 @@ function resumeFollow() {
 // Calcul géographique (et non en pixels) : valable que la carte soit orientée nord ou selon le cap.
 // Carte orientée selon le cap : décalage dans l'axe de la caméra (et non de la flèche), pour que le pointeur
 // reste immobile à l'écran dans les virages. Le décalage s'installe / disparaît en douceur (arrêt ↔ roulage).
-function followCenter(ll, dt) {
+/* Carte orientée selon le cap (2D / 3D) : le curseur est placé à une distance fixe au-dessus de la feuille
+   (poignée), quelle que soit la position de la feuille (cachée / basse / milieu / haute) : écart de
+   NAV_CURSOR_GAP_FRAC de la hauteur visible, borné entre NAV_CURSOR_GAP_MIN et NAV_CURSOR_GAP_MAX px. */
+const NAV_CURSOR_GAP_FRAC = 0.15, NAV_CURSOR_GAP_MIN = 64, NAV_CURSOR_GAP_MAX = 115;
+// Distance écran (px) entre le centre de la partie visible et la position voulue du curseur, en dessous
+function navCursorDrop(size) {
+    const gap = Math.max(NAV_CURSOR_GAP_MIN, Math.min(NAV_CURSOR_GAP_MAX, size.y * NAV_CURSOR_GAP_FRAC));
+    return Math.max(0, size.y / 2 - gap);
+}
+// Distance caméra -> centre (px) de MapLibre = focale de la projection (dépend de la hauteur totale, pas de la marge)
+function navCamDist() {
+    const t = map.gl.transform;
+    if (t && t.cameraToCenterDistance > 0) return t.cameraToCenterDistance;
+    return 0.5 / Math.tan(36.87 * Math.PI / 360) * map.getContainer().clientHeight;
+}
+function followCenter(ll, dt, zoom) {
     const size = map.getSize();
-    const want = (navSpeedKmh !== null && navSpeedKmh < 8) ? 0 : (navOrient === 'heading3d' ? 0.32 : 0.2);
+    const want = (navSpeedKmh !== null && navSpeedKmh < 8) ? 0 : 1;
     navLookK += (want - navLookK) * (1 - Math.exp(-(dt || 16) / 800));
     if (Math.abs(want - navLookK) < 0.001) navLookK = want;
-    const off = Math.min(size.x, size.y) * navLookK;
-    if (!off) return ll;
-    const hDeg = (navOrient !== 'north' && !navFreeBearing) ? navCamBearing : currentArrowRotation;
-    const cosLat = Math.cos(ll.lat * Math.PI / 180), h = hDeg * Math.PI / 180;
-    const d = off * 156543.03392 * cosLat / Math.pow(2, map.getZoom()); // mètres devant le pointeur
+    if (!navLookK) return ll;
+    const z = zoom != null ? zoom : map.getZoom();
+    const cosLat = Math.cos(ll.lat * Math.PI / 180), mpp = 156543.03392 * cosLat / Math.pow(2, z);
+    let d, hDeg;
+    if (navOrient !== 'north' && !navFreeBearing) {
+        // Décalage voulu en pixels écran sous le centre, converti en distance au sol en tenant compte de
+        // l'inclinaison (perspective) : y = L·s·cosθ / (L − s·sinθ)  =>  s = y·L / (L·cosθ + y·sinθ)
+        const y = navCursorDrop(size) * navLookK, L = navCamDist(), th = navCamPitch * Math.PI / 180;
+        const s = y * L / (L * Math.cos(th) + y * Math.sin(th));
+        d = s * mpp; hDeg = navCamBearing;
+    } else {
+        // Nord en haut : décalage dans le sens de la marche (le curseur recule à l'opposé)
+        d = Math.min(size.x, size.y) * 0.2 * navLookK * mpp; hDeg = currentArrowRotation;
+    }
+    if (!d) return ll;
+    const h = hDeg * Math.PI / 180;
     return { lat: ll.lat + d * Math.cos(h) / 111320, lng: ll.lng + d * Math.sin(h) / (111320 * cosLat) };
 }
 
@@ -2594,7 +2626,7 @@ function navFrame(now) {
             else if (dz !== 0) z = navZoomTarget;
         }
         const lookBefore = navLookK;
-        let center = followCenter(navShown, dt);
+        let center = followCenter(navShown, dt, z);
         if (navLookK !== lookBefore) camMoving = true;
         if (navTrans) {   // changement de mode / reprise du suivi : glissement vers la position suivie
             const u = Math.min(1, (now - navTrans.t0) / NAV_TRANS_MS), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;

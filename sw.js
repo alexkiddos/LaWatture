@@ -2,7 +2,7 @@
 // - Met en cache l'app shell pour un fonctionnement hors-ligne
 // - Intercepte les partages Android (Web Share Target API) et les redirige vers Roadbook VE
 
-const CACHE_NAME = 'roadbook-hub-v53';
+const CACHE_NAME = 'roadbook-hub-v54';
 // Carte vectorielle (MapLibre + OpenFreeMap) : cache séparé, conservé d'une version de l'app à l'autre
 // et plafonné en nombre d'entrées (les tuiles s'accumulent à chaque trajet).
 const MAP_CACHE = 'lawatture-carte-v1';
