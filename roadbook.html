@@ -2087,8 +2087,9 @@ function resumeFollow() {
 // reste immobile à l'écran dans les virages. Le décalage s'installe / disparaît en douceur (arrêt ↔ roulage).
 /* Carte orientée selon le cap (2D / 3D) : le curseur est placé à une distance fixe au-dessus de la feuille
    (poignée), quelle que soit la position de la feuille (cachée / basse / milieu / haute) : écart de
-   NAV_CURSOR_GAP_FRAC de la hauteur visible, borné entre NAV_CURSOR_GAP_MIN et NAV_CURSOR_GAP_MAX px. */
-const NAV_CURSOR_GAP_FRAC = 0.15, NAV_CURSOR_GAP_MIN = 64, NAV_CURSOR_GAP_MAX = 115;
+   NAV_CURSOR_GAP_FRAC de la hauteur visible, borné entre NAV_CURSOR_GAP_MIN et NAV_CURSOR_GAP_MAX px. Calé sur Google Maps / Waze :
+   le centre du curseur est à environ une fois et demie sa taille au-dessus du bandeau du bas. */
+const NAV_CURSOR_GAP_FRAC = 0.09, NAV_CURSOR_GAP_MIN = 50, NAV_CURSOR_GAP_MAX = 72;
 // Distance écran (px) entre le centre de la partie visible et la position voulue du curseur, en dessous
 function navCursorDrop(size) {
     const gap = Math.max(NAV_CURSOR_GAP_MIN, Math.min(NAV_CURSOR_GAP_MAX, size.y * NAV_CURSOR_GAP_FRAC));
