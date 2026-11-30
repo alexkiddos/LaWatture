@@ -1651,7 +1651,10 @@
       btn.title = 'Calques';
       btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg>';
       btn.onclick = (e) => { e.preventDefault(); c.classList.add('expanded'); };
-      c.addEventListener('mouseleave', () => c.classList.remove('expanded'));   // comme Leaflet sur ordinateur
+      // Repli auto à la sortie de la souris (ordinateur uniquement). Sur écran tactile, le navigateur émet
+      // un mouseleave émulé juste avant le clic sur la carte : le menu se refermait avant que le clic
+      // ne soit intercepté, et ce clic ajoutait une destination/étape.
+      c.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') c.classList.remove('expanded'); });
       const panel = LW.el('div', 'lw-layers-panel', c);
       // Fond de carte : LaWatture (jour / nuit automatique) ou OpenStreetMap (points d'intérêt), au choix
       LW.el('div', 'lw-layers-title', panel).textContent = 'Fond de carte';
@@ -2170,7 +2173,8 @@
 
         timer = setTimeout(() => {
           const center = map.getCenter();
-          const currentZoom = map.getZoom();
+          // Photon n'accepte qu'un zoom entier (0-18) : MapLibre renvoie un zoom décimal -> erreur 400
+          const currentZoom = Math.max(0, Math.min(18, Math.round(map.getZoom())));
 
           let url = "";
           if (currentGeocoder === 'ban') {
