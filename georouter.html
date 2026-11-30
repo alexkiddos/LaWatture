@@ -528,15 +528,7 @@
     .irve-popup .irve-row { display: inline-flex; align-items: center; gap: 3px; }
     .irve-popup .irve-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid rgba(0,0,0,.35); flex: none; }
     .maplibregl-popup-content:has(.irve-popup) { padding: 8px 10px; border-radius: 10px; }
-    /* Menu des calques (remplace L.control.layers) */
-    .lw-layers .lw-layers-panel { display: none; padding: 10px 12px; font-size: 13px; color: var(--text); min-width: 210px;
-      background: var(--bg); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.18); }
-    .maplibregl-map .maplibregl-ctrl.lw-layers.expanded > a.lw-layers-btn { display: none; }
-    .lw-layers.expanded .lw-layers-panel { display: block; }
-    .lw-layers-panel .lw-layers-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 6px; }
-    .lw-layers-panel label { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
-    .lw-layers-panel label + .lw-layers-title { margin-top: 8px; }
-    .lw-layers-panel input { -webkit-appearance: auto; appearance: auto; margin: 0; accent-color: var(--accent); width: 16px; height: 16px; }
+    /* Menu des calques : style commun .lw-menu (carte.css) */
     .irve-popup .irve-proj { margin-top: 6px; color: #6B6B72; font-size: 11px; }
     .irve-popup .irve-proj b { color: #1f2937; font-size: 12.5px; }
     .irve-popup .pt-popup-add { margin-top: 8px; }
@@ -1063,77 +1055,31 @@
     function sheetHeightsPx() {
       const vh = window.innerHeight;
       return {
-        low: pinnedContentHeight(),
+        low: pinnedContentHeight() + (parseFloat(getComputedStyle(sheet).paddingBottom) || 0),   // + marge de la barre système
         mid: Math.round(vh * 0.52),
         high: Math.max(vh - 4, 0) // la carte est quasi entièrement masquée
       };
     }
 
-    // Le sheet ET la carte se complètent toujours exactement (pas de superposition) :
-    // quand le sheet grandit, la carte rétrécit d'autant. Le buffer de préhension
-    // reste collé juste au-dessus du sheet, quelle que soit sa hauteur.
-    function applySheetHeight(px) {
-      const vh = window.innerHeight;
-      sheet.style.height = px + 'px';
-      mapEl.style.height = Math.max(vh - px, 0) + 'px';
-      sheetDragBuffer.style.bottom = px + 'px';
-      if (mapReady) map.invalidateSize({ pan: false });
-    }
-
+    // Feuille posée sur la carte (carte.js, LW.sheet) : la carte garde tout l'écran, la feuille glisse
+    // par-dessus sans redimensionner la carte ; au repos, la carte tient compte de sa hauteur (marge).
+    const sheetCtl = LW.sheet({
+      el: sheet, handles: [sheetHandleZone, sheetDragBuffer], body: document.getElementById('sheetBody'),
+      heights: sheetHeightsPx, landscape: landscapeMQ, initial: 'mid',
+      map: () => (mapReady ? map : null),
+      noDrag: '.drag-handle, input[type="range"], .suggestion-item',
+      onChange: (st) => { sheetState = st; },
+      onDragStart: () => {
+        ignoreNextMapClick = true; // évite qu'un clic fantôme retombe sur la carte après le geste
+        setTimeout(() => { ignoreNextMapClick = false; }, 400);
+      },
+      // Tap sur la poignée : basse -> milieu -> haute -> basse
+      onTap: (st) => { const order = ['low', 'mid', 'high']; setSheetState(order[(order.indexOf(st) + 1) % order.length]); },
+    });
     function setSheetState(state) {
-      sheetState = state;
-      sheet.dataset.state = state;
-
-      if (isLandscape()) {
-        // En paysage, la largeur du panneau est fixée en CSS (clamp()) : on ne
-        // touche pas à sheet.style.height, on efface juste les valeurs inline
-        // laissées par le mode portrait pour laisser la main au CSS.
-        sheet.style.height = '';
-        mapEl.style.height = '';
-        sheetDragBuffer.style.bottom = '';
-        if (mapReady) requestAnimationFrame(() => map.invalidateSize({ pan: false }));
-        return;
-      }
-
-      applySheetHeight(sheetHeightsPx()[state]);
+      if (isLandscape() && mapReady) requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+      sheetCtl.set(state);
     }
-
-    let sheetDrag = null;
-    function startSheetDrag(e) {
-      e.preventDefault(); // supprime les événements souris de compatibilité générés après un tap tactile
-      ignoreNextMapClick = true; // évite qu'un clic fantôme retombe sur la carte après redimensionnement
-      setTimeout(() => { ignoreNextMapClick = false; }, 400); // sécurité : ne bloque pas un vrai clic ultérieur
-      sheetDrag = { startY: e.clientY, startHeight: sheet.getBoundingClientRect().height, moved: 0 };
-      sheet.classList.add('dragging');
-      e.currentTarget.setPointerCapture(e.pointerId);
-    }
-    sheetHandleZone.addEventListener('pointerdown', startSheetDrag);
-    sheetDragBuffer.addEventListener('pointerdown', startSheetDrag);
-
-    document.addEventListener('pointermove', (e) => {
-      if (!sheetDrag) return;
-      const dy = e.clientY - sheetDrag.startY;
-      sheetDrag.moved = Math.max(sheetDrag.moved, Math.abs(dy));
-      const h = sheetHeightsPx();
-      const newHeight = Math.min(Math.max(sheetDrag.startHeight - dy, h.low), h.high);
-      applySheetHeight(newHeight);
-    });
-
-    document.addEventListener('pointerup', () => {
-      if (!sheetDrag) return;
-      sheet.classList.remove('dragging');
-      if (sheetDrag.moved < 6) {
-        // Tap sur la poignée : fait défiler basse -> milieu -> haute -> basse
-        const order = ['low', 'mid', 'high'];
-        setSheetState(order[(order.indexOf(sheetState) + 1) % order.length]);
-      } else {
-        const currentHeight = sheet.getBoundingClientRect().height;
-        const h = sheetHeightsPx();
-        const nearest = Object.entries(h).sort((a, b) => Math.abs(a[1] - currentHeight) - Math.abs(b[1] - currentHeight))[0][0];
-        setSheetState(nearest);
-      }
-      sheetDrag = null;
-    });
 
     // Taper sur la barre résumé (hors boutons) remonte le sheet en position milieu s'il est en position basse
     sheetSummary.addEventListener('click', (e) => {
@@ -1141,10 +1087,6 @@
       if (sheetState === 'low') setSheetState('mid');
     });
 
-    window.addEventListener('resize', () => setSheetState(sheetState));
-    // Filet de sécurité : certains navigateurs ne redéclenchent pas 'resize' de
-    // façon fiable sur une rotation d'écran ; matchMedia, lui, est garanti.
-    landscapeMQ.addEventListener('change', () => setSheetState(sheetState));
 
     // Réglages avancés (moteur de recherche) repliés par défaut
     document.getElementById('settingsBtn').addEventListener('click', () => {
@@ -1644,20 +1586,18 @@
       "Bornes de recharge < 50 kW (IRVE)": irveLayerLow
     };
 
-    // Menu des calques (fond LaWatture automatique jour/nuit + surcouches à cocher)
+    // Menu des calques (fond LaWatture automatique jour/nuit + surcouches à cocher) : menu commun de carte.js,
+    // refermé par un appui à côté (qui n'ajoute alors pas de point sur la carte), Échap ou un glissement de carte.
+    let layersMenu = null;
     const layerControl = LW.control('topright', () => {
       const c = LW.el('div', 'maplibregl-ctrl-group lw-layers');
       const btn = LW.el('a', 'lw-layers-btn', c);
-      btn.title = 'Calques';
+      btn.title = 'Calques'; btn.setAttribute('aria-label', btn.title);
       btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg>';
-      btn.onclick = (e) => { e.preventDefault(); c.classList.add('expanded'); };
-      // Repli auto à la sortie de la souris (ordinateur uniquement). Sur écran tactile, le navigateur émet
-      // un mouseleave émulé juste avant le clic sur la carte : le menu se refermait avant que le clic
-      // ne soit intercepté, et ce clic ajoutait une destination/étape.
-      c.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') c.classList.remove('expanded'); });
-      const panel = LW.el('div', 'lw-layers-panel', c);
+      const panel = LW.el('div', 'lw-panel');
+      panel.setAttribute('aria-label', 'Calques');
       // Fond de carte : LaWatture (jour / nuit automatique) ou OpenStreetMap (points d'intérêt), au choix
-      LW.el('div', 'lw-layers-title', panel).textContent = 'Fond de carte';
+      LW.el('div', 'lw-menu-title', panel).textContent = 'Fond de carte';
       [['lawatture', 'LaWatture (jour / nuit auto)'], ['osm', "OpenStreetMap (points d'intérêt)"]].forEach(([val, name]) => {
         const lab = LW.el('label', '', panel);
         const rb = LW.el('input', '', lab); rb.type = 'radio'; rb.name = 'lw-fond'; rb.value = val;
@@ -1665,7 +1605,7 @@
         lab.appendChild(document.createTextNode(name));
         rb.onchange = () => { if (rb.checked) map.setFond(val); };
       });
-      LW.el('div', 'lw-layers-title', panel).textContent = 'Surcouches';
+      LW.el('div', 'lw-menu-title', panel).textContent = 'Surcouches';
       Object.entries(overlayLayers).forEach(([name, layer]) => {
         const lab = LW.el('label', '', panel);
         const cb = LW.el('input', '', lab); cb.type = 'checkbox';
@@ -1675,9 +1615,12 @@
           else { map.removeLayer(layer); map._emit('overlayremove', { layer }); }
         };
       });
+      layersMenu = LW.menu(btn, panel);
+      btn.onclick = (e) => { e.preventDefault(); layersMenu.toggle(); };
       return c;
     }).addTo(map);
-    layerControl.collapse = () => { const c = layerControl.getContainer(); if (c) c.classList.remove('expanded'); };
+    layerControl.collapse = () => { if (layersMenu) layersMenu.close(); };
+    map.on('dragstart', () => layerControl.collapse());
 
     // Chargement à la demande : dès que l'utilisateur coche "Routes payantes"
     map.on('overlayadd', (e) => {
@@ -1690,7 +1633,6 @@
       }
     });
 
-    const layerContainer = layerControl.getContainer();
 
     LW.scaleControl(map, 'bottomleft');
 
@@ -1793,12 +1735,6 @@
 
     map.on('click', function(e) {
       closeAllSuggestions();
-
-      if (layerContainer.classList.contains('expanded')) {
-        layerControl.collapse();
-        ignoreNextMapClick = false;
-        return;
-      }
 
       if (ignoreNextMapClick) {
         ignoreNextMapClick = false;

@@ -102,6 +102,85 @@
       e.addEventListener(t, (ev) => ev.stopPropagation(), { passive: true }));
   }
 
+  /* Fermeture d'un menu par un appui à côté : cet appui ne doit pas agir sur la carte (sinon le tap qui
+     referme le menu des calques ajoutait une étape). Les clics carte de l'app sont ignorés jusqu'à cette date. */
+  let swallowUntil = 0;
+  const swallowed = () => Date.now() < swallowUntil;
+  function swallowNextMapClick() {
+    // Jusqu'à la fin de ce tap (doigt levé + 150 ms) : un tap suivant, même rapide, agit normalement
+    swallowUntil = Date.now() + 3000;
+    const eat = (ev) => {
+      const t = ev.target;
+      if (t && t.closest && t.closest('.maplibregl-map') && !t.closest('.maplibregl-ctrl')) { ev.stopPropagation(); ev.preventDefault(); }
+    };
+    const up = () => {
+      document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', up, true);
+      swallowUntil = Date.now() + 150;
+      setTimeout(() => document.removeEventListener('click', eat, true), 150);
+    };
+    document.addEventListener('click', eat, true);
+    document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
+  }
+
+  /* Fermeture « légère » : un appui hors des éléments inside() (ou Échap) appelle onClose. L'appui sur la
+     carte qui ferme est absorbé ; un appui sur un autre bouton de carte agit normalement. */
+  function lightDismiss(inside, onClose) {
+    let on = true;
+    const isIn = (t) => inside().some((e) => e && e.contains(t));
+    const down = (ev) => {
+      if (isIn(ev.target)) return;
+      release();
+      const t = ev.target;
+      if (t && t.closest && t.closest('.maplibregl-map') && !t.closest('.maplibregl-ctrl')) swallowNextMapClick();
+      onClose('outside');
+    };
+    const key = (ev) => { if (ev.key === 'Escape') { release(); onClose('escape'); } };
+    function release() { if (!on) return; on = false; document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key, true); }
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('keydown', key, true);
+    return { release };
+  }
+
+  /* Menu attaché à un bouton de carte : panneau flottant (hors de la carte, au-dessus de tout), placé à côté
+     du bouton, fermé par un appui à côté, Échap, un glissement de la carte ou LW.closeMenus(). */
+  const menus = new Set();
+  function menu(anchor, panel, o = {}) {
+    panel.classList.add('lw-menu');
+    panel.hidden = true;
+    panel.setAttribute('role', o.role || 'dialog');
+    document.body.appendChild(panel);
+    anchor.setAttribute('aria-haspopup', 'true');
+    anchor.setAttribute('aria-expanded', 'false');
+    let ld = null;
+    const place = () => {
+      const r = anchor.getBoundingClientRect(), vw = global.innerWidth, vh = global.innerHeight;
+      panel.style.top = Math.max(8, Math.min(r.top, vh - panel.offsetHeight - 8)) + 'px';
+      if (r.left + r.width / 2 > vw / 2) { panel.style.left = 'auto'; panel.style.right = Math.max(8, vw - r.left + 8) + 'px'; }
+      else { panel.style.right = 'auto'; panel.style.left = Math.min(vw - panel.offsetWidth - 8, r.right + 8) + 'px'; }
+    };
+    const hide = () => { panel.hidden = true; anchor.classList.remove('active-mode'); anchor.setAttribute('aria-expanded', 'false'); if (o.onClose) o.onClose(); };
+    const api = {
+      panel,
+      isOpen: () => !!ld,
+      open() {
+        if (ld) return api;
+        menus.forEach((m) => { if (m !== api && !(o.keep && o.keep(m))) m.close(); });
+        panel.hidden = false; place();
+        anchor.classList.add('active-mode'); anchor.setAttribute('aria-expanded', 'true');
+        ld = lightDismiss(() => [panel, anchor].concat(o.inside ? o.inside() : []), () => { ld = null; hide(); });
+        if (o.onOpen) o.onOpen();
+        return api;
+      },
+      close() { if (ld) { ld.release(); ld = null; hide(); } return api; },
+      toggle() { return ld ? api.close() : api.open(); },
+      place,
+    };
+    menus.add(api);
+    global.addEventListener('resize', () => { if (ld) place(); });
+    return api;
+  }
+  const closeMenus = () => menus.forEach((m) => m.close());
+
   /* ------------------------------- Styles -------------------------------- */
   const styleCache = {};
   async function loadStyle(mode) {
@@ -149,6 +228,7 @@
       });
       // Points d'intérêt (fond OpenStreetMap) : appui -> « poiclick » ; curseur main au survol
       this.gl.on('click', (e) => {
+        if (swallowed()) return;
         const tg = e.originalEvent && e.originalEvent.target;
         if (tg && tg.closest && tg.closest('.maplibregl-marker, .maplibregl-popup, .maplibregl-ctrl')) return;
         if (this._hitsInteractive(e.point)) return;   // une surcouche de l'app (bornes, tracé…) passe avant
@@ -210,7 +290,24 @@
     setZoom(z, o = {}) { (o.animate === false ? this.gl.jumpTo.bind(this.gl) : this.gl.easeTo.bind(this.gl))({ zoom: z - LZ, duration: 250 }); return this; }
     getCenter() { const c = this.gl.getCenter(); return { lat: c.lat, lng: c.lng }; }
     getBounds() { const b = this.gl.getBounds(); return new Bounds([b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]); }
-    getSize() { const c = this.gl.getContainer(); return { x: c.clientWidth, y: c.clientHeight }; }
+    // Taille de la partie visible de la carte (hors feuille du bas posée dessus, cf. setInset)
+    getSize() { const c = this.gl.getContainer(), p = this.gl.getPadding(); return { x: Math.max(0, c.clientWidth - p.left - p.right), y: Math.max(0, c.clientHeight - p.top - p.bottom) }; }
+    /* Marge de la carte occupée par un panneau posé dessus (feuille du bas) : centre, recadrages, suivi GPS
+       et getSize() travaillent sur la partie visible. La vue ne bouge pas à l'écran au changement de marge
+       (le point affiché au nouveau centre devient le centre) ; « insetchange » permet au guidage de recentrer. */
+    getInset() { return { ...this.gl.getPadding() }; }
+    setInset(ins) {
+      const cur = this.gl.getPadding(), c = this.gl.getContainer(), w = c.clientWidth, h = c.clientHeight;
+      const pad = { top: 0, left: 0, right: 0, bottom: 0, ...ins };
+      pad.bottom = Math.max(0, Math.min(pad.bottom, h - pad.top - 60));
+      pad.right = Math.max(0, Math.min(pad.right, w - pad.left - 60));
+      if (['top', 'left', 'right', 'bottom'].every((k) => Math.abs((cur[k] || 0) - pad[k]) < 1)) return this;
+      let center = null;
+      if (w > 0 && h > 0) { try { center = this.gl.unproject([(pad.left + w - pad.right) / 2, (pad.top + h - pad.bottom) / 2]); } catch (e) {} }
+      this.gl.jumpTo(center ? { padding: pad, center } : { padding: pad });
+      this._emit('insetchange', { inset: pad });
+      return this;
+    }
     getContainer() { return this.gl.getContainer(); }
     setView(x, z, o = {}) {
       const opts = { center: toLngLat(x) };
@@ -267,10 +364,11 @@
     on(types, fn) {
       types.split(/\s+/).forEach((t) => {
         if (!t) return;
-        if (['popupclose', 'themechange', 'styleready', 'error', 'overlayadd', 'overlayremove', 'poiclick', 'fondchange'].includes(t)) { (this._handlers[t] = this._handlers[t] || []).push(fn); return; }
+        if (['popupclose', 'themechange', 'styleready', 'error', 'overlayadd', 'overlayremove', 'poiclick', 'fondchange', 'insetchange'].includes(t)) { (this._handlers[t] = this._handlers[t] || []).push(fn); return; }
         let w = fn;
         if (t === 'click' || t === 'contextmenu' || t === 'dblclick') {
           w = (e) => {
+            if (t === 'click' && swallowed()) return;
             const tg = e.originalEvent && e.originalEvent.target;
             if (tg && tg.closest && tg.closest('.maplibregl-marker, .maplibregl-popup, .maplibregl-ctrl')) return;
             if (t === 'click' && this._hitsInteractive(e.point)) return;
@@ -324,44 +422,33 @@
     getContainer() { return this._el || null; }
   }
   /* Transparence des tracés : un bouton de la taille des autres ; un appui ouvre, à côté, 4 niveaux
-     (100 / 70 / 40 / 15 %) et un curseur fin. Fermeture 3 s après le dernier réglage ou au toucher de
-     la carte. Valeur non mémorisée : 100 % à chaque ouverture de la page. onChange(valeur 0-1). */
+     (100 / 70 / 40 / 15 %) et un curseur fin. Menu commun (LW.menu) : fermeture au toucher à côté, Échap
+     ou glissement de la carte. Valeur non mémorisée : 100 % à chaque ouverture de la page. onChange(valeur 0-1). */
   function opacityControl(map, position, onChange, initial) {
-    let value = initial != null ? initial : 1, pop = null, timer = null, btn = null, lbl = null;
+    let value = initial != null ? initial : 1, btn = null, lbl = null, mn = null;
     const LEVELS = [1, 0.7, 0.4, 0.15];
-    const close = () => { clearTimeout(timer); if (pop) { pop.remove(); pop = null; } if (btn) btn.classList.remove('active-mode'); };
-    const arm = () => { clearTimeout(timer); timer = setTimeout(close, 3000); };
-    const set = (v) => {
+    const pop = el('div', 'lw-op-pop');
+    const row = el('div', 'lw-op-row', pop);
+    LEVELS.forEach((v) => { const b = el('button', 'lw-op-lvl', row); b.type = 'button'; b.dataset.v = v; b.textContent = Math.round(v * 100) + ' %'; b.onclick = (e) => { e.stopPropagation(); set(v); }; });
+    const r = el('input', '', pop); r.type = 'range'; r.min = '0.05'; r.max = '1'; r.step = '0.05'; r.value = value; r.setAttribute('aria-label', 'Transparence des tracés');
+    r.oninput = () => set(parseFloat(r.value));
+    function set(v) {
       value = Math.max(0.05, Math.min(1, v));
       if (lbl) lbl.textContent = Math.round(value * 100);
-      if (pop) { pop.querySelectorAll('.lw-op-lvl').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.v - value) < 0.01)); const r = pop.querySelector('input'); if (r && document.activeElement !== r) r.value = value; }
+      pop.querySelectorAll('.lw-op-lvl').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.v - value) < 0.01));
+      if (document.activeElement !== r) r.value = value;
       onChange(value);
-    };
-    const open = () => {
-      if (pop) { close(); return; }
-      const box = map.getContainer(), cr = box.getBoundingClientRect(), br = btn.getBoundingClientRect();
-      pop = el('div', 'lw-op-pop', box);
-      stopEvents(pop);
-      const row = el('div', 'lw-op-row', pop);
-      LEVELS.forEach((v) => { const b = el('button', 'lw-op-lvl', row); b.type = 'button'; b.dataset.v = v; b.textContent = Math.round(v * 100) + ' %'; b.onclick = (e) => { e.stopPropagation(); set(v); arm(); }; });
-      const r = el('input', '', pop); r.type = 'range'; r.min = '0.05'; r.max = '1'; r.step = '0.05'; r.value = value; r.setAttribute('aria-label', 'Transparence des tracés');
-      r.oninput = () => { set(parseFloat(r.value)); arm(); };
-      // à droite du bouton s'il est à gauche de la carte, sinon à sa gauche
-      const left = br.left - cr.left < cr.width / 2;
-      pop.style.top = Math.max(4, br.top - cr.top) + 'px';
-      if (left) pop.style.left = (br.right - cr.left + 8) + 'px'; else pop.style.right = (cr.right - br.left + 8) + 'px';
-      btn.classList.add('active-mode');
-      set(value); arm();
-    };
+    }
+    const close = () => { if (mn) mn.close(); };
     map.on('dragstart', close);   // geste de l'utilisateur (pas les recentrages automatiques du guidage)
-    map.on('click', close);
     const ctl = new Control(position, () => {
       const g = el('div', 'maplibregl-ctrl-group');
       btn = el('a', 'lw-op-btn brouter-ctrl-btn', g);
       btn.title = 'Transparence des tracés'; btn.setAttribute('aria-label', btn.title);
       btn.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>';
       lbl = el('span', 'lw-ctl-badge', btn); lbl.textContent = Math.round(value * 100);
-      btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); open(); };
+      mn = menu(btn, pop, { onOpen: () => set(value) });
+      btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); mn.toggle(); };
       return g;
     });
     ctl.addTo(map);
@@ -393,6 +480,12 @@
       map._setPopup(this); this._map = map; this._p.addTo(map.gl);
       const ce = this.getElement() && this.getElement().querySelector('.maplibregl-popup-content');
       if (ce && this._opts.minWidth) ce.style.minWidth = this._opts.minWidth + 'px';
+      // Point caché sous la feuille du bas : on remonte la carte pour que l'étiquette soit lisible
+      if (this._ll) {
+        const pad = map.gl.getPadding(), H = map.gl.getContainer().clientHeight, pt = map.gl.project(toLngLat(this._ll));
+        const limit = H - pad.bottom - 24;
+        if (pad.bottom > 0 && pt.y > limit) map.gl.panBy([0, pt.y - (pad.top + (H - pad.top - pad.bottom) * 0.6)], { duration: 250 });
+      }
       return this;
     }
     getElement() { return this._p.getElement(); }
@@ -548,7 +641,7 @@
     on(t, fn) {
       if (t !== 'click') return this;
       const c = {
-        w: (e) => { if (c.last === e.originalEvent) return; c.last = e.originalEvent; fn({ latlng: { lat: e.lngLat.lat, lng: e.lngLat.lng }, feature: e.features && e.features[0], originalEvent: e.originalEvent, point: e.point }); },
+        w: (e) => { if (c.last === e.originalEvent || swallowed()) return; c.last = e.originalEvent; fn({ latlng: { lat: e.lngLat.lat, lng: e.lngLat.lng }, feature: e.features && e.features[0], originalEvent: e.originalEvent, point: e.point }); },
         enter: () => { if (this._map) this._map.gl.getCanvas().style.cursor = 'pointer'; },
         leave: () => { if (this._map) this._map.gl.getCanvas().style.cursor = ''; },
       };
@@ -614,6 +707,133 @@
     setRadius(r) { this._r = r; this._update(); return this; }
   }
 
+  /* ------------------------ Feuille du bas (portrait) ------------------------
+     La carte occupe tout l'écran ; la feuille est posée dessus et glisse par translation (aucun resize()
+     de la carte pendant le geste). Au repos, la carte reçoit la hauteur visible de la feuille comme marge
+     (setInset) : centre, recadrages et suivi GPS restent dans la partie visible.
+     o : { el, handles:[…], body, heights() -> {état: px} (doit contenir high), map() -> LWMap|null,
+           landscape (MediaQueryList : panneau latéral, géré par le CSS de la page), initial,
+           onTap(état) (appui sur la poignée), onChange(état), onDragStart(), noDrag (sélecteur) }
+     La variable CSS --lw-sheet-h (sur <html>) suit la partie visible, pour les éléments à garder au-dessus. */
+  function sheet(o) {
+    const el = o.el, root = document.documentElement, mq = o.landscape;
+    let state = o.initial || 'mid', vis = 0, H = 0, drag = null, settleT = null, swallowUntil = 0, ready = false, placed = false;
+    document.body.classList.add('lw-sheet-overlay');
+    const land = () => !!(mq && mq.matches);
+    const setVar = (px) => root.style.setProperty('--lw-sheet-h', Math.round(px) + 'px');
+    const noTrans = (on) => el.classList.toggle('lw-notrans', on);
+    // Hauteur maximale, partie visible obtenue par translation (pas de changement à l'écran)
+    function expand() { H = o.heights().high; el.style.height = H + 'px'; el.style.transform = 'translate3d(0,' + (H - vis) + 'px,0)'; }
+    // Au repos : hauteur = partie visible (la liste défile jusqu'en bas de l'écran), marge de carte à jour
+    function settle() {
+      clearTimeout(settleT); settleT = null;
+      if (drag || land()) return;
+      noTrans(true); el.style.height = vis + 'px'; el.style.transform = 'none'; void el.offsetHeight; noTrans(false);
+      root.classList.remove('lw-sheet-moving');
+      const m = o.map && o.map();
+      if (m) m.setInset({ bottom: vis });
+    }
+    function moveTo(px, animate) {
+      clearTimeout(settleT);
+      noTrans(true); expand(); void el.offsetHeight;
+      root.classList.toggle('lw-sheet-moving', !!animate);
+      vis = px; setVar(px);
+      if (animate) noTrans(false);
+      el.style.transform = 'translate3d(0,' + (H - px) + 'px,0)';
+      if (animate) settleT = setTimeout(settle, 300); else { noTrans(false); settle(); }
+    }
+    function set(st, opt = {}) {
+      state = st; el.dataset.state = st;
+      if (land()) {
+        clearTimeout(settleT);
+        el.style.height = ''; el.style.transform = ''; setVar(0); root.classList.remove('lw-sheet-moving'); placed = false;
+        const m = o.map && o.map();
+        if (m) m.setInset({ bottom: 0 });
+      } else {
+        const hs = o.heights(), px = hs[st] != null ? hs[st] : hs.mid;
+        // Même position (ex. contenu de la position basse remesuré à chaque fix GPS) : rien à animer
+        if (ready && placed && !drag && !settleT && Math.abs(px - vis) < 1) { setVar(vis); const m = o.map && o.map(); if (m) m.setInset({ bottom: vis }); }
+        else { if (!placed) vis = px; moveTo(px, ready && placed && opt.animate !== false); placed = true; }
+      }
+      ready = true;
+      if (o.onChange) o.onChange(st);
+    }
+    /* --- glissement --- */
+    function begin(y) {
+      clearTimeout(settleT); settleT = null;
+      drag = { y0: y, v0: vis, moved: 0, pts: [[performance.now(), y]] };
+      root.classList.add('lw-sheet-dragging'); el.classList.add('dragging');
+      noTrans(true); expand();
+      if (o.onDragStart) o.onDragStart();
+    }
+    function move(y) {
+      const dy = y - drag.y0, hs = o.heights(), min = Math.min.apply(null, Object.values(hs));
+      drag.moved = Math.max(drag.moved, Math.abs(dy));
+      vis = Math.min(Math.max(drag.v0 - dy, min), hs.high);
+      el.style.transform = 'translate3d(0,' + (H - vis) + 'px,0)'; setVar(vis);
+      const now = performance.now();
+      drag.pts.push([now, y]);
+      while (drag.pts.length > 2 && now - drag.pts[0][0] > 100) drag.pts.shift();
+    }
+    function end() {
+      const d = drag; drag = null;
+      root.classList.remove('lw-sheet-dragging'); el.classList.remove('dragging'); noTrans(false);
+      if (d.moved < 6) { if (o.onTap) o.onTap(state); else set(state); return; }
+      swallowUntil = Date.now() + 400;
+      const a = d.pts[0], b = d.pts[d.pts.length - 1];
+      const v = (a[1] - b[1]) / Math.max(16, b[0] - a[0]);   // px/ms, > 0 vers le haut
+      const list = Object.entries(o.heights()).sort((p, q) => p[1] - q[1]);
+      let t;
+      if (Math.abs(v) > 0.4) t = v > 0 ? (list.find((x) => x[1] > vis + 8) || list[list.length - 1]) : (list.slice().reverse().find((x) => x[1] < vis - 8) || list[0]);
+      else t = list.reduce((p, q) => (Math.abs(q[1] - vis) < Math.abs(p[1] - vis) ? q : p));
+      set(t[0]);
+    }
+    (o.handles || []).forEach((h) => {
+      h.addEventListener('pointerdown', (e) => {
+        if (land() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        e.preventDefault();   // pas d'événements souris de compatibilité après un tap
+        try { h.setPointerCapture(e.pointerId); } catch (err) {}
+        begin(e.clientY);
+      });
+      h.addEventListener('pointermove', (e) => { if (drag) move(e.clientY); });
+      h.addEventListener('pointerup', () => { if (drag) end(); });
+      h.addEventListener('pointercancel', () => { if (drag) end(); });
+    });
+    // Liste remontée tout en haut : glisser vers le bas descend la feuille au lieu de bloquer
+    if (o.body) {
+      let t0 = null, mode = null;
+      o.body.addEventListener('touchstart', (e) => {
+        t0 = null; mode = null;
+        if (land() || e.touches.length !== 1 || drag) return;
+        if (o.noDrag && e.target.closest && e.target.closest(o.noDrag)) return;
+        t0 = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }, { passive: true });
+      o.body.addEventListener('touchmove', (e) => {
+        if (!t0) return;
+        const x = e.touches[0].clientX, y = e.touches[0].clientY;
+        if (mode === null) {
+          const dx = x - t0.x, dy = y - t0.y;
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          const lowest = Math.min.apply(null, Object.values(o.heights()));
+          if (Math.abs(dy) > Math.abs(dx) && dy > 0 && o.body.scrollTop <= 0 && vis > lowest + 1) { mode = 'sheet'; begin(t0.y); }
+          else { t0 = null; return; }
+        }
+        e.preventDefault();
+        move(y);
+      }, { passive: false });
+      const stop = () => { if (mode === 'sheet' && drag) end(); t0 = null; mode = null; };
+      o.body.addEventListener('touchend', stop);
+      o.body.addEventListener('touchcancel', stop);
+    }
+    // Pas de clic parasite sur un élément de la feuille juste après un glissement
+    el.addEventListener('click', (e) => { if (Date.now() < swallowUntil) { swallowUntil = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+    const relayout = () => { if (!drag) set(state, { animate: false }); };
+    global.addEventListener('resize', relayout);
+    if (mq && mq.addEventListener) mq.addEventListener('change', () => { relayout(); const m = o.map && o.map(); if (m) requestAnimationFrame(() => m.invalidateSize()); });
+    set(state, { animate: false });   // dimensions initiales (la carte reçoit sa marge dès qu'elle existe)
+    return { set, get: () => state, refresh: () => set(state, { animate: false }), visible: () => vis, dragging: () => !!drag };
+  }
+
   /* -------------------------------- Export ------------------------------- */
   global.LW = {
     LZ, STYLES, poiType,
@@ -627,6 +847,7 @@
     control: (position, onAdd) => new Control(position, onAdd),
     scaleControl, opacityControl,
     el, stopEvents,
+    menu, closeMenus, lightDismiss, sheet,
     closestPointOnSegment, pointToSegmentDistance,
     themeMode,
   };

@@ -856,50 +856,12 @@ function sheetHeightsPx() {
   const vh = window.innerHeight;
   return {
     hidden: sheetHandleZone.offsetHeight, // tiroir caché : seule la poignée reste visible pour le rouvrir
-    low: pinnedContentHeight(),
+    low: pinnedContentHeight() + (parseFloat(getComputedStyle(sheet).paddingBottom) || 0),   // + marge de la barre système
     mid: Math.round(vh * 0.52),
     high: Math.max(vh - 4, 0) // la carte (ou les logs) est quasi entièrement masquée
   };
 }
 
-// Le sheet ET la zone haute (carte OU logs, selon le mode actif) se complètent
-// toujours exactement : quand le sheet grandit, l'autre rétrécit d'autant.
-function applySheetHeight(px) {
-  const vh = window.innerHeight;
-  const topHeight = Math.max(vh - px, 0);
-  sheet.style.height = px + 'px';
-  mapEl.style.height = topHeight + 'px';
-  sheetDragBuffer.style.bottom = px + 'px';
-  // resize() de MapLibre annule le geste en cours (pincement) : seulement si la taille de la carte change vraiment.
-  // (en position basse, la liste se réajuste à chaque mise à jour de position, souvent sans changer de hauteur)
-  const key = mapEl.clientWidth * 100000 + topHeight;
-  if (mapReady && key !== lastMapHeight) { lastMapHeight = key; map.invalidateSize({ pan: false }); }
-}
-let lastMapHeight = -1;
-
-function setSheetState(state) {
-  sheetState = state;
-  sheet.dataset.state = state;
-
-  if (isLandscape()) {
-    // En paysage, la largeur du panneau est fixée en CSS (clamp()) : on ne
-    // touche pas à sheet.style.height, on efface juste les valeurs inline
-    // laissées par le mode portrait pour laisser la main au CSS.
-    sheet.style.height = '';
-    mapEl.style.height = '';
-    sheetDragBuffer.style.bottom = '';
-    // resize() seulement si la carte a vraiment changé de taille (il annule un pincement en cours)
-    if (mapReady) requestAnimationFrame(() => {
-      const key = mapEl.clientWidth * 100000 + mapEl.clientHeight;
-      if (key !== lastMapHeight) { lastMapHeight = key; map.invalidateSize({ pan: false }); }
-    });
-    return;
-  }
-
-  applySheetHeight(sheetHeightsPx()[state]);
-}
-
-let sheetDrag = null;
 let ignoreNextListClick = false;
 document.getElementById('stationsContainer').addEventListener('click', (e) => {
   if (ignoreNextListClick) {
@@ -909,47 +871,34 @@ document.getElementById('stationsContainer').addEventListener('click', (e) => {
   }
 }, true); // capture : intercepte avant les onclick des cartes
 
-function startSheetDrag(e) {
-  e.preventDefault();
-  ignoreNextListClick = true;
-  setTimeout(() => { ignoreNextListClick = false; }, 400); // sécurité si aucun clic ne suit
-  sheetDrag = { startY: e.clientY, startHeight: sheet.getBoundingClientRect().height, moved: 0 };
-  sheet.classList.add('dragging');
-  e.currentTarget.setPointerCapture(e.pointerId);
-}
-sheetHandleZone.addEventListener('pointerdown', startSheetDrag);
-sheetDragBuffer.addEventListener('pointerdown', startSheetDrag);
-
-document.addEventListener('pointermove', (e) => {
-  if (!sheetDrag) return;
-  const dy = e.clientY - sheetDrag.startY;
-  sheetDrag.moved = Math.max(sheetDrag.moved, Math.abs(dy));
-  const h = sheetHeightsPx();
-  const newHeight = Math.min(Math.max(sheetDrag.startHeight - dy, h.hidden), h.high);
-  applySheetHeight(newHeight);
-});
-
-document.addEventListener('pointerup', () => {
-  if (!sheetDrag) return;
-  sheet.classList.remove('dragging');
-  if (sheetDrag.moved < 6) {
-    // Tap sur la poignée : fait défiler basse -> milieu -> haute -> basse
-    // (depuis la position cachée, un tap rouvre en position basse ; on ne cache que par glissement)
+// Feuille posée sur la carte (carte.js, LW.sheet) : la carte garde tout l'écran, la feuille glisse par-dessus
+// sans redimensionner la carte (plus de pincement annulé) ; au repos, la carte tient compte de sa hauteur :
+// le curseur de guidage, les recadrages et les étiquettes restent dans la partie visible.
+const sheetCtl = LW.sheet({
+  el: sheet, handles: [sheetHandleZone, sheetDragBuffer], body: document.getElementById('sheetBody'),
+  heights: sheetHeightsPx, landscape: landscapeMQ, initial: sheetState,
+  map: () => (mapReady ? map : null),
+  noDrag: 'input[type="range"], .soc-stepper-bar, .dz-sug',
+  onChange: (st) => { sheetState = st; },
+  onDragStart: () => {
+    ignoreNextListClick = true;
+    setTimeout(() => { ignoreNextListClick = false; }, 400); // sécurité si aucun clic ne suit
+  },
+  // Tap sur la poignée : basse -> milieu -> haute -> basse (depuis la position cachée : basse ; on ne cache que par glissement)
+  onTap: (st) => {
     const order = ['low', 'mid', 'high'];
-    setSheetState(sheetState === 'hidden' ? 'low' : order[(order.indexOf(sheetState) + 1) % order.length]);
-  } else {
-    const currentHeight = sheet.getBoundingClientRect().height;
-    const h = sheetHeightsPx();
-    const nearest = Object.entries(h).sort((a, b) => Math.abs(a[1] - currentHeight) - Math.abs(b[1] - currentHeight))[0][0];
-    setSheetState(nearest);
-  }
-  sheetDrag = null;
+    setSheetState(st === 'hidden' ? 'low' : order[(order.indexOf(st) + 1) % order.length]);
+  },
 });
-
-window.addEventListener('resize', () => setSheetState(sheetState));
-// Filet de sécurité : certains navigateurs ne redéclenchent pas 'resize' de
-// façon fiable sur une rotation d'écran ; matchMedia, lui, est garanti.
-landscapeMQ.addEventListener('change', () => setSheetState(sheetState));
+let lastMapHeight = -1;
+function setSheetState(state) {
+  if (isLandscape() && mapReady) requestAnimationFrame(() => {
+    // resize() seulement si la carte a vraiment changé de taille (il annule un pincement en cours)
+    const key = mapEl.clientWidth * 100000 + mapEl.clientHeight;
+    if (key !== lastMapHeight) { lastMapHeight = key; map.invalidateSize({ pan: false }); }
+  });
+  sheetCtl.set(state);
+}
 
 let map, gpxLineFuture, gpxLinePast, userMarker, watchId = null, isAutoTrack = false, isSimulating = false, simInterval = null;
 // Orientation de la carte en suivi rapproché (bouton boussole, en guidage ou en simulation) :
@@ -1496,7 +1445,8 @@ function copyLogs() {
 function initMap() {
     map = LW.map('map', { minZoom: 4, maxZoom: 19, rotate: true, pitch: true, compass: false, onError: (m) => log("CARTE", m, true) });
     mapReady = true;
-    setSheetState('mid'); // dimensionne carte/logs + sheet maintenant que la carte existe
+    map.on('insetchange', onMapInsetChange);
+    setSheetState(sheetState); // la carte reçoit la marge de la feuille maintenant qu'elle existe
 
     // Le recadrage doit attendre que le conteneur ait fini son layout (même
     // logique que le bouton recadrage, qui lui fonctionne car exécuté après coup)
@@ -1731,10 +1681,12 @@ function nextStageTarget() {
    Replié par défaut. Ouvert : se replie seul 6 s après la dernière action dans la colonne, ou en touchant /
    déplaçant la carte. Replié, un point bleu sur le bouton signale qu'un bouton caché est actif (simulation en
    cours, fond OpenStreetMap, détour…). Non mémorisé. */
-let burgerOpen = false, burgerTimer = null;
+let burgerOpen = false, burgerDismiss = null;
 const BURGER_ICON = '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 const BURGER_CLOSE = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 function burgerCorner() { return mapReady ? map.getContainer().querySelector('.maplibregl-ctrl-top-right') : null; }
+// Colonne repliée par un appui à côté (absorbé : il n'agit pas sur la carte), Échap ou un glissement de carte.
+// Plus de repli automatique au bout de quelques secondes : la colonne reste ouverte tant qu'on s'en sert.
 function setBurgerOpen(open) {
     const corner = burgerCorner(), b = document.getElementById('burgerBtn');
     if (!corner || !b) return;
@@ -1744,9 +1696,14 @@ function setBurgerOpen(open) {
     b.title = burgerOpen ? 'Replier les boutons' : 'Plus de boutons (fond, transparence, simulation, détour)';
     b.setAttribute('aria-label', b.title);
     b.setAttribute('aria-expanded', burgerOpen ? 'true' : 'false');
-    clearTimeout(burgerTimer);
-    if (!burgerOpen) document.querySelectorAll('.lw-op-pop').forEach(e => e.remove());   // panneau de transparence ouvert
-    if (burgerOpen) burgerTimer = setTimeout(() => setBurgerOpen(false), 6000);
+    if (burgerDismiss) { burgerDismiss.release(); burgerDismiss = null; }
+    if (burgerOpen) {
+        // Les menus ouverts depuis la colonne (transparence) en font partie : les toucher ne replie pas la colonne
+        burgerDismiss = LW.lightDismiss(() => [corner].concat(Array.from(document.querySelectorAll('.lw-menu:not([hidden])'))),
+            () => { burgerDismiss = null; setBurgerOpen(false); });
+    } else {
+        LW.closeMenus();   // panneau de transparence ouvert
+    }
     updateBurgerDot();
 }
 function updateBurgerDot() {
@@ -1759,12 +1716,9 @@ function installBurger() {
     const corner = burgerCorner();
     if (!corner) return;
     setBurgerOpen(false);
-    // Toute action dans la colonne relance le délai de repli
-    corner.addEventListener('pointerdown', () => { if (burgerOpen) { clearTimeout(burgerTimer); burgerTimer = setTimeout(() => setBurgerOpen(false), 6000); } }, true);
     // Point « bouton actif » : suit les changements de classe des boutons de la colonne
     new MutationObserver(updateBurgerDot).observe(corner, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
     map.on('dragstart', () => { if (burgerOpen) setBurgerOpen(false); });
-    map.on('click', () => { if (burgerOpen) setBurgerOpen(false); });
 }
 
 function updateFondBtn() {
@@ -1799,6 +1753,7 @@ function handleButton2Click() {
     if (isAutoTrack || isSimulating) {
         navDisplayMode = 'CLOSE';
         log("MAP", `Retour au Mode Suivi Rapproché (orientation : ${NAV_ORIENT_TEXT[navOrient]}).`);
+        navSheetDown();   // retour en vue de conduite : la feuille redescend avec le recentrage
         navZoomOffset = 0; resumeFollow(); kickNavFrame();
         if (lastValidLat !== null && lastValidLng !== null) {
             navSetView([lastValidLat, lastValidLng], navTargetZoom());
@@ -1892,6 +1847,7 @@ function toggleAutoTrack() {
         btn.classList.add('active-track');
         resetNavEngine();
         navDisplayMode = 'CLOSE';
+        navSheetDown();
         
         if (lastValidLat !== null && lastValidLng !== null) {
             navSetView([lastValidLat, lastValidLng], navTargetZoom());
@@ -1949,6 +1905,7 @@ function toggleSimulation() {
         btn.classList.add('active-track');
         if (speedBtn) { speedBtn.style.display = ''; speedBtn.textContent = simSpeedLabel(); }
         navDisplayMode = 'CLOSE';
+        navSheetDown();
 
         // Reprise là où la simulation s'était arrêtée (ou au km saisi à la main depuis) ; au début sinon
         const traceEndKm = gpxPoints[gpxPoints.length - 1].km;
@@ -2023,6 +1980,15 @@ let navZoomTarget = null;          // zoom visé (adaptatif), atteint en douceur
 let navLookK = 0;                  // décalage « regard devant » lissé (fraction de l'écran)
 
 function isNavTracking() { return isAutoTrack || isSimulating; }
+/* Feuille du bas en navigation : descendue en position basse au lancement du suivi et au recentrage
+   (bouton GPS), jamais ailleurs : entre-temps, on la remonte et la redescend librement. La carte suit la
+   hauteur réelle de la feuille (marge), le curseur reste donc au-dessus d'elle à toute hauteur. */
+function navSheetDown() { if (!isLandscape() && (sheetState === 'mid' || sheetState === 'high')) setSheetState('low'); }
+function onMapInsetChange() {
+    if (!isNavTracking() || followPaused) return;
+    if (navDisplayMode === 'CLOSE') startNavTransition();
+    else if (navDisplayMode === 'OVERVIEW') applyNavBounds(lastValidLat, lastValidLng, true);
+}
 
 function resetNavEngine() {
     resetVoiceGuidance();

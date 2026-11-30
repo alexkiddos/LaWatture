@@ -91,7 +91,8 @@ Les trois pages partagent un même langage visuel :
 
 - **Typographie** : Space Grotesk (titres, chiffres clés) + Inter (texte courant) + JetBrains Mono (logs, données tabulaires)
 - **Thème** automatique selon les préférences système (`prefers-color-scheme`), pas de bouton manuel
-- **Bottom sheet** à 3 positions (basse / milieu / haute) sur GeoRouter et Roadbook VE, glissable ; en paysage, panneau latéral de largeur fixe
+- **Feuille du bas** posée sur la carte (GeoRouter et Roadbook VE, `LW.sheet` dans `carte.js`) : positions basse / milieu / haute (+ cachée dans Roadbook VE), glissement fluide sans redimensionner la carte, geste rapide pour passer à la position suivante, liste remontée en haut → glisser vers le bas descend la feuille. Au repos, la carte reçoit la hauteur de la feuille comme marge : recadrages, étiquettes et curseur de guidage restent dans la partie visible. En navigation, la feuille descend en position basse au lancement du suivi et au recentrage (bouton GPS), et se remonte librement entre-temps. En paysage, panneau latéral de largeur fixe
+- **Menus de carte** (calques, transparence, colonne « burger ») : composant commun (`LW.menu` / `LW.lightDismiss`), fermés par un appui à côté (qui n'agit pas sur la carte), Échap ou un glissement de carte ; plus de repli automatique minuté
 - Logo : pin de navigation + éclair, cohérent sur le filigrane du portail et les icônes PWA
 
 ---
