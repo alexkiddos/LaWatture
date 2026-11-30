@@ -23,8 +23,13 @@
   text-decoration: none; cursor: pointer; line-height: 1; -webkit-tap-highlight-color: transparent;
   font: 700 12px/1 'Space Grotesk', 'Inter', -apple-system, sans-serif; letter-spacing: -.02em;
   transition: background-color .12s, color .12s, border-color .12s, transform .08s; }
-.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > a:hover,
-.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > button:not(:disabled):hover { background: var(--bg, #fff); filter: brightness(0.96); }
+/* Survol : uniquement avec une vraie souris (sur écran tactile, :hover reste collé après le tap), et
+   jamais sur un bouton activé — sinon le fond redevenait blanc/noir sous une icône blanche/noire. */
+@media (hover: hover) {
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > a:not(.active-mode):not(.active-track):not(.follow-paused):hover,
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > button:not(:disabled):not(.active-mode):not(.active-track):not(.follow-paused):hover { background: var(--bg, #fff); filter: brightness(0.96); }
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > :is(.active-mode, .active-track, .follow-paused):hover { filter: brightness(1.08); }
+}
 .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > a:active,
 .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > button:active { transform: scale(.94); }
 .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > :focus-visible { outline: 2px solid var(--accent, #0B72E7); outline-offset: 2px; }
