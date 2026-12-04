@@ -220,7 +220,7 @@ svg.i.sm { width: 18px; height: 18px; }
   </div>
   <h3>Fond de carte</h3>
   <div class="seg" id="segVariant">
-    <button data-v="">Standard</button><button data-v="-carto">Carto</button>
+    <button data-v="">Standard</button><button data-v="-carto">Carto</button><button data-v="liberty">Liberty</button>
   </div>
   <h3>Sources</h3>
   <div class="credits">
@@ -368,21 +368,24 @@ svg.i.sm { width: 18px; height: 18px; }
   let themePref = store.get('theme', 'auto');
   let variant = store.get('variant', '');
   const mode = () => themePref === 'auto' ? (mq.matches ? 'night' : 'day') : themePref;
-  const styleUrl = () => `styles/${mode()}${variant}.json`;
+  // « Liberty » : style officiel d'OpenFreeMap, une seule version (claire), quel que soit le thème
+  const styleUrl = () => variant === 'liberty' ? 'https://tiles.openfreemap.org/styles/liberty' : `styles/${mode()}${variant}.json`;
 
   function setSeg(seg, v) { $$('button', seg).forEach(b => b.classList.toggle('on', b.dataset.v === String(v))); }
   function applyTheme(reloadMap = true) {
     document.body.dataset.theme = mode();
     setSeg($('#segTheme'), themePref);
     setSeg($('#segVariant'), variant);
-    if (reloadMap && map) map.setStyle(styleUrl(), { diff: false });
+    const url = styleUrl();
+    if (reloadMap && map && url !== currentStyle) { currentStyle = url; map.setStyle(url, { diff: false }); }
   }
   mq.addEventListener('change', () => themePref === 'auto' && applyTheme());
 
   // ---------- Carte ----------
+  let currentStyle = styleUrl();
   const start = store.get('view', { center: [-1.47, 49.5], zoom: 9 });
   const map = new maplibregl.Map({
-    container: 'map', style: styleUrl(), center: start.center, zoom: start.zoom,
+    container: 'map', style: currentStyle, center: start.center, zoom: start.zoom,
     attributionControl: false, pitchWithRotate: false, dragRotate: false,
   });
   map.touchZoomRotate.disableRotation();
