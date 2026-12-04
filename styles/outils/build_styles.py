@@ -1,7 +1,7 @@
 """Génère deux styles MapLibre (jour / nuit) pour les tuiles OpenFreeMap,
 dans l'esprit des modes jour/nuit d'A Better Routeplanner (ABRP).
 
-Usage : python3 build.py  -> abrp-day.json, abrp-night.json
+Usage : python3 outils/build_styles.py  -> day.json, night.json
 """
 import json
 
@@ -96,11 +96,11 @@ PALETTES = {
     },
 }
 
-# Sprite des cartouches (make_shields.py). URL absolue pour Maputnik ;
-# dans l'appli on peut passer un chemin relatif : python3 build.py ./styles/abrp-shields
+# Sprite des cartouches (outils/make_shields.py). URL absolue pour Maputnik ;
+# dans l'appli on peut passer un chemin relatif : python3 outils/build_styles.py ./styles/shields
 import sys
 SHIELD_SPRITE = (sys.argv[1] if len(sys.argv) > 1 else
-                 "https://raw.githubusercontent.com/alexkiddos/test/main/styles/abrp-shields")
+                 "https://raw.githubusercontent.com/alexkiddos/test/main/styles/shields")
 
 SRC = "openmaptiles"
 LINE = ["match", ["geometry-type"], ["LineString", "MultiLineString"], True, False]
@@ -385,6 +385,6 @@ def build(mode):
 
 if __name__ == "__main__":
     for mode in PALETTES:
-        with open(f"abrp-{mode}.json", "w") as f:
+        with open(f"{mode}.json", "w") as f:
             json.dump(build(mode), f, indent=2, ensure_ascii=False)
         print("ok", mode, len(build(mode)["layers"]), "layers")

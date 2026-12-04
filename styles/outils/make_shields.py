@@ -3,7 +3,7 @@
 Cartouches étirables (stretchX / stretchY / content) pour icon-text-fit :
 la boîte s'adapte à la longueur du numéro (A 13, D 225A…).
 
-Usage : python3 make_shields.py  -> abrp-shields.json/.png et @2x
+Usage : python3 outils/make_shields.py  -> shields.json/.png et @2x
 """
 import json
 from PIL import Image, ImageDraw
@@ -35,8 +35,8 @@ def build(ratio):
             "content": [3 * ratio, 2 * ratio, 17 * ratio, 16 * ratio],
         }
     suffix = "@2x" if ratio == 2 else ""
-    sheet.save(f"abrp-shields{suffix}.png")
-    with open(f"abrp-shields{suffix}.json", "w") as f:
+    sheet.save(f"shields{suffix}.png")
+    with open(f"shields{suffix}.json", "w") as f:
         json.dump(index, f, indent=1)
 
 
