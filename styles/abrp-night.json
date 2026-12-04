@@ -24,7 +24,7 @@
     },
     {
       "id": "abrp",
-      "url": "https://raw.githubusercontent.com/alexkiddos/test/style-abrp/styles/abrp-shields"
+      "url": "https://raw.githubusercontent.com/alexkiddos/test/main/styles/abrp-shields"
     }
   ],
   "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
