@@ -1,10 +1,17 @@
 # Styles de carte jour / nuit (OpenFreeMap)
 
+**Page d'accueil de démonstration** : `index.html` (MapLibre GL + les styles ci-dessous).
+En ligne : https://alexkiddos.github.io/test/ (si GitHub Pages sert la branche `main`).
+Thème jour / nuit automatique (ou forcé dans le menu ☰), fond Standard ou Carto,
+bornes de recharge réelles d'OpenStreetMap (Overpass), recherche d'adresse (Photon),
+options du trajet et filtres enregistrés dans le navigateur.
+
 Deux styles MapLibre, jour et nuit. Ils utilisent les tuiles, polices et icônes
 d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 
 | Fichier | Rôle |
 |---|---|
+| `index.html` | page d'accueil (carte + feuilles « Options du trajet », « Trouver des bornes », « Filtres ») |
 | `styles/day.json` / `styles/night.json` | styles jour / nuit |
 | `styles/day-carto.json` / `styles/night-carto.json` | variante : tracé coloré des routes d'[openstreetmap-carto-de](https://github.com/giggls/openstreetmap-carto-de) (autoroutes orange à bande centrale jaune, voies rapides roses à bande blanche, nationales roses, D pêche/jaune, rues blanches, chemins colorés) |
 | `styles/shields*.json/png` | sprite des cartouches de routes (rouge A/N, jaune D, vert E) |
