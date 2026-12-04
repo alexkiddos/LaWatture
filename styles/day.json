@@ -3,7 +3,8 @@
   "name": "Jour (OpenFreeMap)",
   "metadata": {
     "maputnik:renderer": "mlgljs",
-    "mode": "day"
+    "mode": "day",
+    "variant": "base"
   },
   "center": [
     -0.3,

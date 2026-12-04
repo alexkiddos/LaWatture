@@ -3,7 +3,8 @@
   "name": "Nuit (OpenFreeMap)",
   "metadata": {
     "maputnik:renderer": "mlgljs",
-    "mode": "night"
+    "mode": "night",
+    "variant": "base"
   },
   "center": [
     -0.3,

@@ -6,6 +6,7 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | Fichier | Rôle |
 |---|---|
 | `styles/day.json` / `styles/night.json` | styles jour / nuit |
+| `styles/day-carto.json` / `styles/night-carto.json` | variante : tracé coloré des routes d'[openstreetmap-carto-de](https://github.com/giggls/openstreetmap-carto-de) (autoroutes orange, nationales roses, D pêche/jaune, rues blanches, chemins colorés) |
 | `styles/shields*.json/png` | sprite des cartouches de routes (rouge A/N, jaune D, vert E) |
 | `styles/outils/build_styles.py` | génère les deux styles (palettes dans `PALETTES`) |
 | `styles/outils/make_shields.py` | génère le sprite des cartouches |
@@ -24,6 +25,8 @@ python3 outils/build_styles.py ./styles/shields       # styles, cartouches en ch
 
 ## Tester dans Maputnik
 
-https://maplibre.org/maputnik/ → **Open** → glisser `styles/day.json` ou `styles/night.json`.
+https://maplibre.org/maputnik/ → **Open** → glisser `styles/day.json`, `styles/night.json`, `styles/day-carto.json` ou `styles/night-carto.json`.
+
+Ou coller dans le champ **Style URL** : `https://raw.githubusercontent.com/alexkiddos/test/main/styles/<fichier>.json`
 
 L'ancienne application qui était dans ce dépôt est conservée dans la branche `ancien-main`.

@@ -138,13 +138,67 @@ ROADS = [
 ]
 
 
+# --- Variante « carto » : tracé des routes d'openstreetmap-carto-de --------
+# Couleurs de style/road-colors-german.mss (https://github.com/giggls/openstreetmap-carto-de) :
+# autoroutes orange, nationales/primaires roses, secondaires pêche,
+# tertiaires jaune pâle, rues blanches, toutes avec liseré plus foncé.
+# La nuit n'existe pas dans carto-de : mêmes teintes, assombries pour le fond nuit.
+CARTO = {
+    "day": {
+        "name": "Jour carto (OpenFreeMap)",
+        "road_motorway": ("#eb7d54", "#eb7d54"), "case_motorway": "#b95331",
+        "road_trunk": ("#e892a2", "#e892a2"), "case_trunk": "#dc2a67",
+        "road_primary": ("#e892a2", "#e892a2"), "case_primary": "#dc2a67",
+        "road_sec": ("#fcd6a4", "#fcd6a4"), "case_sec": "#a06b00",
+        "road_ter": ("#f7fabf", "#f7fabf"), "case_ter": "#707d05",
+        "road_minor": ("#ffffff", "#ffffff"), "case_minor": "#bbbbbb",
+        "road_case": "#bbbbbb",
+        "path_track": "#996600", "path_foot": "#efa9a9", "path_cycle": "#9400d3",
+    },
+    "night": {
+        "name": "Nuit carto (OpenFreeMap)",
+        "road_motorway": ("#c8653f", "#c8653f"), "case_motorway": "#5e2412",
+        "road_trunk": ("#b9707f", "#b9707f"), "case_trunk": "#5e1a30",
+        "road_primary": ("#b9707f", "#b9707f"), "case_primary": "#5e1a30",
+        "road_sec": ("#b8996c", "#b8996c"), "case_sec": "#4a3300",
+        "road_ter": ("#a9ab7c", "#a9ab7c"), "case_ter": "#373d05",
+        "road_minor": ("#5b8288", "#6a9096"), "case_minor": "#1d4a4c",
+        "road_case": "#1d4a4c",
+        "path_track": "#8a6a3a", "path_foot": "#a5787a", "path_cycle": "#9a6fc4",
+    },
+}
+
+CARTO_ROADS = [
+    # id, classes, fill key, case key, minzoom fill, minzoom casing, width, case_width
+    ("minor", ["minor"], "road_minor", "case_minor", 12, 13,
+     z(12, 0.5, 13, 1.5, 14, 3, 16, 7, 20, 24), z(13, 2.5, 14, 4.2, 16, 8.6, 20, 27)),
+    ("tertiary", ["tertiary"], "road_ter", "case_ter", 10, 11,
+     z(10, 0.8, 12, 2, 14, 5, 16, 10, 20, 28), z(11, 2.2, 12, 3.2, 14, 6.6, 16, 12, 20, 31)),
+    ("secondary", ["secondary"], "road_sec", "case_sec", 8, 9,
+     z(8, 0.8, 10, 1.6, 12, 3, 14, 6, 16, 11, 20, 30), z(9, 2, 10, 2.8, 12, 4.4, 14, 7.8, 16, 13, 20, 33)),
+    ("primary", ["primary"], "road_primary", "case_primary", 6, 8,
+     z(6, 0.8, 8, 1.4, 10, 2.2, 12, 3.6, 14, 7, 16, 12, 20, 32), z(8, 2.4, 10, 3.4, 12, 5, 14, 8.8, 16, 14, 20, 35)),
+    ("trunk", ["trunk"], "road_trunk", "case_trunk", 5, 8,
+     z(5, 0.8, 8, 1.6, 10, 2.6, 12, 4, 14, 7.5, 16, 13, 20, 34), z(8, 2.6, 10, 3.8, 12, 5.4, 14, 9.4, 16, 15, 20, 37)),
+    ("motorway", ["motorway"], "road_motorway", "case_motorway", 4, 7,
+     z(4, 0.9, 7, 1.6, 10, 2.8, 12, 4.4, 14, 8, 16, 14, 20, 36), z(7, 2.6, 10, 4, 12, 5.8, 14, 10, 16, 16, 20, 39)),
+]
+
+
 def ramp(pair):
     lo, hi = pair
     return ["interpolate", ["linear"], ["zoom"], 12, lo, 14, hi]
 
 
-def build(mode):
-    c = PALETTES[mode]
+def build(mode, variant=None):
+    c = dict(PALETTES[mode])
+    carto = variant == "carto"
+    if carto:
+        c.update(CARTO[mode])
+        roads = CARTO_ROADS
+    else:
+        roads = [(rid, classes, fill, case, mz, CASE_MZ, w, cw)
+                 for rid, classes, fill, case, mz, w, cw in ROADS]
     L = []
 
     def add(layer):
@@ -212,11 +266,17 @@ def build(mode):
         prefix = {"tunnel": "tunnel_", "bridge": "bridge_", None: "road_"}[brunnel]
 
         # chemins / service
+        if carto:
+            path_color = ["case", ["==", ["get", "class"], "track"], c["path_track"],
+                          ["match", ["get", "subclass"], ["cycleway"], c["path_cycle"],
+                           c["path_foot"]]]
+        else:
+            path_color = c["path"]
         add({"id": f"{prefix}path", "type": "line", "source-layer": "transportation",
              "minzoom": 14,
              "filter": ["all", LINE, bfilter, cls("path", "track")],
              "layout": {"line-cap": "round", "line-join": "round"},
-             "paint": {"line-color": c["path"], "line-opacity": op,
+             "paint": {"line-color": path_color, "line-opacity": op,
                        "line-dasharray": [1.5, 1.5],
                        "line-width": z(14, 0.6, 18, 2.5, base=1.2)}})
         add({"id": f"{prefix}service_casing", "type": "line", "source-layer": "transportation",
@@ -226,9 +286,9 @@ def build(mode):
                        "line-width": z(14, 1.5, 16, 4, 20, 14)}})
 
         # casings (du plus petit au plus gros)
-        for rid, classes, fill, case, mz, w, cw in ROADS:
+        for rid, classes, fill, case, mz, cmz, w, cw in roads:
             add({"id": f"{prefix}{rid}_casing", "type": "line", "source-layer": "transportation",
-                 "minzoom": CASE_MZ,
+                 "minzoom": cmz,
                  "filter": ["all", LINE, bfilter, cls(*classes)],
                  "layout": {"line-cap": "butt" if brunnel else "round", "line-join": "round"},
                  "paint": {"line-color": c[case], "line-opacity": op, "line-width": cw,
@@ -240,7 +300,7 @@ def build(mode):
              "paint": {"line-color": c["road_minor"][1], "line-opacity": op,
                        "line-width": z(14, 0.8, 16, 2.5, 20, 11)}})
 
-        for rid, classes, fill, case, mz, w, cw in ROADS:
+        for rid, classes, fill, case, mz, cmz, w, cw in roads:
             color = ramp(c[fill])
             add({"id": f"{prefix}{rid}", "type": "line", "source-layer": "transportation",
                  "minzoom": mz, "filter": ["all", LINE, bfilter, cls(*classes)],
@@ -372,7 +432,7 @@ def build(mode):
         "version": 8,
         "name": c["name"],
         "metadata": {"maputnik:renderer": "mlgljs",
-                     "mode": mode},
+                     "mode": mode, "variant": variant or "base"},
         "center": [-0.3, 49.14],
         "zoom": 9.71,
         "sources": {SRC: {"type": "vector", "url": f"{OFM}/planet"}},
@@ -384,7 +444,9 @@ def build(mode):
 
 
 if __name__ == "__main__":
-    for mode in PALETTES:
-        with open(f"{mode}.json", "w") as f:
-            json.dump(build(mode), f, indent=2, ensure_ascii=False)
-        print("ok", mode, len(build(mode)["layers"]), "layers")
+    for variant, suffix in ((None, ""), ("carto", "-carto")):
+        for mode in PALETTES:
+            style = build(mode, variant)
+            with open(f"{mode}{suffix}.json", "w") as f:
+                json.dump(style, f, indent=2, ensure_ascii=False)
+            print("ok", f"{mode}{suffix}.json", len(style["layers"]), "layers")
