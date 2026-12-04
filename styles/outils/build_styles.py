@@ -154,6 +154,8 @@ CARTO = {
         "road_minor": ("#ffffff", "#ffffff"), "case_minor": "#bbbbbb",
         "road_case": "#bbbbbb",
         "path_track": "#996600", "path_foot": "#efa9a9", "path_cycle": "#9400d3",
+        # bande centrale (::overlay de roads.mss) : jaune sur autoroutes, blanche sur voies rapides
+        "overlay_motorway": "#f6e856", "overlay_trunk": "#f6f6f6",
     },
     "night": {
         "name": "Nuit carto (OpenFreeMap)",
@@ -165,6 +167,7 @@ CARTO = {
         "road_minor": ("#5b8288", "#6a9096"), "case_minor": "#1d4a4c",
         "road_case": "#1d4a4c",
         "path_track": "#8a6a3a", "path_foot": "#a5787a", "path_cycle": "#9a6fc4",
+        "overlay_motorway": "#d9c64e", "overlay_trunk": "#d6dcdd",
     },
 }
 
@@ -306,6 +309,17 @@ def build(mode, variant=None):
                  "minzoom": mz, "filter": ["all", LINE, bfilter, cls(*classes)],
                  "layout": {"line-cap": "round", "line-join": "round"},
                  "paint": {"line-color": color, "line-opacity": op, "line-width": w}})
+
+        # Bande centrale des autoroutes (jaune) et voies rapides (blanche), hors bretelles,
+        # comme le ::overlay d'openstreetmap-carto-de
+        if carto:
+            for rid, key, mz in (("trunk", "overlay_trunk", 9), ("motorway", "overlay_motorway", 9)):
+                add({"id": f"{prefix}{rid}_overlay", "type": "line", "source-layer": "transportation",
+                     "minzoom": mz,
+                     "filter": ["all", LINE, bfilter, cls(rid), ["!=", ["get", "ramp"], 1]],
+                     "layout": {"line-cap": "round", "line-join": "round"},
+                     "paint": {"line-color": c[key], "line-opacity": op,
+                               "line-width": z(9, 0.7, 11, 1, 13, 1.4, 14, 2, 16, 3.6, 20, 9)}})
 
         # rail
         if brunnel != "tunnel":
