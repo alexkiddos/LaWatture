@@ -1,7 +1,7 @@
-# Styles de carte façon ABRP (OpenFreeMap)
+# Styles de carte jour / nuit (OpenFreeMap)
 
-Deux styles MapLibre, jour et nuit, inspirés d'A Better Routeplanner. Ils utilisent les tuiles,
-polices et icônes d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
+Deux styles MapLibre, jour et nuit. Ils utilisent les tuiles, polices et icônes
+d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 
 | Fichier | Rôle |
 |---|---|
