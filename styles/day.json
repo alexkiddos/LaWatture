@@ -1,9 +1,8 @@
 {
   "version": 8,
-  "name": "ABRP Day (OpenFreeMap)",
+  "name": "Jour (OpenFreeMap)",
   "metadata": {
     "maputnik:renderer": "mlgljs",
-    "inspiration": "ABRP day/night",
     "mode": "day"
   },
   "center": [
@@ -23,7 +22,7 @@
       "url": "https://tiles.openfreemap.org/sprites/ofm_f384/ofm"
     },
     {
-      "id": "abrp",
+      "id": "shields",
       "url": "https://raw.githubusercontent.com/alexkiddos/test/main/styles/shields"
     }
   ],
@@ -4378,10 +4377,10 @@
             ]
           ],
           "D",
-          "abrp:shield-yellow",
+          "shields:shield-yellow",
           "E",
-          "abrp:shield-green",
-          "abrp:shield-red"
+          "shields:shield-green",
+          "shields:shield-red"
         ],
         "icon-rotation-alignment": "viewport",
         "icon-text-fit": "both",
@@ -4817,10 +4816,10 @@
             ]
           ],
           "D",
-          "abrp:shield-yellow",
+          "shields:shield-yellow",
           "E",
-          "abrp:shield-green",
-          "abrp:shield-red"
+          "shields:shield-green",
+          "shields:shield-red"
         ],
         "icon-rotation-alignment": "viewport",
         "icon-text-fit": "both",
@@ -5257,10 +5256,10 @@
             ]
           ],
           "D",
-          "abrp:shield-yellow",
+          "shields:shield-yellow",
           "E",
-          "abrp:shield-green",
-          "abrp:shield-red"
+          "shields:shield-green",
+          "shields:shield-red"
         ],
         "icon-rotation-alignment": "viewport",
         "icon-text-fit": "both",

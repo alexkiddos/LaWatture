@@ -1,5 +1,5 @@
 """Génère deux styles MapLibre (jour / nuit) pour les tuiles OpenFreeMap,
-dans l'esprit des modes jour/nuit d'A Better Routeplanner (ABRP).
+avec une palette jour et une palette nuit.
 
 Usage : python3 outils/build_styles.py  -> day.json, night.json
 """
@@ -7,13 +7,13 @@ import json
 
 OFM = "https://tiles.openfreemap.org"
 
-# Couleurs relevées sur des captures d'ABRP (jour / nuit), puis extrapolées
+# Couleurs relevées sur des captures de référence (jour / nuit), puis extrapolées
 # pour les zooms rue que les captures ne montrent pas.
 # Routes : (couleur zoom faible, couleur zoom fort). En dessous de z13 les
-# routes sont de simples traits fins sans bordure, comme dans ABRP.
+# routes sont de simples traits fins sans bordure.
 PALETTES = {
     "day": {
-        "name": "ABRP Day (OpenFreeMap)",
+        "name": "Jour (OpenFreeMap)",
         "background": "#d7e7c4",      # terre vert sauge
         "residential": "#eaeaea",
         "residential_op": (0.8, 0.95),
@@ -54,7 +54,7 @@ PALETTES = {
         "shield_e_bg": "#2e8b57",
     },
     "night": {
-        "name": "ABRP Night (OpenFreeMap)",
+        "name": "Nuit (OpenFreeMap)",
         "background": "#296868",      # terre bleu-vert
         "residential": "#08504c",
         "residential_op": (0.45, 0.7),
@@ -120,7 +120,7 @@ def cls(*values):
     return ["match", ["get", "class"], list(values), True, False]
 
 
-# Largeurs : traits fins jusqu'à z12 (look ABRP), puis routes "pleines"
+# Largeurs : traits fins jusqu'à z12 (look épuré), puis routes "pleines"
 # avec bordure à partir de z13.
 CASE_MZ = 12.5
 ROADS = [
@@ -300,7 +300,7 @@ def build(mode):
          "layout": {"symbol-placement": "line", "text-field": NAME_LOCAL, "text-font": FONT_R,
                     "text-size": z(12, 10.5, 18, 14, base=1), "text-rotation-alignment": "map"},
          "paint": {"text-color": c["road_label"], **halo}})
-    # Cartouches de numéros de route, codes couleur français comme ABRP :
+    # Cartouches de numéros de route, codes couleur français :
     # A/N (autoroutes, nationales) rouge, D (départementales) jaune,
     # E (européennes) vert. Le sprite OpenFreeMap n'a pas de cartouche
     # colorée : on la simule avec un halo épais autour d'un texte gras.
@@ -314,8 +314,8 @@ def build(mode):
     first = ["upcase", ["slice", ref, 0, 1]]
     shield_bg = ["match", first, "D", c["shield_d_bg"], "E", c["shield_e_bg"], c["shield_bg"]]
     shield_fg = ["match", first, "D", c["shield_d_text"], c["shield_text"]]
-    shield_icon = ["match", first, "D", "abrp:shield-yellow", "E", "abrp:shield-green",
-                   "abrp:shield-red"]
+    shield_icon = ["match", first, "D", "shields:shield-yellow", "E", "shields:shield-green",
+                   "shields:shield-red"]
     for sid, classes, mz, spacing in (
             ("road_ref_major", ["motorway", "trunk"], 6, 450),
             ("road_ref_primary", ["primary"], 8, 400),
@@ -371,13 +371,13 @@ def build(mode):
     return {
         "version": 8,
         "name": c["name"],
-        "metadata": {"maputnik:renderer": "mlgljs", "inspiration": "ABRP day/night",
+        "metadata": {"maputnik:renderer": "mlgljs",
                      "mode": mode},
         "center": [-0.3, 49.14],
         "zoom": 9.71,
         "sources": {SRC: {"type": "vector", "url": f"{OFM}/planet"}},
         "sprite": [{"id": "default", "url": f"{OFM}/sprites/ofm_f384/ofm"},
-                   {"id": "abrp", "url": SHIELD_SPRITE}],
+                   {"id": "shields", "url": SHIELD_SPRITE}],
         "glyphs": f"{OFM}/fonts/{{fontstack}}/{{range}}.pbf",
         "layers": L,
     }

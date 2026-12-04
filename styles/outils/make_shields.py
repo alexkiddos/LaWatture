@@ -1,4 +1,4 @@
-"""Génère le sprite des cartouches de routes façon ABRP.
+"""Génère le sprite des cartouches de routes.
 
 Cartouches étirables (stretchX / stretchY / content) pour icon-text-fit :
 la boîte s'adapte à la longueur du numéro (A 13, D 225A…).
