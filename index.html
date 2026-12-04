@@ -73,7 +73,6 @@ svg.i.sm { width: 18px; height: 18px; }
 }
 .map-btn:active { transform: scale(.94); }
 .map-btn.on { background: var(--accent); color: var(--accent-text); }
-.map-btn .dot { position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--blue); border: 2px solid var(--map-btn); }
 
 /* ---------- Feuilles du bas ---------- */
 .sheet {
@@ -85,6 +84,8 @@ svg.i.sm { width: 18px; height: 18px; }
   max-height: 86vh; display: flex; flex-direction: column;
 }
 .sheet.hidden { transform: translateY(110%); pointer-events: none; }
+/* Feuilles pleine hauteur : remontent jusqu'en haut de la page, par-dessus les boutons */
+.sheet.full { height: calc(100dvh - env(safe-area-inset-top) - 8px); max-height: none; }
 .sheet.collapsed .collapsible { display: none; }
 .handle { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--text-3); opacity: .55; margin: 0 0 12px; cursor: grab; padding: 0; }
 .handle-zone { display: flex; justify-content: center; margin: -10px -18px 0; padding: 10px 0 2px; cursor: pointer; }
@@ -206,7 +207,7 @@ svg.i.sm { width: 18px; height: 18px; }
 </div>
 <div class="map-bar right">
   <button class="map-btn" id="btnMenu" title="Menu" aria-label="Menu">
-    <svg class="i"><use href="#i-menu"/></svg><span class="dot"></span>
+    <svg class="i"><use href="#i-menu"/></svg>
   </button>
 </div>
 
@@ -272,7 +273,7 @@ svg.i.sm { width: 18px; height: 18px; }
 </section>
 
 <!-- Trouver des bornes -->
-<section class="sheet hidden" id="sheetChargers" style="height:86vh">
+<section class="sheet hidden full" id="sheetChargers">
   <div class="handle-zone"><div class="handle"></div></div>
   <div class="sheet-head">
     <button class="sq-btn" data-open-filter aria-label="Filtres"><svg class="i"><use href="#i-sliders"/></svg></button>
@@ -289,7 +290,7 @@ svg.i.sm { width: 18px; height: 18px; }
 </section>
 
 <!-- Filtres -->
-<section class="sheet hidden" id="sheetFilter" style="z-index:12">
+<section class="sheet hidden full" id="sheetFilter" style="z-index:12">
   <div class="handle-zone"><div class="handle"></div></div>
   <div class="sheet-head">
     <button class="sq-btn ghost" id="btnClear" style="width:auto;padding:0 14px;font-weight:500">Effacer</button>
