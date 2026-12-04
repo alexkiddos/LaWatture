@@ -58,8 +58,6 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 svg.i.sm { width: 18px; height: 18px; }
 
 #map { position: fixed; inset: 0; }
-.maplibregl-ctrl-attrib { font-size: 10px; }
-.maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 0px); transition: bottom .25s; }
 
 /* ---------- Boutons flottants sur la carte : rectangles arrondis ---------- */
 .map-bar { position: fixed; top: calc(16px + env(safe-area-inset-top)); display: flex; gap: 10px; z-index: 5; }
@@ -180,6 +178,8 @@ svg.i.sm { width: 18px; height: 18px; }
 .menu h3 { margin: 4px 2px 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); }
 .menu .seg button { height: 36px; font-size: 14px; }
 .menu .seg + h3 { margin-top: 16px; }
+.credits { font-size: 13px; line-height: 1.55; color: var(--text-2); padding: 0 2px; }
+.credits a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line); }
 
 .scrim { position: fixed; inset: 0; z-index: 9; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity .25s; }
 .scrim.on { opacity: 1; pointer-events: auto; }
@@ -219,6 +219,13 @@ svg.i.sm { width: 18px; height: 18px; }
   <h3>Fond de carte</h3>
   <div class="seg" id="segVariant">
     <button data-v="">Standard</button><button data-v="-carto">Carto</button>
+  </div>
+  <h3>Sources</h3>
+  <div class="credits">
+    <div>Fond : <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a></div>
+    <div>Données : <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© contributeurs OSM</a></div>
+    <div>Bornes : OpenStreetMap (Overpass)</div>
+    <div>Recherche : <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a></div>
   </div>
 </div>
 
@@ -374,7 +381,7 @@ svg.i.sm { width: 18px; height: 18px; }
   const start = store.get('view', { center: [-1.47, 49.5], zoom: 9 });
   const map = new maplibregl.Map({
     container: 'map', style: styleUrl(), center: start.center, zoom: start.zoom,
-    attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false,
+    attributionControl: false, pitchWithRotate: false, dragRotate: false,
   });
   map.touchZoomRotate.disableRotation();
   map.on('moveend', () => store.set('view', { center: map.getCenter().toArray(), zoom: map.getZoom() }));
