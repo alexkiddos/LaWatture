@@ -380,8 +380,6 @@ svg.i.sm { width: 18px; height: 18px; }
 .rt-mk.b { width: 20px; height: 20px; background: #45b449; border: 4px solid #fff; }
 .rt-mk.v { width: 14px; height: 14px; background: #fff; border: 2.5px solid #3b3f42; cursor: pointer; }
 .rt-mk.v:hover { transform: scale(1.25); }
-.rt-mk.v.pending { border-color: #f29900; box-shadow: 0 0 0 5px rgba(242,153,0,.28); }
-.rt-mk.v.gone { opacity: .4; }
 /* étiquette « Tracé estimé » et bulles d'aide */
 .rt-label { background: var(--card); color: var(--text); font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px;
   box-shadow: var(--map-shadow); white-space: nowrap; pointer-events: none; }
@@ -1764,11 +1762,10 @@ svg.i.sm { width: 18px; height: 18px; }
   // Moteur : GraphHopper de LaWatture (js/routage.js, copie de LaWatture_beta), variante « rapide »,
   // avec les options du trajet. Le trajet est gardé en tronçons (un par paire de points consécutifs) :
   // un changement ne recalcule que le tronçon touché, jamais tout le trajet.
-  //   - glisser le tracé : 0 requête pendant le geste (élastique + accroche aux routes des tuiles),
-  //     au lâcher 1 requête courte [point précédent, point de passage, point suivant] en mode rapide,
-  //     relancée en pass_through seulement si le tracé fait demi-tour au point de passage ;
-  //     0 requête si le point lâché est déjà sur le tracé. Bulle ✓ / ✕ pour confirmer.
-  //   - cliquer un point de passage : bulle « Retirer ? », tronçon d'avant repris du cache (0 requête).
+  //   - glisser le tracé ou un point de passage : comme ABRP, le point blanc suit le doigt et le tracé
+  //     se redessine à travers lui (une requête à la fois, sur le seul tronçon touché) ; appliqué au lâcher,
+  //     relancé en pass_through seulement si le tracé fait demi-tour au point de passage.
+  //   - cliquer un point de passage : retiré tout de suite, tronçon d'avant repris du cache (0 requête).
   //   - repère sur la carte : « Ajouter au trajet » insère une étape au meilleur endroit (1 requête courte).
   //   - étape (repère noir) déplaçable : au lâcher, bulle « Déplacer l'étape ici ? », 1 requête courte.
   //   - « Recentrer » apparaît quand l'utilisateur a bougé la carte et ne voit plus tout le trajet.
@@ -1861,25 +1858,22 @@ svg.i.sm { width: 18px; height: 18px; }
   // ----- Calques -----
   const FC = f => ({ type: 'FeatureCollection', features: f });
   const line = (coords, k) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { k } });
-  let rtData = FC([]), rubberData = FC([]);
+  let rtData = FC([]);
   function setLines(mainLegs, oldLegs) {
     rtData = FC([oldLegs && line(geom(oldLegs), 'old'), mainLegs && line(geom(mainLegs), 'main')].filter(Boolean));
     map.getSource('rt')?.setData(rtData);
     placeLabel(mainLegs && !oldLegs ? geom(mainLegs) : null);
   }
-  function setRubber(coords) { rubberData = FC(coords ? [line(coords, 'rub')] : []); map.getSource('rt-rubber')?.setData(rubberData); }
   map.on('style.load', () => {
     const night = mode() === 'night';
     const before = map.getLayer(CH_LAYERS[0]) ? CH_LAYERS[0] : undefined;   // bornes au-dessus du tracé
     if (!map.getSource('rt')) map.addSource('rt', { type: 'geojson', data: rtData });
-    if (!map.getSource('rt-rubber')) map.addSource('rt-rubber', { type: 'geojson', data: rubberData });
     const lay = (id, src, filter, paint, layout = {}) => { if (!map.getLayer(id)) map.addLayer({ id, type: 'line', source: src, filter, paint,
       layout: { 'line-join': 'round', 'line-cap': 'round', ...layout } }, before); };
     const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 13, b];
     lay('rt-old', 'rt', ['==', ['get', 'k'], 'old'], { 'line-color': night ? '#9aa3a5' : '#7b8485', 'line-width': w(2.5, 4), 'line-dasharray': [1.5, 1.6] });
     lay('rt-casing', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(5, 8), 'line-opacity': .9 });
     lay('rt-line', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#7fb2ff' : '#5b9cf2', 'line-width': w(3, 5) });
-    lay('rt-rubber', 'rt-rubber', ['==', ['get', 'k'], 'rub'], { 'line-color': '#f29900', 'line-width': 2.5, 'line-dasharray': [1, 1.4] }, { 'line-cap': 'butt' });
     lay('rt-hit', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
   });
 
@@ -1914,12 +1908,15 @@ svg.i.sm { width: 18px; height: 18px; }
         rtMk.pts.push(m);
         return;
       }
-      const el = mk('v' + (i === pending ? ' pending' : '') + (i === gone ? ' gone' : ''));
-      const m = new maplibregl.Marker({ element: el, draggable: !rt.ask }).setLngLat(xy(p)).addTo(map);
+      const el = mk('v');
+      const m = new maplibregl.Marker({ element: el, draggable: !rt.ask && !rt.lock }).setLngLat(xy(p)).addTo(map);
       let moved = false;
-      m.on('dragstart', () => { moved = true; hideTip(); });
-      m.on('dragend', () => { const s = snapToRoad(map.project(m.getLngLat())); proposeVia(i, s, true); });
-      el.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } if (!rt.ask) proposeRemove(i); });
+      // glisser un point de passage existant : le tracé le suit, appliqué au lâcher (comme ABRP)
+      m.on('dragstart', () => { moved = true; hideTip(); rtDrag = viaDrag('move', i); rtMk.label?.remove(); });
+      m.on('drag', () => { if (rtDrag) { rtDrag.ll = m.getLngLat(); viaLive(rtDrag); } });
+      m.on('dragend', () => { const d = rtDrag; rtDrag = null; if (!d) return;
+        d.ll = snapToRoad(map.project(m.getLngLat())).ll; viaDrop(d); });
+      el.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } if (!rt.ask && !rt.lock) removeVia(i); });
       el.addEventListener('mouseenter', e => { if (!rt.ask && !rtDrag) showTip('Cliquer pour retirer', e.clientX, e.clientY); });
       el.addEventListener('mouseleave', hideTip);
       rtMk.pts.push(m);
@@ -2009,7 +2006,7 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   function endRoute(goHome = true) {
     clearMarkers(); showRecenter(false);
-    rt = null; rtDrag = null; setLines(null); setRubber(null); hideTip();
+    rt = null; rtDrag = null; setLines(null); hideTip();
     if (goHome) openSheet('home');
   }
   $('#btnRtBack').addEventListener('click', () => endRoute());
@@ -2092,51 +2089,63 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   function askReady(sub) { if (!rt?.ask) return; rt.ask.el.querySelector('small').textContent = sub; rt.ask.el.querySelector('.yes').disabled = false; }
   function closeAsk(restore = true) {
-    rtMk.ask?.remove(); rtMk.ask = null; setRubber(null);
+    rtMk.ask?.remove(); rtMk.ask = null;
     if (!rt) return;
     rt.ask = null; rt.seq++;
     if (restore && rt.legs) { setLines(rt.legs); placePoints(); }
   }
-  // point de passage : nouveau (insert = false, i = tronçon) ou déplacé (insert = true, i = indice du point)
-  async function proposeVia(i, snap, move = false) {
-    if (!rt || !rt.legs) return;
-    const seq = ++rt.seq, via = { lon: snap.ll.lng, lat: snap.ll.lat, via: true, kind: 'stop', road: snap.road };
-    const a = move ? i - 1 : i, b = move ? i + 1 : i + 1;        // points encadrant le tronçon à refaire
-    const pts = [...rt.pts]; move ? pts.splice(i, 1, via) : pts.splice(i + 1, 0, via);
-    const at = move ? i : i + 1;
-    ask([via.lon, via.lat], { title: move ? 'Déplacer ici ?' : 'Passer par ici ?', sub: 'Calcul…' }, () => {
-      rt.pts = pts; rt.legs = cand; setLines(rt.legs); placePoints(); toast(move ? 'Point de passage déplacé' : 'Point de passage ajouté');
-    });
-    placePoints(pts, { pending: at });
-    let cand;
-    try {
-      // déjà sur le tracé (à moins de 30 m) ? on coupe le tronçon sans requête
-      const leg = rt.legs[a], near = !move && leg.reduce((m, c, k) => { const d = hav(c, [via.lon, via.lat]); return d < m.d ? { d, k } : m; }, { d: Infinity, k: 0 });
-      const parts = near && near.d < 30 && near.k > 0 && near.k < leg.length - 1 ? [leg.slice(0, near.k + 1), leg.slice(near.k)]
-        : await legsThrough(rt.pts[a], via, rt.pts[b]);
-      if (!rt || seq !== rt.seq) return;
-      cand = [...rt.legs]; cand.splice(a, move ? 2 : 1, ...parts);
-      setLines(cand, rt.legs); setRubber(null);
-      askReady(via.road ? `par ${via.road}` : '');
-    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(errMsg(e, 'Impossible de passer par ce point')); } }
+  // ----- Points de passage : comme ABRP, sans bulle ni confirmation -----
+  // Pendant le glissé, le point blanc suit le doigt et le tracé se redessine à travers lui :
+  // une seule requête à la fois, sur le seul tronçon touché, relancée seulement si le point a bougé
+  // d'au moins 30 px depuis le dernier calcul (la dernière position gagne). Au lâcher : appliqué.
+  // kind 'add' : i = tronçon où l'on a attrapé le tracé ; 'move' : i = indice du point déplacé.
+  function viaDrag(kind, i) {
+    return { kind, i, a: kind === 'add' ? i : i - 1, b: i + 1, ll: null, busy: false, last: null, parts: null, partsAt: null };
   }
-  async function proposeRemove(i) {
-    const seq = ++rt.seq, v = rt.pts[i];
-    let cand;
-    ask(xy(v), { title: 'Retirer ce point ?', danger: true, sub: 'Calcul…' }, () => {
-      rt.pts.splice(i, 1); rt.legs = cand; setLines(rt.legs); placePoints(); toast('Point de passage retiré');
-    });
-    placePoints(rt.pts, { gone: i });
+  const viaPoint = ll => ({ lon: ll.lng, lat: ll.lat, via: true, kind: 'stop' });
+  function withVia(d, v) { const pts = [...rt.pts]; d.kind === 'add' ? pts.splice(d.i + 1, 0, v) : pts.splice(d.i, 1, v); return pts; }
+  function withParts(d, parts) { const legs = [...rt.legs]; legs.splice(d.a, d.kind === 'add' ? 1 : 2, ...parts); return legs; }
+  async function viaLive(d) {
+    if (d.busy || !d.ll || !rt) return;
+    const p = map.project(d.ll);
+    if (d.last && Math.hypot(p.x - d.last.x, p.y - d.last.y) < 30) return;
+    d.busy = true; d.last = p;
+    const ll = d.ll, v = viaPoint(ll);
     try {
-      const [l] = await legsFor([rt.pts[i - 1], rt.pts[i + 1]]);       // le plus souvent déjà en cache
-      if (!rt || seq !== rt.seq) return;
-      cand = [...rt.legs]; cand.splice(i - 1, 2, l);
-      setLines(cand, rt.legs); askReady('');
-    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(errMsg(e, 'Impossible de retirer ce point')); } }
+      const parts = await legsFor([rt.pts[d.a], v, rt.pts[d.b]]);
+      if (rt && rtDrag === d) { d.parts = parts; d.partsAt = ll; setLines(withParts(d, parts)); rtMk.label?.remove(); }
+    } catch {}
+    d.busy = false;
+    if (rtDrag === d && d.ll !== ll) viaLive(d);
   }
-
-  // ----- Glisser le tracé : aucune requête pendant le geste -----
-  // étape déplacée : 1 requête courte [précédent, étape, suivant], adresse retrouvée par la BAN (pas le moteur)
+  async function viaDrop(d) {
+    if (!rt || !rt.legs || !d.ll) return;
+    const v = viaPoint(d.ll), pts = withVia(d, v), seq = ++rt.seq;
+    rt.lock = true; rt.busy = true; renderRoute(); placePoints(pts);
+    try {
+      let parts;
+      const leg = rt.legs[d.a], near = d.kind === 'add' && leg.reduce((m, c, k) => { const x = hav(c, xy(v)); return x < m.d ? { d: x, k } : m; }, { d: Infinity, k: 0 });
+      if (near && near.d < 30 && near.k > 0 && near.k < leg.length - 1) parts = [leg.slice(0, near.k + 1), leg.slice(near.k)];   // déjà sur le tracé : 0 requête
+      else if (d.parts && d.partsAt && Math.hypot(map.project(d.partsAt).x - map.project(d.ll).x, map.project(d.partsAt).y - map.project(d.ll).y) < 8) {
+        parts = d.parts; v.lon = d.partsAt.lng; v.lat = d.partsAt.lat;                                                         // déjà calculé pendant le glissé
+        if (uTurn(parts[0], parts[1])) parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
+      } else parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
+      if (!rt || seq !== rt.seq) return;
+      rt.legs = withParts(d, parts); rt.pts = pts;
+    } catch (e) { if (rt) toast(errMsg(e, 'Impossible de passer par ce point')); }
+    if (!rt) return;
+    rt.lock = false; rt.busy = false; setLines(rt.legs); placePoints(); renderRoute();
+  }
+  // clic sur un point de passage : retiré tout de suite ; tronçon d'avant repris du cache (0 requête le plus souvent)
+  async function removeVia(i) {
+    rt.lock = true;
+    try {
+      const [l] = await legsFor([rt.pts[i - 1], rt.pts[i + 1]]);
+      if (rt) { rt.pts.splice(i, 1); rt.legs.splice(i - 1, 2, l); }
+    } catch (e) { toast(errMsg(e, 'Impossible de retirer ce point')); }
+    if (!rt) return;
+    rt.lock = false; hideTip(); setLines(rt.legs); placePoints(); renderRoute();
+  }
   async function revGeo(lon, lat) {
     try {
       const p = (await (await fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`)).json()).features?.[0]?.properties;
@@ -2169,27 +2178,28 @@ svg.i.sm { width: 18px; height: 18px; }
     return leg;
   }
   function beginDrag(e) {
-    if (!rt || !rt.legs || rt.ask) return;
+    if (!rt || !rt.legs || rt.ask || rt.lock) return;
     e.preventDefault();                       // pas de déplacement de la carte pendant le glissé
-    rtDrag = { leg: legAt(e.lngLat), start: e.point, pt: e.point, moved: false, ghost: null };
+    rtDrag = Object.assign(viaDrag('add', legAt(e.lngLat)), { start: e.point, moved: false, ghost: null });
     hideTip();
   }
   function moveDrag(e) {
-    if (!rtDrag) return;
-    if (!rtDrag.moved && Math.hypot(e.point.x - rtDrag.start.x, e.point.y - rtDrag.start.y) < 6) return;
-    rtDrag.moved = true; rtDrag.pt = e.point; rtMk.label?.remove();
+    const d = rtDrag;
+    if (!d || d.kind !== 'add') return;
+    if (!d.moved && Math.hypot(e.point.x - d.start.x, e.point.y - d.start.y) < 6) return;
+    d.moved = true; rtMk.label?.remove();
     map.getCanvas().style.cursor = 'grabbing';
-    const s = snapToRoad(e.point), ll = [s.ll.lng, s.ll.lat];
-    if (!rtDrag.ghost) rtDrag.ghost = new maplibregl.Marker({ element: mk('v pending') }).setLngLat(ll).addTo(map);
-    else rtDrag.ghost.setLngLat(ll);
-    const a = rt.pts[rtDrag.leg], b = rt.pts[rtDrag.leg + 1];
-    setRubber([xy(a), ll, xy(b)]);
+    d.ll = snapToRoad(e.point).ll;                       // accroché à la route la plus proche (tuiles, sans requête)
+    if (!d.ghost) d.ghost = new maplibregl.Marker({ element: mk('v') }).setLngLat(d.ll).addTo(map);
+    else d.ghost.setLngLat(d.ll);
+    viaLive(d);
   }
   function endDrag() {
-    if (!rtDrag) return;
-    const d = rtDrag; rtDrag = null; d.ghost?.remove(); map.getCanvas().style.cursor = '';
-    if (!d.moved || !rt) { setRubber(null); if (rt?.legs) placeLabel(geom(rt.legs)); return; }
-    proposeVia(d.leg, snapToRoad(d.pt));
+    const d = rtDrag;
+    if (!d || d.kind !== 'add') return;
+    rtDrag = null; map.getCanvas().style.cursor = '';
+    if (!d.moved || !rt) { d.ghost?.remove(); if (rt?.legs) placeLabel(geom(rt.legs)); return; }
+    viaDrop(d).finally(() => d.ghost?.remove());
   }
   map.on('mousedown', 'rt-hit', beginDrag);
   map.on('touchstart', 'rt-hit', e => { if (e.points.length === 1) beginDrag(e); });

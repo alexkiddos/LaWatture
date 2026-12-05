@@ -81,9 +81,9 @@ Variante « rapide » avec les options du trajet (péages, autoroutes, ferries).
   ou les boutons Itinéraire. Départ : ma position si elle est en France, sinon le domicile.
   « + Ajouter une étape », « Inverser », « Planifier » (seul calcul du trajet complet).
 - **Tracé estimé** fin, bleu clair, avec son étiquette.
-- **Glisser le tracé** : point accroché à la route la plus proche (tuiles de la carte), élastique ;
-  au lâcher, bulle « Passer par ici ? » ✓ / ✕ avec l'ancien tracé en pointillés.
-  **Cliquer un point de passage** : bulle « Retirer ce point ? ».
+- **Glisser le tracé** (comme ABRP) : un point blanc, accroché à la route la plus proche, suit le
+  doigt et le tracé se redessine à travers lui ; appliqué au lâcher. Un point de passage se déplace
+  de la même façon. **Cliquer un point de passage** le retire.
 - **Repère sur la carte** (clic droit, appui long) : « + Ajouter au trajet » insère une étape au
   meilleur endroit. L'étape (repère noir) se **déplace** en la faisant glisser, avec la bulle
   « Déplacer l'étape ici ? » et la nouvelle adresse.
@@ -91,8 +91,8 @@ Variante « rapide » avec les options du trajet (péages, autoroutes, ferries).
 
 Peu de requêtes : le trajet est gardé en tronçons ; un changement ne recalcule que le tronçon
 touché (1 requête courte), d'abord en mode rapide puis en `pass_through` seulement si le tracé fait
-demi-tour au point de passage. Aucune requête pendant un glissé ; un retrait reprend le tronçon
-d'avant dans le cache (0 requête).
+demi-tour au point de passage. Pendant un glissé : une seule requête à la fois, relancée seulement
+si le point a bougé d'au moins 30 px ; un retrait reprend le tronçon d'avant dans le cache (0 requête).
 
 Deux styles MapLibre, jour et nuit. Ils utilisent les tuiles, polices et icônes
 d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
