@@ -71,12 +71,36 @@ workflow + 5 min de cache GitHub.
 Les tâches planifiées GitHub sont suspendues après 60 jours sans activité sur le dépôt :
 les relancer depuis l'onglet *Actions* si besoin.
 
+## Itinéraire (aperçu, étapes, points de passage)
+
+Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js`, copie de
+`LaWatture_beta/js/routage.js` (garder les deux identiques, sauf l'initialisation de `LW2`).
+Variante « rapide » avec les options du trajet (péages, autoroutes, ferries).
+
+- **Fiche « Destinations »** (façon ABRP) : ouverte par un résultat de recherche, Domicile / Travail
+  ou les boutons Itinéraire. Départ : ma position si elle est en France, sinon le domicile.
+  « + Ajouter une étape », « Inverser », « Planifier » (seul calcul du trajet complet).
+- **Tracé estimé** fin, bleu clair, avec son étiquette.
+- **Glisser le tracé** : point accroché à la route la plus proche (tuiles de la carte), élastique ;
+  au lâcher, bulle « Passer par ici ? » ✓ / ✕ avec l'ancien tracé en pointillés.
+  **Cliquer un point de passage** : bulle « Retirer ce point ? ».
+- **Repère sur la carte** (clic droit, appui long) : « + Ajouter au trajet » insère une étape au
+  meilleur endroit. L'étape (repère noir) se **déplace** en la faisant glisser, avec la bulle
+  « Déplacer l'étape ici ? » et la nouvelle adresse.
+- **Recentrer** : affiché quand on a bougé la carte et que le trajet n'est plus entièrement visible.
+
+Peu de requêtes : le trajet est gardé en tronçons ; un changement ne recalcule que le tronçon
+touché (1 requête courte), d'abord en mode rapide puis en `pass_through` seulement si le tracé fait
+demi-tour au point de passage. Aucune requête pendant un glissé ; un retrait reprend le tronçon
+d'avant dans le cache (0 requête).
+
 Deux styles MapLibre, jour et nuit. Ils utilisent les tuiles, polices et icônes
 d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | page d'accueil (carte + feuilles « Options du trajet », « Trouver des bornes », « Filtres ») |
+| `index.html` | page d'accueil (carte + feuilles « Options du trajet », « Trouver des bornes », « Filtres », « Destinations ») |
+| `js/routage.js` | recherche et calcul d'itinéraires GraphHopper (copie de LaWatture_beta) |
 | `styles/day.json` / `styles/night.json` | styles jour / nuit |
 | `styles/day-carto.json` / `styles/night-carto.json` | variante : tracé coloré des routes d'[openstreetmap-carto-de](https://github.com/giggls/openstreetmap-carto-de) (autoroutes orange à bande centrale jaune, voies rapides roses à bande blanche, nationales roses, D pêche/jaune, rues blanches, chemins colorés) |
 | `styles/shields*.json/png` | sprite des cartouches de routes (rouge A/N, jaune D, vert E) |

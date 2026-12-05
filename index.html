@@ -353,6 +353,55 @@ svg.i.sm { width: 18px; height: 18px; }
 .toast.hidden { opacity: 0; pointer-events: none; }
 
 .me { width: 18px; height: 18px; border-radius: 50%; background: var(--blue); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(26,115,232,.25); }
+
+/* ---------- Itinéraire : fiche « Destinations », tracé estimé, points de passage ---------- */
+#sheetRoute .sheet-head { grid-template-columns: 52px 1fr 52px; margin-bottom: 12px; }
+.rt-list { background: var(--card); border-radius: 16px; overflow: hidden; }
+.rt-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 6px 0 14px; font-size: 16px; color: var(--text); }
+.rt-row + .rt-row { border-top: 1px solid var(--line); }
+.rt-row > .i { color: var(--text-2); }
+.rt-row .lbl { flex: 1; min-width: 0; text-align: left; padding: 14px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-row .lbl.muted { color: var(--text-2); }
+.rt-row .x { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--text-2); flex: none; }
+.rt-row .x:hover { background: var(--btn); }
+.rt-tools { display: flex; justify-content: space-between; padding: 12px 4px 14px; }
+.rt-tools button { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500; color: var(--text); padding: 4px 6px; }
+.rt-err { color: var(--busy); font-size: 14px; text-align: center; margin: -4px 0 10px; }
+#btnRtPlan { margin-top: 0; }
+/* marqueurs sur la carte */
+.rt-mk { width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.rt-mk.a { background: #1a73e8; border: 3px solid #fff; }
+.rt-mk.b { width: 20px; height: 20px; background: #45b449; border: 4px solid #fff; }
+.rt-mk.v { width: 14px; height: 14px; background: #fff; border: 2.5px solid #3b3f42; cursor: pointer; }
+.rt-mk.v:hover { transform: scale(1.25); }
+.rt-mk.v.pending { border-color: #f29900; box-shadow: 0 0 0 5px rgba(242,153,0,.28); }
+.rt-mk.v.gone { opacity: .4; }
+/* étiquette « Tracé estimé » et bulles d'aide */
+.rt-label { background: var(--card); color: var(--text); font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px;
+  box-shadow: var(--map-shadow); white-space: nowrap; pointer-events: none; }
+.rt-tip { position: fixed; z-index: 20; pointer-events: none; background: var(--card); color: var(--text); font-size: 12px; font-weight: 500;
+  padding: 5px 9px; border-radius: 6px; white-space: nowrap; transform: translate(12px, -140%); box-shadow: var(--map-shadow); }
+.rt-tip.hidden { display: none; }
+/* bulle de confirmation sur la carte (ajout / retrait d'un point de passage) */
+.rt-ask { display: flex; align-items: center; gap: 8px; background: var(--card); color: var(--text); border-radius: 22px; padding: 5px 5px 5px 14px;
+  box-shadow: var(--shadow); font-size: 14px; white-space: nowrap; margin-bottom: 14px; }
+.rt-ask::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; background: var(--card); transform: translateX(-50%) rotate(45deg); }
+.rt-ask .t { display: flex; flex-direction: column; line-height: 1.2; }
+.rt-ask .t small { color: var(--text-2); font-size: 12px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+.rt-ask button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; position: relative; z-index: 1; }
+.rt-ask .no { background: var(--btn); color: var(--text); }
+.rt-ask .yes { background: var(--accent); color: var(--accent-text); }
+.rt-ask .yes.danger { background: #ff3b4e; color: #fff; }
+.rt-ask .yes[disabled] { opacity: .35; }
+.rt-ask svg.i { width: 18px; height: 18px; }
+/* étape : même repère noir que le point posé sur la carte, déplaçable */
+.rt-stop { width: 26px; height: 34px; cursor: grab; }
+.rt-stop svg { width: 26px; height: 34px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.rt-stop.pending svg path { fill: #f29900; }
+/* « Recentrer » : en bas à gauche, au-dessus de la feuille, quand la carte ne montre plus tout le trajet */
+.recenter { position: fixed; left: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); z-index: 5; height: 40px; padding: 0 16px; border-radius: 20px;
+  background: var(--map-btn); color: var(--text); font-size: 15px; font-weight: 500; box-shadow: var(--map-shadow); transition: opacity .2s, transform .2s; }
+.recenter.hidden { opacity: 0; transform: translateY(6px); pointer-events: none; }
 </style>
 </head>
 <body data-theme="day">
@@ -613,6 +662,25 @@ svg.i.sm { width: 18px; height: 18px; }
   </div>
 </section>
 
+<!-- Itinéraire : fiche « Destinations » (aperçu du trajet, GraphHopper via js/routage.js) -->
+<section class="sheet hidden" id="sheetRoute">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head">
+    <button class="sq-btn" id="btnRtBack" aria-label="Retour"><svg class="i"><use href="#i-back"/></svg></button>
+    <h2>Destinations</h2>
+    <button class="sq-btn" id="btnRtOptions" aria-label="Options du trajet"><svg class="i"><use href="#i-sliders"/></svg></button>
+  </div>
+  <div class="rt-list" id="rtList"></div>
+  <div class="rt-tools">
+    <button id="btnRtAdd"><svg class="i sm"><use href="#i-plus"/></svg>Ajouter une étape</button>
+    <button id="btnRtSwap"><svg class="i sm"><use href="#i-swap"/></svg>Inverser</button>
+  </div>
+  <div class="rt-err" id="rtErr" hidden></div>
+  <button class="nav-btn" id="btnRtPlan">Planifier</button>
+</section>
+<div class="rt-tip hidden" id="rtTip"></div>
+<button class="recenter hidden" id="btnRecenter">Recentrer</button>
+
 <div class="toast hidden" id="toast"></div>
 
 <!-- Icônes -->
@@ -652,10 +720,13 @@ svg.i.sm { width: 18px; height: 18px; }
   <symbol id="i-passport" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="11" r="3"/><path d="M9 17h6"/></symbol>
   <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></symbol>
   <symbol id="i-nav" viewBox="0 0 24 24"><path d="M12 3 5 20l7-4 7 4z" fill="currentColor"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 20V4M3.5 7.5 7 4l3.5 3.5M17 4v16M13.5 16.5 17 20l3.5-3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></symbol>
 </svg>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="js/routage.js"></script>
 <script>
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -1100,7 +1171,7 @@ svg.i.sm { width: 18px; height: 18px; }
   });
   $('#btnNav').addEventListener('click', () => {
     if (!selected) return;
-    window.open(`https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lon}&travelmode=driving`, '_blank', 'noopener');
+    startRoute({ name: selected.net, label: selected.addr || selected.net, lon: selected.lon, lat: selected.lat });
   });
   // ---------- Partager ----------
   // Feuille dédiée : nom, adresse et coordonnées copiables, « Ouvrir dans… » (appli de carte
@@ -1148,7 +1219,7 @@ svg.i.sm { width: 18px; height: 18px; }
 
   // ---------- Feuilles ----------
   const sheets = { home: $('#sheetHome'), options: $('#sheetOptions'), chargers: $('#sheetChargers'), filter: $('#sheetFilter'), station: $('#sheetStation'),
-    bookmarks: $('#sheetBookmarks'), bmplace: $('#sheetBmPlace'), pin: $('#sheetPin') };
+    bookmarks: $('#sheetBookmarks'), bmplace: $('#sheetBmPlace'), pin: $('#sheetPin'), route: $('#sheetRoute') };
   let current = 'home';
   const sheetH = () => sheets[current].offsetHeight || 0;
   // hauteur de la feuille visible (sert à placer le bouton « i » juste au-dessus)
@@ -1168,7 +1239,7 @@ svg.i.sm { width: 18px; height: 18px; }
     if (name === 'chargers') { if (!stations.length) loadStations(); else { loadDetails(); renderCards(); } }
     syncPad();
   }
-  function closeAll() { openSheet('home'); }
+  function closeAll() { openSheet(rt ? 'route' : 'home'); }     // un itinéraire en cours reste affiché
   document.addEventListener('click', e => {
     if (e.target.closest('[data-close]')) {
       const s = e.target.closest('.sheet');
@@ -1308,11 +1379,9 @@ svg.i.sm { width: 18px; height: 18px; }
   function goTo(x) {
     if (pick) { const p = pick; pick = null; q.value = ''; exitSearch(); p.done({ name: x.name, label: label(x), lon: x.lon, lat: x.lat }); return; }
     const { name, lon, lat } = x, lbl = label(x);
-    if (!destMarker) destMarker = new maplibregl.Marker({ color: '#45b449' });
-    destMarker.setLngLat([lon, lat]).addTo(map);
     store.set('history', [{ name, label: lbl, lon, lat }, ...recent().filter(y => label(y) !== lbl)].slice(0, 8));
-    q.value = name; exitSearch({ keep: true });
-    map.flyTo({ center: [lon, lat], zoom: 12, padding: { top: 80, bottom: sheetH() } });
+    q.value = ''; exitSearch();
+    startRoute({ name, label: lbl, lon, lat });          // aperçu de l'itinéraire jusqu'à ce lieu
   }
   q.addEventListener('focus', enterSearch);
   $('#btnSearchClose').addEventListener('click', () => exitSearch());
@@ -1604,7 +1673,7 @@ svg.i.sm { width: 18px; height: 18px; }
   map.on('click', 'bm-sel', e => e.preventDefault());
   map.on('mouseenter', 'bookmarks', () => map.getCanvas().style.cursor = 'pointer');
   map.on('mouseleave', 'bookmarks', () => map.getCanvas().style.cursor = '');
-  $('#btnBpNav').addEventListener('click', () => { if (selBm) window.open(`https://www.google.com/maps/dir/?api=1&destination=${selBm.lat},${selBm.lon}&travelmode=driving`, '_blank', 'noopener'); });
+  $('#btnBpNav').addEventListener('click', () => { if (selBm) startRoute({ name: bmName(selBm), label: selBm.label, lon: selBm.lon, lat: selBm.lat }); });
   $('#btnBpEdit').addEventListener('click', () => { if (selBm) openEditor(selBm); });
 
   // ---------- Point posé sur la carte : clic droit (ordinateur) ou appui long (tactile) ----------
@@ -1619,6 +1688,7 @@ svg.i.sm { width: 18px; height: 18px; }
     pin = { id, lon, lat, name: '', label: '' };
     if (!pinMarker) { const el = document.createElement('div'); el.className = 'pin-marker'; el.innerHTML = PIN_SVG; pinMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }); }
     pinMarker.setLngLat([lon, lat]).addTo(map);
+    syncPinBtn();
     $('#pinTitle').textContent = 'Point sur la carte';
     $('#pinAddr').textContent = 'Recherche de l\'adresse…';
     $('#pinCoords').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
@@ -1654,12 +1724,16 @@ svg.i.sm { width: 18px; height: 18px; }
     map.on('touchstart', e => {
       cancel(); if (e.originalEvent.touches.length !== 1) return;
       start = e.point; const ll = e.lngLat;
-      t = setTimeout(() => { t = null; dropPin(ll); }, 550);
+      t = setTimeout(() => { t = null; if (!rtDrag) dropPin(ll); }, 550);   // pas pendant le glissé du tracé
     });
     map.on('touchmove', e => { if (t && (Math.abs(e.point.x - start.x) > 8 || Math.abs(e.point.y - start.y) > 8)) cancel(); });
     map.on('touchend', cancel); map.on('touchcancel', cancel); map.on('movestart', e => { if (e.originalEvent) cancel(); });
   }
-  $('#btnPinNav').addEventListener('click', () => { if (pin) window.open(`https://www.google.com/maps/dir/?api=1&destination=${pin.lat},${pin.lon}&travelmode=driving`, '_blank', 'noopener'); });
+  $('#btnPinNav').addEventListener('click', () => {      // trajet ouvert : ajouter ce point comme étape ; sinon : itinéraire jusqu'ici
+    if (!pin) return;
+    const p = { name: pin.name, label: pin.label, lon: pin.lon, lat: pin.lat };
+    if (rt && rt.legs) { openSheet('route'); insertStop(p); } else startRoute(p);
+  });
   $('#sheetPin').addEventListener('click', async e => {
     const b = e.target.closest('[data-pcopy]'); if (!b || !pin) return;
     const txt = b.dataset.pcopy === 'addr' ? $('#pinAddr').textContent : $('#pinCoords').textContent;
@@ -1678,6 +1752,429 @@ svg.i.sm { width: 18px; height: 18px; }
       else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Lien copié'); }
     } catch {}
   });
+
+  // ---------- Itinéraire : fiche « Destinations », tracé estimé, points de passage ----------
+  // Moteur : GraphHopper de LaWatture (js/routage.js, copie de LaWatture_beta), variante « rapide »,
+  // avec les options du trajet. Le trajet est gardé en tronçons (un par paire de points consécutifs) :
+  // un changement ne recalcule que le tronçon touché, jamais tout le trajet.
+  //   - glisser le tracé : 0 requête pendant le geste (élastique + accroche aux routes des tuiles),
+  //     au lâcher 1 requête courte [point précédent, point de passage, point suivant] en mode rapide,
+  //     relancée en pass_through seulement si le tracé fait demi-tour au point de passage ;
+  //     0 requête si le point lâché est déjà sur le tracé. Bulle ✓ / ✕ pour confirmer.
+  //   - cliquer un point de passage : bulle « Retirer ? », tronçon d'avant repris du cache (0 requête).
+  //   - repère sur la carte : « Ajouter au trajet » insère une étape au meilleur endroit (1 requête courte).
+  //   - étape (repère noir) déplaçable : au lâcher, bulle « Déplacer l'étape ici ? », 1 requête courte.
+  //   - « Recentrer » apparaît quand l'utilisateur a bougé la carte et ne voit plus tout le trajet.
+  //   - « Planifier » : seul calcul du trajet complet.
+  // Les points de passage orientent le tracé ; seules les étapes figurent dans la liste.
+  var rt = null, rtDrag = null;      // var : lus par closeAll et l'appui long, déclarés plus haut
+  const RT = window.LW2.routage;
+  const rtCache = new Map();         // clé : points + options → tronçons (listes de coordonnées)
+  const rtMk = { pts: [], label: null, ask: null };
+  const IN_FRANCE = p => p && p.lng > -5.6 && p.lng < 10 && p.lat > 41 && p.lat < 51.6;
+  const rtOpts = () => ({ eviterPeages: saved.avoid.includes('tolls'), eviterAutoroutes: saved.avoid.includes('highways'),
+    eviterFerries: saved.avoid.includes('ferries') });
+  const fmtDur = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+  const hav = (a, b) => { const k = Math.PI / 180, s = Math.sin((b[1] - a[1]) * k / 2) ** 2 + Math.cos(a[1] * k) * Math.cos(b[1] * k) * Math.sin((b[0] - a[0]) * k / 2) ** 2;
+    return 12742e3 * Math.asin(Math.sqrt(s)); };
+  const xy = p => [p.lon, p.lat];
+  const geom = legs => legs.flatMap((l, i) => i ? l.slice(1) : l);
+
+  // ----- Requêtes : par tronçon, avec cache -----
+  const keyOf = list => list.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)},${p.kind || 'stop'}`).join('|') + '|' + JSON.stringify(rtOpts());
+  // découpe un tracé GraphHopper en tronçons, aux points demandés (snapped_waypoints)
+  function splitLegs(path, list) {
+    const c = path.points.coordinates, w = path.snapped_waypoints?.coordinates || list.map(xy);
+    const idx = [0];
+    for (let j = 1; j < list.length - 1; j++) {
+      let k = idx[j - 1], best = Infinity;
+      for (let i = idx[j - 1]; i < c.length; i++) { const d = (c[i][0] - w[j][0]) ** 2 + (c[i][1] - w[j][1]) ** 2; if (d < best) { best = d; k = i; } }
+      idx.push(k);
+    }
+    idx.push(c.length - 1);
+    return idx.slice(0, -1).map((a, j) => c.slice(a, idx[j + 1] + 1));
+  }
+  async function legsFor(list) {
+    const key = keyOf(list);
+    if (rtCache.has(key)) return rtCache.get(key);
+    rt.nReq++;
+    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon, kind: p.kind || 'stop' })), rtOpts(), 'rapide');
+    const legs = splitLegs(path, list);
+    rtCache.set(key, legs);
+    legs.forEach((l, j) => rtCache.set(keyOf([list[j], list[j + 1]]), [l]));   // chaque tronçon resservira (retrait d'un point)
+    return legs;
+  }
+  // demi-tour au point de jonction de deux tronçons ? (cap d'arrivée et de départ opposés, sur ~250 m)
+  function uTurn(l0, l1) {
+    const along = (l, back) => { let d = 0, i = back ? l.length - 1 : 0; const p0 = l[i];
+      while (back ? i > 0 : i < l.length - 1) { const j = back ? i - 1 : i + 1; d += hav(l[i], l[j]); i = j; if (d > 250) break; } return [p0, l[i]]; };
+    const cap = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI;
+    const [j0, before] = along(l0, true), [j1, after] = along(l1, false);
+    if (hav(before, j0) < 30 || hav(j1, after) < 30) return false;
+    const d = Math.abs(((cap(before, j0) - cap(j1, after)) + 540) % 360 - 180);
+    return d > 150;
+  }
+  // tronçons [a → via → b] : mode rapide d'abord, pass_through seulement si demi-tour
+  async function legsThrough(a, via, b) {
+    let legs = await legsFor([a, { ...via, kind: 'stop' }, b]);
+    if (via.via && uTurn(legs[0], legs[1])) { legs = await legsFor([a, { ...via, kind: 'pass' }, b]); via.kind = 'pass'; }
+    return legs;
+  }
+
+  // ----- Accroche aux routes des tuiles (sans requête) -----
+  let roadLayers = null;
+  map.on('style.load', () => { roadLayers = null; });
+  function snapToRoad(pt) {
+    roadLayers = roadLayers || map.getStyle().layers.filter(l => l['source-layer'] === 'transportation' && l.type === 'line' && !/rail|path|casing/.test(l.id)).map(l => l.id);
+    const feats = map.queryRenderedFeatures([[pt.x - 22, pt.y - 22], [pt.x + 22, pt.y + 22]], { layers: roadLayers });
+    let best = null;
+    for (const f of feats) {
+      const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
+      for (const ln of lines) for (let i = 0; i < ln.length - 1; i++) {
+        const a = map.project(ln[i]), b = map.project(ln[i + 1]), dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+        const t = L ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / L)) : 0;
+        const q = { x: a.x + t * dx, y: a.y + t * dy }, d = Math.hypot(q.x - pt.x, q.y - pt.y);
+        if (!best || d < best.d) best = { d, q };
+      }
+    }
+    if (!best) return { ll: map.unproject(pt), road: '' };
+    const names = map.queryRenderedFeatures([[best.q.x - 40, best.q.y - 40], [best.q.x + 40, best.q.y + 40]])
+      .filter(f => f.sourceLayer === 'transportation_name').map(f => f.properties.ref || f.properties.name).filter(Boolean);
+    return { ll: map.unproject([best.q.x, best.q.y]), road: names[0] || '' };
+  }
+
+  // ----- Calques -----
+  const FC = f => ({ type: 'FeatureCollection', features: f });
+  const line = (coords, k) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { k } });
+  let rtData = FC([]), rubberData = FC([]);
+  function setLines(mainLegs, oldLegs) {
+    rtData = FC([oldLegs && line(geom(oldLegs), 'old'), mainLegs && line(geom(mainLegs), 'main')].filter(Boolean));
+    map.getSource('rt')?.setData(rtData);
+    placeLabel(mainLegs && !oldLegs ? geom(mainLegs) : null);
+  }
+  function setRubber(coords) { rubberData = FC(coords ? [line(coords, 'rub')] : []); map.getSource('rt-rubber')?.setData(rubberData); }
+  map.on('style.load', () => {
+    const night = mode() === 'night';
+    const before = map.getLayer(CH_LAYERS[0]) ? CH_LAYERS[0] : undefined;   // bornes au-dessus du tracé
+    if (!map.getSource('rt')) map.addSource('rt', { type: 'geojson', data: rtData });
+    if (!map.getSource('rt-rubber')) map.addSource('rt-rubber', { type: 'geojson', data: rubberData });
+    const lay = (id, src, filter, paint, layout = {}) => { if (!map.getLayer(id)) map.addLayer({ id, type: 'line', source: src, filter, paint,
+      layout: { 'line-join': 'round', 'line-cap': 'round', ...layout } }, before); };
+    const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 13, b];
+    lay('rt-old', 'rt', ['==', ['get', 'k'], 'old'], { 'line-color': night ? '#9aa3a5' : '#7b8485', 'line-width': w(2.5, 4), 'line-dasharray': [1.5, 1.6] });
+    lay('rt-casing', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(5, 8), 'line-opacity': .9 });
+    lay('rt-line', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#7fb2ff' : '#5b9cf2', 'line-width': w(3, 5) });
+    lay('rt-rubber', 'rt-rubber', ['==', ['get', 'k'], 'rub'], { 'line-color': '#f29900', 'line-width': 2.5, 'line-dasharray': [1, 1.4] }, { 'line-cap': 'butt' });
+    lay('rt-hit', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
+  });
+
+  // ----- Marqueurs : départ, étapes, arrivée, points de passage ; étiquette « Tracé estimé » -----
+  function mk(cls) { const el = document.createElement('div'); el.className = 'rt-mk ' + cls; return el; }
+  function placeLabel(coords) {
+    if (!coords || rtDrag) { rtMk.label?.remove(); return; }
+    if (!rtMk.label) { const el = document.createElement('div'); el.className = 'rt-label'; el.textContent = 'Tracé estimé';
+      rtMk.label = new maplibregl.Marker({ element: el, anchor: 'left', offset: [10, 0] }); }
+    // sur le tracé, loin des repères (départ, étapes, arrivée) pour ne pas les masquer
+    const marks = (rt?.pts || []).map(p => map.project(xy(p)));
+    const at = [0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.5].map(f => coords[Math.floor(coords.length * f)])
+      .find(c => { const q = map.project(c); return marks.every(m => !(m.x > q.x - 25 && m.x < q.x + 125 && Math.abs(m.y - q.y) < 45)); })   // étiquette à droite du point || coords[Math.floor(coords.length * 0.4)];
+    rtMk.label.setLngLat(at).addTo(map);
+  }
+  // pts : points à montrer ; opt.pending / opt.gone : indice d'un point de passage en attente d'ajout / de retrait
+  function placePoints(pts = rt.pts, { pending = -1, gone = -1 } = {}) {
+    rtMk.pts.forEach(m => m.remove()); rtMk.pts = [];
+    pts.forEach((p, i) => {
+      if (!p.via && (i === 0 || i === pts.length - 1)) {
+        rtMk.pts.push(new maplibregl.Marker({ element: mk(i === 0 ? 'a' : 'b') }).setLngLat(xy(p)).addTo(map));
+        return;
+      }
+      if (!p.via) {                       // étape : repère noir, déplaçable
+        const el = document.createElement('div'); el.className = 'rt-stop' + (i === pending ? ' pending' : ''); el.innerHTML = PIN_SVG;
+        const m = new maplibregl.Marker({ element: el, anchor: 'bottom', draggable: !rt.ask }).setLngLat(xy(p)).addTo(map);
+        m.on('dragstart', hideTip);
+        m.on('dragend', () => proposeStopMove(i, m.getLngLat()));
+        el.addEventListener('mouseenter', e => { if (!rt.ask && !rtDrag) showTip('Glisser pour déplacer l\'étape', e.clientX, e.clientY); });
+        el.addEventListener('mouseleave', hideTip);
+        rtMk.pts.push(m);
+        return;
+      }
+      const el = mk('v' + (i === pending ? ' pending' : '') + (i === gone ? ' gone' : ''));
+      const m = new maplibregl.Marker({ element: el, draggable: !rt.ask }).setLngLat(xy(p)).addTo(map);
+      let moved = false;
+      m.on('dragstart', () => { moved = true; hideTip(); });
+      m.on('dragend', () => { const s = snapToRoad(map.project(m.getLngLat())); proposeVia(i, s, true); });
+      el.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } if (!rt.ask) proposeRemove(i); });
+      el.addEventListener('mouseenter', e => { if (!rt.ask && !rtDrag) showTip('Cliquer pour retirer', e.clientX, e.clientY); });
+      el.addEventListener('mouseleave', hideTip);
+      rtMk.pts.push(m);
+    });
+  }
+  function clearMarkers() { rtMk.pts.forEach(m => m.remove()); rtMk.pts = []; rtMk.label?.remove(); closeAsk(false); }
+
+  const tipEl = $('#rtTip');
+  function showTip(text, x, y) { tipEl.textContent = text; tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px'; tipEl.classList.remove('hidden'); }
+  function hideTip() { tipEl.classList.add('hidden'); }
+
+  // ----- Fiche « Destinations » : les étapes seulement (pas les points de passage) -----
+  const stopsOf = () => rt.pts.map((p, i) => ({ p, i })).filter(x => !x.p.via);
+  function renderRoute() {
+    const stops = stopsOf(), canDel = stops.length > 2;
+    $('#rtList').innerHTML = stops.map(({ p, i }, n) => `<div class="rt-row">
+        <svg class="i"><use href="#i-${p.icon || 'pin'}"/></svg>
+        <button class="lbl${p.missing ? ' muted' : ''}" data-rt-end="${n === 0 ? 'a' : n === stops.length - 1 ? 'b' : ''}">${esc(p.missing ? 'Choisir le départ' : p.name || p.label)}</button>
+        ${canDel ? `<button class="x" data-rt-del="${i}" aria-label="Retirer l'étape"><svg class="i sm"><use href="#i-x"/></svg></button>` : ''}</div>`).join('');
+    $('#rtErr').hidden = !rt.err; $('#rtErr').textContent = rt.err || '';
+    syncPad();
+  }
+  function routeBounds() { const c = geom(rt.legs), b = new maplibregl.LngLatBounds(c[0], c[0]); c.forEach(p => b.extend(p)); return b; }
+  function fitRoute() {
+    if (!rt?.legs) return;
+    const b = routeBounds(); rt.moved = false; showRecenter(false);
+    // le marge laissée par un easeTo précédent (fiche du repère, etc.) s'ajouterait à celle-ci et décentrerait le trajet
+    requestAnimationFrame(() => map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).fitBounds(b, { padding: { top: 90, bottom: sheetH() + 30, left: 40, right: 40 }, duration: 600, maxZoom: 14 }));
+  }
+  // « Recentrer » : seulement si l'utilisateur a déplacé ou zoomé la carte ET que le trajet n'est plus entièrement visible
+  // (au-dessus de la feuille). Un toucher recadre sur tout le trajet.
+  const recenterBtn = $('#btnRecenter');
+  function showRecenter(on) { recenterBtn.classList.toggle('hidden', !on); }
+  function routeVisible() {
+    const b = routeBounds(), W = map.getContainer().clientWidth, H = map.getContainer().clientHeight - sheetH();
+    return [b.getNorthWest(), b.getSouthEast()].every(ll => { const p = map.project(ll); return p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H; });
+  }
+  // geste de l'utilisateur : glisser, molette, pincer (la fin d'un zoom à la molette n'a pas d'originalEvent)
+  const userMoved = () => { if (rt) rt.moved = true; };
+  map.on('dragstart', userMoved); map.on('wheel', userMoved);
+  map.on('zoomstart', e => { if (e.originalEvent) userMoved(); });
+  map.on('moveend', () => {
+    if (!rt?.legs || current !== 'route') return showRecenter(false);
+    if (!rt.ask && !rtDrag) placeLabel(geom(rt.legs));     // l'étiquette se replace selon le zoom, loin des repères
+    showRecenter(!!rt.moved && !routeVisible());
+  });
+  recenterBtn.addEventListener('click', fitRoute);
+  // départ par défaut : ma position si elle est en France, sinon le domicile enregistré
+  function defaultStart() {
+    if (me && IN_FRANCE(me)) return { name: 'Ma position', lon: me.lng, lat: me.lat, icon: 'locate' };
+    const h = bookmarks().find(b => b.kind === 'home');
+    if (me && !IN_FRANCE(me)) toast(h ? 'Position hors de France : départ depuis le domicile' : 'Position hors de France : choisissez le départ');
+    return h ? { name: 'Domicile', label: h.label, lon: h.lon, lat: h.lat, icon: 'home' } : null;
+  }
+  // point d'entrée : bouton Itinéraire, résultat de recherche, favori…
+  function startRoute(dest, start) {
+    if (rt) endRoute(false);
+    const a = start || defaultStart();
+    rt = { pts: [a || { missing: true, name: '', lon: 0, lat: 0 }, { name: dest.name, label: dest.label, lon: dest.lon, lat: dest.lat, icon: dest.icon }],
+      legs: null, err: '', seq: 0, ask: null, nReq: 0 };
+    openSheet('route'); renderRoute();
+    if (a) computeAll({ fit: true }); else rtMk.pts.forEach(m => m.remove());
+  }
+  // calcul de tout le trajet : ouverture, inversion, options, « Planifier »
+  async function computeAll({ fit = false } = {}) {
+    if (!rt || rt.pts[0].missing) return;
+    const seq = ++rt.seq; rt.err = ''; renderRoute(); placePoints();
+    try {
+      const legs = await legsFor(rt.pts);
+      if (!rt || seq !== rt.seq) return;
+      rt.legs = legs; setLines(legs); placePoints(); renderRoute();
+      if (fit) fitRoute();
+    } catch (e) {
+      if (!rt || seq !== rt.seq) return;
+      rt.err = e.message || 'Impossible de calculer l\'itinéraire.'; rt.legs = null; setLines(null); renderRoute();
+    }
+  }
+  function endRoute(goHome = true) {
+    clearMarkers(); showRecenter(false);
+    rt = null; rtDrag = null; setLines(null); setRubber(null); hideTip();
+    if (goHome) openSheet('home');
+  }
+  $('#btnRtBack').addEventListener('click', () => endRoute());
+  $('#btnRtOptions').addEventListener('click', () => openSheet('options'));
+  $('#btnOptOk').addEventListener('click', () => { if (rt) computeAll(); });     // options changées : nouveau calcul
+  $('#btnRtSwap').addEventListener('click', () => { if (!rt || rt.ask || rt.pts[0].missing) return; rt.pts.reverse(); computeAll({ fit: true }); });
+  // « Planifier » : seul calcul du trajet complet (hors cache), pour la durée et la distance exactes
+  $('#btnRtPlan').addEventListener('click', async () => {
+    if (!rt || !rt.legs || rt.ask) return;
+    const seq = ++rt.seq;
+    try {
+      rt.nReq++;
+      const p = await RT.calculer(rt.pts.map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' })), rtOpts(), 'rapide');
+      if (!rt || seq !== rt.seq) return;
+      rt.legs = splitLegs(p, rt.pts); setLines(rt.legs);
+      toast(`${fmtDur(p.time)} · ${Math.round(p.distance / 1000)} km — variantes et guidage : prochaine étape`);
+    } catch (e) { toast(e.message || 'Impossible de calculer l\'itinéraire.'); }
+  });
+  $('#btnRtAdd').addEventListener('click', () => { if (rt && rt.legs) pickAddress('Ajouter une étape', x => { openSheet('route'); insertStop(x); }, 'route'); });
+  $('#rtList').addEventListener('click', e => {
+    if (!rt || rt.ask) return;
+    const del = e.target.closest('[data-rt-del]');
+    if (del) return removeStop(+del.dataset.rtDel);
+    const end = e.target.closest('[data-rt-end]'); if (!end || !end.dataset.rtEnd) return;
+    const k = end.dataset.rtEnd;
+    pickAddress(k === 'a' ? 'Choisir le départ' : 'Choisir l\'arrivée', x => {
+      if (!rt) return;
+      rt.pts[k === 'a' ? 0 : rt.pts.length - 1] = { name: x.name, label: x.label, lon: x.lon, lat: x.lat };
+      openSheet('route'); computeAll({ fit: true });
+    }, 'route');
+  });
+
+  // ----- Étapes : ajout au meilleur endroit (1 requête courte), retrait -----
+  function bestLeg(p) {
+    let best = 0, cost = Infinity;
+    for (let i = 0; i < rt.pts.length - 1; i++) {
+      const a = xy(rt.pts[i]), b = xy(rt.pts[i + 1]), c = hav(a, xy(p)) + hav(xy(p), b) - hav(a, b);
+      if (c < cost) { cost = c; best = i; }
+    }
+    return best;
+  }
+  async function insertStop(x) {
+    if (!rt || !rt.legs) return;
+    const p = { name: x.name, label: x.label, lon: x.lon, lat: x.lat }, i = bestLeg(p);
+    try {
+      const legs = await legsThrough(rt.pts[i], p, rt.pts[i + 1]);
+      rt.pts.splice(i + 1, 0, p); rt.legs.splice(i, 1, ...legs);
+      setLines(rt.legs); placePoints(); renderRoute(); fitRoute();
+      toast('Étape ajoutée au trajet');
+    } catch (e) { toast(e.message || 'Impossible d\'ajouter cette étape'); }
+  }
+  async function removeStop(i) {
+    const pts = rt.pts, n = pts.length;
+    if (i === 0 || i === n - 1) {                 // départ ou arrivée : l'étape voisine prend sa place, sans requête
+      let k = i === 0 ? 1 : n - 2;
+      while (pts[k].via) k += i === 0 ? 1 : -1;
+      if (i === 0) { rt.pts = pts.slice(k); rt.legs = rt.legs.slice(k); } else { rt.pts = pts.slice(0, k + 1); rt.legs = rt.legs.slice(0, k); }
+    } else {
+      try { const [l] = await legsFor([pts[i - 1], pts[i + 1]]); rt.pts.splice(i, 1); rt.legs.splice(i - 1, 2, l); }
+      catch (e) { return toast(e.message || 'Impossible de retirer cette étape'); }
+    }
+    setLines(rt.legs); placePoints(); renderRoute();
+  }
+
+  // ----- Bulle de confirmation sur la carte -----
+  function ask(at, { title, sub = '', danger = false }, onYes) {
+    rtMk.ask?.remove();
+    const el = document.createElement('div'); el.className = 'rt-ask';
+    el.innerHTML = `<span class="t">${esc(title)}<small>${esc(sub)}</small></span>
+      <button class="no" aria-label="Annuler"><svg class="i"><use href="#i-x"/></svg></button>
+      <button class="yes${danger ? ' danger' : ''}" aria-label="Confirmer" disabled><svg class="i"><use href="#i-check"/></svg></button>`;
+    el.querySelector('.no').addEventListener('click', e => { e.stopPropagation(); closeAsk(); });
+    el.querySelector('.yes').addEventListener('click', e => { e.stopPropagation(); const f = rt?.ask?.onYes; closeAsk(false); f && f(); });
+    rtMk.ask = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(at).addTo(map);
+    rt.ask = { el, onYes };
+  }
+  function askReady(sub) { if (!rt?.ask) return; rt.ask.el.querySelector('small').textContent = sub; rt.ask.el.querySelector('.yes').disabled = false; }
+  function closeAsk(restore = true) {
+    rtMk.ask?.remove(); rtMk.ask = null; setRubber(null);
+    if (!rt) return;
+    rt.ask = null; rt.seq++;
+    if (restore && rt.legs) { setLines(rt.legs); placePoints(); }
+  }
+  // point de passage : nouveau (insert = false, i = tronçon) ou déplacé (insert = true, i = indice du point)
+  async function proposeVia(i, snap, move = false) {
+    if (!rt || !rt.legs) return;
+    const seq = ++rt.seq, via = { lon: snap.ll.lng, lat: snap.ll.lat, via: true, kind: 'stop', road: snap.road };
+    const a = move ? i - 1 : i, b = move ? i + 1 : i + 1;        // points encadrant le tronçon à refaire
+    const pts = [...rt.pts]; move ? pts.splice(i, 1, via) : pts.splice(i + 1, 0, via);
+    const at = move ? i : i + 1;
+    ask([via.lon, via.lat], { title: move ? 'Déplacer ici ?' : 'Passer par ici ?', sub: 'Calcul…' }, () => {
+      rt.pts = pts; rt.legs = cand; setLines(rt.legs); placePoints(); toast(move ? 'Point de passage déplacé' : 'Point de passage ajouté');
+    });
+    placePoints(pts, { pending: at });
+    let cand;
+    try {
+      // déjà sur le tracé (à moins de 30 m) ? on coupe le tronçon sans requête
+      const leg = rt.legs[a], near = !move && leg.reduce((m, c, k) => { const d = hav(c, [via.lon, via.lat]); return d < m.d ? { d, k } : m; }, { d: Infinity, k: 0 });
+      const parts = near && near.d < 30 && near.k > 0 && near.k < leg.length - 1 ? [leg.slice(0, near.k + 1), leg.slice(near.k)]
+        : await legsThrough(rt.pts[a], via, rt.pts[b]);
+      if (!rt || seq !== rt.seq) return;
+      cand = [...rt.legs]; cand.splice(a, move ? 2 : 1, ...parts);
+      setLines(cand, rt.legs); setRubber(null);
+      askReady(via.road ? `par ${via.road}` : '');
+    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(e.message || 'Impossible de passer par ce point'); } }
+  }
+  async function proposeRemove(i) {
+    const seq = ++rt.seq, v = rt.pts[i];
+    let cand;
+    ask(xy(v), { title: 'Retirer ce point ?', danger: true, sub: 'Calcul…' }, () => {
+      rt.pts.splice(i, 1); rt.legs = cand; setLines(rt.legs); placePoints(); toast('Point de passage retiré');
+    });
+    placePoints(rt.pts, { gone: i });
+    try {
+      const [l] = await legsFor([rt.pts[i - 1], rt.pts[i + 1]]);       // le plus souvent déjà en cache
+      if (!rt || seq !== rt.seq) return;
+      cand = [...rt.legs]; cand.splice(i - 1, 2, l);
+      setLines(cand, rt.legs); askReady('');
+    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(e.message || 'Impossible de retirer ce point'); } }
+  }
+
+  // ----- Glisser le tracé : aucune requête pendant le geste -----
+  // étape déplacée : 1 requête courte [précédent, étape, suivant], adresse retrouvée par la BAN (pas le moteur)
+  async function revGeo(lon, lat) {
+    try {
+      const p = (await (await fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`)).json()).features?.[0]?.properties;
+      if (p) return { name: p.name || p.city, label: [p.name, [p.postcode, p.city].filter(Boolean).join(' '), 'France'].filter(Boolean).join(', ') };
+    } catch {}
+    return { name: `${lat.toFixed(5)}, ${lon.toFixed(5)}`, label: `${lat.toFixed(5)}, ${lon.toFixed(5)}` };
+  }
+  async function proposeStopMove(i, ll) {
+    if (!rt || !rt.legs) return;
+    const seq = ++rt.seq, old = rt.pts[i], p = { ...old, lon: ll.lng, lat: ll.lat, kind: 'stop' };
+    const pts = [...rt.pts]; pts.splice(i, 1, p);
+    let cand;
+    ask([p.lon, p.lat], { title: 'Déplacer l\'étape ici ?', sub: 'Calcul…' }, () => {
+      rt.pts = pts; rt.legs = cand; setLines(rt.legs); placePoints(); renderRoute(); toast('Étape déplacée');
+    });
+    rtMk.ask.setOffset([0, -36]);                          // bulle au-dessus du repère, pas dessus
+    placePoints(pts, { pending: i });
+    try {
+      const [legs, where] = await Promise.all([legsFor([rt.pts[i - 1], p, rt.pts[i + 1]]), revGeo(p.lon, p.lat)]);
+      if (!rt || seq !== rt.seq) return;
+      Object.assign(p, where);
+      cand = [...rt.legs]; cand.splice(i - 1, 2, ...legs);
+      setLines(cand, rt.legs); askReady(where.label);
+    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(e.message || 'Impossible de déplacer cette étape'); } }
+  }
+
+  function legAt(ll) {
+    let best = Infinity, leg = 0;
+    rt.legs.forEach((l, j) => l.forEach(c => { const d = (c[0] - ll.lng) ** 2 + (c[1] - ll.lat) ** 2; if (d < best) { best = d; leg = j; } }));
+    return leg;
+  }
+  function beginDrag(e) {
+    if (!rt || !rt.legs || rt.ask) return;
+    e.preventDefault();                       // pas de déplacement de la carte pendant le glissé
+    rtDrag = { leg: legAt(e.lngLat), start: e.point, pt: e.point, moved: false, ghost: null };
+    hideTip();
+  }
+  function moveDrag(e) {
+    if (!rtDrag) return;
+    if (!rtDrag.moved && Math.hypot(e.point.x - rtDrag.start.x, e.point.y - rtDrag.start.y) < 6) return;
+    rtDrag.moved = true; rtDrag.pt = e.point; rtMk.label?.remove();
+    map.getCanvas().style.cursor = 'grabbing';
+    const s = snapToRoad(e.point), ll = [s.ll.lng, s.ll.lat];
+    if (!rtDrag.ghost) rtDrag.ghost = new maplibregl.Marker({ element: mk('v pending') }).setLngLat(ll).addTo(map);
+    else rtDrag.ghost.setLngLat(ll);
+    const a = rt.pts[rtDrag.leg], b = rt.pts[rtDrag.leg + 1];
+    setRubber([xy(a), ll, xy(b)]);
+  }
+  function endDrag() {
+    if (!rtDrag) return;
+    const d = rtDrag; rtDrag = null; d.ghost?.remove(); map.getCanvas().style.cursor = '';
+    if (!d.moved || !rt) { setRubber(null); if (rt?.legs) placeLabel(geom(rt.legs)); return; }
+    proposeVia(d.leg, snapToRoad(d.pt));
+  }
+  map.on('mousedown', 'rt-hit', beginDrag);
+  map.on('touchstart', 'rt-hit', e => { if (e.points.length === 1) beginDrag(e); });
+  map.on('mousemove', moveDrag); map.on('touchmove', moveDrag);
+  map.on('mouseup', endDrag); map.on('touchend', endDrag);
+  addEventListener('mouseup', endDrag);
+  map.on('mousemove', 'rt-hit', e => { if (!rtDrag && rt && !rt.ask && !e.originalEvent.target.closest?.('.rt-mk, .rt-stop')) {
+    map.getCanvas().style.cursor = 'grab'; showTip('Faire glisser pour changer d\'itinéraire', e.originalEvent.clientX, e.originalEvent.clientY); } });
+  map.on('mouseleave', 'rt-hit', () => { if (!rtDrag) { map.getCanvas().style.cursor = ''; hideTip(); } });
+
+  // ----- Repère posé sur la carte : « Ajouter au trajet » quand un trajet est ouvert -----
+  function syncPinBtn() {
+    $('#btnPinNav').innerHTML = rt && rt.legs ? '<svg class="i"><use href="#i-plus"/></svg>Ajouter au trajet' : '<svg class="i"><use href="#i-nav"/></svg>Itinéraire';
+  }
+
   renderBookmarks();
 })();
 </script>
