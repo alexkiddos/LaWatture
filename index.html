@@ -252,6 +252,13 @@ svg.i.sm { width: 18px; height: 18px; }
 .sh-actions .secondary { background: var(--btn); }
 #scrim.on.share { z-index: 12; }
 
+/* Bouton « i » des sources : discret, en bas à droite de la carte, suit la hauteur de la feuille */
+.info-btn { position: fixed; right: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); z-index: 5; width: 30px; height: 30px;
+  display: grid; place-items: center; border-radius: 50%; color: var(--blue); opacity: .75; transition: bottom .25s, opacity .15s; }
+.info-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.info-btn:active { opacity: 1; }
+.menu.info-pop { top: auto; bottom: calc(var(--sheet-h, 0px) + 50px); transform-origin: bottom right; width: 280px; }
+
 /* Menu */
 .menu {
   position: fixed; top: calc(76px + env(safe-area-inset-top)); right: 16px; z-index: 20; width: 270px;
@@ -304,6 +311,11 @@ svg.i.sm { width: 18px; height: 18px; }
   <div class="seg" id="segVariant">
     <button data-v="">Standard</button><button data-v="-carto">Carto</button><button data-v="liberty">Liberty</button>
   </div>
+</div>
+
+<!-- Sources : petit « i » discret sur la carte, au-dessus de la feuille du bas -->
+<button class="info-btn" id="btnInfo" aria-label="Sources et crédits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
+<div class="menu info-pop hidden" id="infoPop">
   <h3>Sources</h3>
   <div class="credits">
     <div>Fond : <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a></div>
@@ -976,7 +988,9 @@ svg.i.sm { width: 18px; height: 18px; }
   const sheets = { home: $('#sheetHome'), options: $('#sheetOptions'), chargers: $('#sheetChargers'), filter: $('#sheetFilter'), station: $('#sheetStation') };
   let current = 'home';
   const sheetH = () => sheets[current].offsetHeight || 0;
-  function syncPad() { requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet-h', (current === 'home' ? sheets.home.offsetHeight : 0) + 'px')); }
+  // hauteur de la feuille visible (sert à placer le bouton « i » juste au-dessus)
+  function syncPad() { requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet-h', (sheets[current]?.offsetHeight || 0) + 'px')); }
+  { const ro = new ResizeObserver(() => syncPad()); Object.values(sheets).forEach(el => ro.observe(el)); }
   function openSheet(name) {
     if (name === 'filter') { sheets.filter.classList.remove('hidden'); renderFilters(); return; }
     if (name !== 'home' && sheets.home.classList.contains('searching')) exitSearch();
@@ -996,8 +1010,12 @@ svg.i.sm { width: 18px; height: 18px; }
       if (s === sheets.filter) s.classList.add('hidden'); else closeAll();
     }
     if (e.target.closest('[data-open-filter]')) openSheet('filter');
-    if (!e.target.closest('#menu, #btnMenu')) $('#menu').classList.add('hidden');
   });
+  // menu et sources se ferment dès qu'on touche ailleurs (y compris la carte, qui intercepte le clic)
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#menu, #btnMenu')) $('#menu').classList.add('hidden');
+    if (!e.target.closest('#infoPop, #btnInfo')) $('#infoPop').classList.add('hidden');
+  }, true);
   $('#scrim').addEventListener('click', closeAll);
   $('[data-toggle]').addEventListener('click', () => {
     if (sheets.home.classList.contains('searching')) return exitSearch();
@@ -1006,6 +1024,7 @@ svg.i.sm { width: 18px; height: 18px; }
   $('#btnChargers').addEventListener('click', () => openSheet(current === 'chargers' ? 'home' : 'chargers'));
   $('#btnOptions').addEventListener('click', () => openSheet('options'));
   $('#btnMenu').addEventListener('click', () => $('#menu').classList.toggle('hidden'));
+  $('#btnInfo').addEventListener('click', () => { $('#infoPop').classList.toggle('hidden'); $('#menu').classList.add('hidden'); });
   $('#segTheme').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { themePref = b.dataset.v; store.set('theme', themePref); applyTheme(); } });
   $('#segVariant').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { variant = b.dataset.v; store.set('variant', variant); applyTheme(); } });
   addEventListener('resize', syncPad);
