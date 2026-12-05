@@ -81,6 +81,8 @@ Variante « rapide » avec les options du trajet (péages, autoroutes, ferries).
   ou les boutons Itinéraire. Départ : ma position si elle est en France, sinon le domicile.
   « + Ajouter une étape », « Inverser », « Planifier » (seul calcul du trajet complet).
 - **Tracé estimé** fin, bleu clair, avec son étiquette.
+- **Repères** (comme ABRP) : même bulle blanche pour le départ (flèche bleue), les étapes (repère noir)
+  et l'arrivée (drapeau noir).
 - **Glisser le tracé** (comme ABRP) : un point blanc, accroché à la route la plus proche, suit le
   doigt et le tracé se redessine à travers lui ; appliqué au lâcher. Un point de passage se déplace
   de la même façon. **Cliquer un point de passage** le retire.

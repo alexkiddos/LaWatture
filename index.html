@@ -376,8 +376,6 @@ svg.i.sm { width: 18px; height: 18px; }
 .rt-row .lbl.muted { color: var(--blue); font-weight: 500; }
 /* marqueurs sur la carte */
 .rt-mk { width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
-.rt-mk.a { background: #1a73e8; border: 3px solid #fff; }
-.rt-mk.b { width: 20px; height: 20px; background: #45b449; border: 4px solid #fff; }
 .rt-mk.v { width: 14px; height: 14px; background: #fff; border: 2.5px solid #3b3f42; cursor: pointer; }
 .rt-mk.v:hover { transform: scale(1.25); }
 /* étiquette « Tracé estimé » et bulles d'aide */
@@ -388,6 +386,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .rt-tip.hidden { display: none; }
 /* bulle de confirmation sur la carte (ajout / retrait d'un point de passage) */
 .rt-stop { width: 24px; height: 28px; cursor: grab; }
+.rt-stop.rt-end { cursor: default; }
 .rt-stop svg { display: block; width: 24px; height: 28px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
 /* « Recentrer » : en bas à gauche, au-dessus de la feuille, quand la carte ne montre plus tout le trajet */
 .recenter { position: fixed; left: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); z-index: 5; height: 40px; padding: 0 16px; border-radius: 20px;
@@ -1869,8 +1868,12 @@ svg.i.sm { width: 18px; height: 18px; }
   function mk(cls) { const el = document.createElement('div'); el.className = 'rt-mk ' + cls; return el; }
   // icône d'étape (comme ABRP) : goutte blanche, pictogramme de lieu noir au centre
   // (cercle de 22 px, pointe courte ; pictogramme abaissé pour paraître centré dans la bulle)
-  const STOP_SVG = '<svg viewBox="0 0 24 28"><path d="M12 27.2C10.8 25 6 22.2 3.4 19A11 11 0 1 1 20.6 19C18 22.2 13.2 25 12 27.2Z" fill="#fff"/>'
-    + '<path transform="translate(4.2 4.7) scale(.65)" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="#1d1f1f"/></svg>';
+  // Même bulle blanche (comme ABRP) pour le départ, les étapes et l'arrivée ; seul le pictogramme change :
+  // flèche bleue (départ), repère noir (étape), drapeau noir (arrivée).
+  const BUBBLE = g => '<svg viewBox="0 0 24 28"><path d="M12 27.2C10.8 25 6 22.2 3.4 19A11 11 0 1 1 20.6 19C18 22.2 13.2 25 12 27.2Z" fill="#fff"/>' + g + '</svg>';
+  const START_SVG = BUBBLE('<path transform="translate(4.8 4.6) scale(.6)" d="M12 2 4.5 20.29l.71.71L12 18l6.79 3 .71-.71z" fill="#1a73e8"/>');
+  const STOP_SVG = BUBBLE('<path transform="translate(4.2 4.7) scale(.65)" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="#1d1f1f"/>');
+  const END_SVG = BUBBLE('<path transform="translate(4.5 4.3) scale(.6)" d="M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6z" fill="#1d1f1f"/>');
   function placeLabel(coords) {
     if (!coords || rtDrag) { rtMk.label?.remove(); return; }
     if (!rtMk.label) { const el = document.createElement('div'); el.className = 'rt-label'; el.textContent = 'Tracé estimé';
@@ -1885,8 +1888,9 @@ svg.i.sm { width: 18px; height: 18px; }
     rtMk.pts.forEach(m => m.remove()); rtMk.pts = [];
     pts.forEach((p, i) => {
       if (p.missing) return;
-      if (!p.via && (i === 0 || i === pts.length - 1)) {
-        rtMk.pts.push(new maplibregl.Marker({ element: mk(i === 0 ? 'a' : 'b') }).setLngLat(xy(p)).addTo(map));
+      if (!p.via && (i === 0 || i === pts.length - 1)) {      // départ / arrivée : même bulle, autre pictogramme
+        const el = document.createElement('div'); el.className = 'rt-stop rt-end'; el.innerHTML = i === 0 ? START_SVG : END_SVG;
+        rtMk.pts.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(xy(p)).addTo(map));
         return;
       }
       if (!p.via) {                       // étape : repère noir, déplaçable
