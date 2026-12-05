@@ -7,7 +7,21 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/logo-compact-32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="assets/logo-compact-64.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/logo-compact-192.png">
-<link rel="apple-touch-icon" href="assets/logo-256.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<!-- PWA : installable (manifeste + service worker sw.js), plein écran une fois installée -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f2f2f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1f1f" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planif VE">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Bornes de recharge rapides en France, disponibilité en direct et itinéraires.">
+<!-- connexions ouvertes tôt : tuiles, bornes, polices, itinéraires -->
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+<link rel="preconnect" href="https://api.lawatture.fr" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -340,7 +354,10 @@ svg.i.sm { width: 18px; height: 18px; }
 .menu.hidden { opacity: 0; transform: scale(.94); pointer-events: none; }
 .menu h3 { margin: 4px 2px 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); }
 .menu .seg button { height: 36px; font-size: 14px; }
-.menu .seg + h3 { margin-top: 16px; }
+.menu .seg + h3, .menu #appBox h3 { margin-top: 16px; }
+#appBox .wide-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 42px; font-size: 15px; }
+#appBox .credits { margin-top: 4px; }
+#appBox.hidden, #appBox .hidden { display: none; }
 .credits { font-size: 13px; line-height: 1.55; color: var(--text-2); padding: 0 2px; }
 .credits a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line); }
 
@@ -528,6 +545,12 @@ svg.i.sm { width: 18px; height: 18px; }
   <h3>Fond de carte</h3>
   <div class="seg" id="segVariant">
     <button data-v="">Standard</button><button data-v="-carto">Carto</button><button data-v="liberty">Liberty</button>
+  </div>
+  <!-- PWA : affiché seulement si l'appli peut être installée (Chrome, Edge, Android) ou sur iPhone/iPad dans Safari -->
+  <div id="appBox" class="hidden">
+    <h3>Application</h3>
+    <button class="wide-btn" id="btnInstall"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>Installer l'application</button>
+    <div class="credits hidden" id="iosHint">Sur iPhone et iPad : bouton Partager, puis « Sur l'écran d'accueil ».</div>
   </div>
 </div>
 
@@ -1108,15 +1131,16 @@ svg.i.sm { width: 18px; height: 18px; }
   // liste des bornes : null = autour de la carte ; { route: true } = sur le trajet planifié ; { near: lieu } = autour d'une étape
   let chMode = null;
 
-  async function getJSON(name) {
-    const r = await fetch(`${DATA}${name}?t=${Math.floor(Date.now() / STATUS_EVERY)}`, { cache: 'no-cache' });
+  // fresh : contourne le cache du service worker (qui sert sinon stations/details tout de suite, puis les rafraîchit)
+  async function getJSON(name, fresh = false) {
+    const r = await fetch(`${DATA}${name}?t=${Math.floor(Date.now() / STATUS_EVERY)}${fresh ? '&fresh=1' : ''}`, { cache: 'no-cache' });
     if (!r.ok) throw new Error(name + ' ' + r.status);
     return r.json();
   }
-  async function loadStations() {
+  async function loadStations(fresh = false) {
     $('#cards').innerHTML = '<div class="empty">Chargement des bornes…</div>';
     try {
-      const pending = getJSON('stations.json');
+      const pending = getJSON('stations.json', fresh);
       await mapReady;
       const j = await pending;
       version = j.v; details = null; lastStatusT = null;
@@ -1145,7 +1169,7 @@ svg.i.sm { width: 18px; height: 18px; }
     try {
       const j = await getJSON('status.json');
       // stations reconstruites entre-temps : on recharge la liste une fois
-      if (j.v !== version && !reloaded) { reloaded = true; return loadStations(); }
+      if (j.v !== version && !reloaded) { reloaded = true; return loadStations(true); }   // stations en cache périmées
       // le statut n'est republié que toutes les 10 min : inutile de tout recalculer avant
       if (j.t === lastStatusT) return;
       lastStatusT = j.t; statusAt = new Date(j.t);
@@ -1158,7 +1182,7 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   // nom du lieu et adresse : chargés une seule fois, à la première ouverture de la liste
   function loadDetails() {
-    if (!details) details = getJSON('details.json').then(j => {
+    if (!details) details = getJSON('details.json').then(j => j.v === version ? j : getJSON('details.json', true)).then(j => {
       if (j.v !== version) return;
       j.rows.forEach(([site, addr], k) => { const s = stations[k]; if (s) { s.site = site; s.addr = addr; } });
       if (current === 'chargers') renderCards();
@@ -2952,6 +2976,34 @@ svg.i.sm { width: 18px; height: 18px; }
   }
 
   renderBookmarks();
+
+  // ---------- PWA : service worker, installation, hors ligne ----------
+  // sw.js met l'appli, MapLibre, les polices, les tuiles déjà vues et les bornes en cache :
+  // démarrage plus rapide et carte utilisable hors ligne (voir l'en-tête de sw.js)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(e => console.warn('service worker', e));
+    });
+  }
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (standalone()) navigator.storage?.persist?.().catch(() => {});     // appli installée : le cache n'est pas purgé sans prévenir
+  let installEvt = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#appBox').classList.remove('hidden'); $('#btnInstall').classList.remove('hidden'); });
+  addEventListener('appinstalled', () => { installEvt = null; $('#appBox').classList.add('hidden'); toast('Application installée'); });
+  $('#btnInstall').addEventListener('click', async () => {
+    if (!installEvt) return;
+    installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null;
+    $('#appBox').classList.add('hidden');
+  });
+  // iPhone / iPad : pas d'invite d'installation, on explique le geste
+  if (/iP(hone|ad|od)/.test(navigator.userAgent) && !standalone()) {
+    $('#appBox').classList.remove('hidden'); $('#btnInstall').classList.add('hidden'); $('#iosHint').classList.remove('hidden');
+  }
+  addEventListener('offline', () => toast('Hors ligne : carte et bornes déjà vues restent disponibles'));
+  addEventListener('online', () => { toast('De nouveau en ligne'); if (stations.length) loadStatus(); });
+  if (!navigator.onLine) setTimeout(() => toast('Hors ligne : carte et bornes déjà vues restent disponibles'), 1500);
+  // raccourci de l'appli installée (manifeste) : ?vue=bornes ouvre la liste des bornes
+  if (new URLSearchParams(location.search).get('vue') === 'bornes') openSheet('chargers');
 })();
 </script>
 </body>

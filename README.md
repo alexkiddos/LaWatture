@@ -176,3 +176,24 @@ https://maplibre.org/maputnik/ → **Open** → glisser `styles/day.json`, `styl
 Ou coller dans le champ **Style URL** : `https://raw.githubusercontent.com/alexkiddos/test/main/styles/<fichier>.json`
 
 L'ancienne application qui était dans ce dépôt est conservée dans la branche `ancien-main`.
+
+## Application installable (PWA)
+
+L'appli s'installe comme une application (Android, Chrome/Edge sur ordinateur : menu ☰ → « Installer
+l'application » ; iPhone/iPad : Partager → « Sur l'écran d'accueil »). Elle s'ouvre alors en plein écran.
+
+- `manifest.webmanifest` : nom, icônes (`assets/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`
+  pour les icônes découpées d'Android, `apple-touch-icon.png` pour iOS), raccourci « Bornes autour de moi »
+  (`?vue=bornes`).
+- `sw.js` (service worker) : démarrage plus rapide et usage hors ligne.
+  - appli (HTML, JS, styles) : **réseau d'abord** (délai 2,5 s) puis cache — une mise à jour poussée est prise
+    au prochain chargement, rien à incrémenter dans `sw.js` ;
+  - MapLibre (version figée), polices, tuiles / glyphes / sprites OpenFreeMap (URL versionnées) : **cache
+    d'abord** ; tuiles plafonnées à 2 500 (les plus anciennes partent d'abord) ;
+  - `stations.json` / `details.json` : servis **tout de suite depuis le cache** puis rafraîchis en arrière-plan ;
+    si `status.json` annonce une autre version, l'appli les redemande avec `&fresh=1` (réseau forcé) ;
+  - `status.json` (dispo en direct) : réseau d'abord (4 s), sinon dernier statut connu ;
+  - recherche d'adresses et itinéraires : réseau seulement.
+- Hors ligne : la carte déjà vue et les bornes restent affichées, un message prévient de la perte et du
+  retour du réseau ; la dispo est rechargée au retour.
+- Changer la structure des caches (noms, stratégies) : incrémenter `V` dans `sw.js` pour purger les anciens.
