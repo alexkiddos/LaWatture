@@ -263,14 +263,25 @@ svg.i.sm { width: 18px; height: 18px; }
 
 /* Favoris (« Destinations enregistrées ») */
 #sheetBookmarks { height: min(78dvh, 640px); }
-#sheetBookmarks .sheet-head, #sheetBookmark .sheet-head { grid-template-columns: 48px 1fr 48px; }
+#sheetBookmarks .sheet-head, #sheetBookmark .sheet-head { grid-template-columns: 52px 1fr 52px; }
+.sq-btn.ok { background: var(--accent); color: var(--accent-text); }
 .bm-list { display: flex; flex-direction: column; gap: 12px; padding-bottom: 12px; }
-.bm-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 14px 14px 18px; border-radius: 16px; background: var(--card); text-align: left; }
+.bm-item { display: flex; align-items: center; gap: 8px; touch-action: pan-y; }
+.bm-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 18px; border-radius: 16px; background: var(--card); text-align: left; }
 .bm-row .bm-ic { flex: none; width: 28px; height: 28px; }
 .bm-row .bm-txt { flex: 1; min-width: 0; }
-.bm-row b { display: block; font-size: 17px; font-weight: 500; }
+.bm-row b { display: block; font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bm-row small { display: block; font-size: 15px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .bm-row .chev { flex: none; color: var(--text-2); }
+/* mode « réorganiser / supprimer » (bouton ⋯) */
+.bm-grip, .bm-del { display: none; flex: none; }
+.editing .bm-grip { display: grid; place-items: center; width: 24px; height: 44px; color: var(--text-2); cursor: grab; touch-action: none; }
+.editing .bm-del { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ff3b4e; }
+.editing .bm-del::before { content: ""; width: 12px; height: 2.5px; border-radius: 2px; background: #fff; }
+.editing .bm-row { padding-left: 14px; }
+.editing .chev, .editing .bm-toggle, .editing #btnBmAdd { display: none !important; }
+.bm-item.dragging { opacity: .85; position: relative; z-index: 2; }
+.bm-item.dragging .bm-row { box-shadow: var(--shadow); }
 .bm-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 14px 18px; border-radius: 16px; background: var(--card); font-size: 17px; }
 .switch { position: relative; width: 52px; height: 32px; flex: none; }
 .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
@@ -278,20 +289,22 @@ svg.i.sm { width: 18px; height: 18px; }
 .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .18s; }
 .switch input:checked + span { background: var(--green); }
 .switch input:checked + span::after { transform: translateX(20px); }
-.wide-btn { width: 100%; height: 54px; border-radius: 27px; background: var(--btn); font-size: 17px; font-weight: 500; flex: none; margin-top: 8px; }
+.wide-btn { width: 100%; height: 54px; border-radius: 27px; background: var(--btn); font-size: 17px; font-weight: 500; flex: none; margin-top: 10px; }
 .wide-btn.primary { background: var(--accent); color: var(--accent-text); }
 .wide-btn.danger { color: var(--busy); }
 .bm-empty { color: var(--text-2); text-align: center; padding: 18px 8px; font-size: 15px; }
-.bm-more { position: absolute; top: 62px; right: 18px; z-index: 2; background: var(--sheet); border-radius: 16px; box-shadow: var(--shadow); padding: 6px; min-width: 220px; }
-.bm-more button { display: block; width: 100%; text-align: left; padding: 12px 14px; border-radius: 12px; font-size: 16px; }
-.bm-more button:active { background: var(--btn); }
-.bm-field { display: block; margin-bottom: 14px; }
-.bm-field > span { display: block; font-size: 14px; color: var(--text-2); margin: 0 4px 6px; }
-.bm-field input { width: 100%; height: 50px; border: 0; outline: 0; border-radius: 16px; padding: 0 16px; background: var(--card); color: var(--text); font: inherit; font-size: 17px; }
-.bm-field input:disabled { opacity: .75; }
-.bm-addr { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 16px; border-radius: 16px; background: var(--card); }
-.bm-addr div { flex: 1; min-width: 0; font-size: 16px; line-height: 1.35; }
-.bm-addr button { flex: none; font-weight: 500; color: var(--blue); padding: 6px 4px; }
+/* éditeur d'un favori : feuille posée par-dessus la liste, qui reste visible assombrie */
+#sheetBookmark { z-index: 13; max-height: 88dvh; }
+#scrim.on.bm { z-index: 12; }
+.bm-label { font-size: 16px; margin: 2px 2px 10px; }
+.bm-icons { display: flex; gap: 12px; overflow-x: auto; margin: 0 -18px 16px; padding: 0 18px 4px; scrollbar-width: none; }
+.bm-icons button { flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--btn); display: grid; place-items: center; }
+.bm-icons button.on { background: var(--accent); color: var(--accent-text); }
+.bm-input { width: 100%; min-height: 50px; border: 1px solid var(--line); outline: 0; border-radius: 25px; padding: 12px 16px; background: transparent; color: var(--text); font: inherit; font-size: 17px; text-align: left; margin-bottom: 16px; line-height: 1.3; }
+.bm-input:disabled { opacity: .7; }
+.bm-input:focus { border-color: var(--text-2); }
+.bm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bm-actions .wide-btn { margin-top: 0; }
 .pick-title { font-size: 17px; margin: 14px 2px 0; }
 
 /* Menu */
@@ -474,12 +487,9 @@ svg.i.sm { width: 18px; height: 18px; }
 <section class="sheet hidden" id="sheetBookmarks">
   <div class="handle-zone"><div class="handle"></div></div>
   <div class="sheet-head">
-    <button class="sq-btn" data-close aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
+    <button class="sq-btn" id="btnBmClose" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
     <h2>Favoris</h2>
-    <button class="sq-btn" id="btnBmMore" aria-label="Plus d'options"><svg class="i"><use href="#i-more"/></svg></button>
-  </div>
-  <div class="bm-more" id="bmMore" hidden>
-    <button id="btnBmClear">Supprimer tous les favoris</button>
+    <button class="sq-btn" id="btnBmEdit" aria-label="Réorganiser ou supprimer"><svg class="i"><use href="#i-more"/></svg></button>
   </div>
   <div class="scroll">
     <div class="bm-list" id="bmList"></div>
@@ -489,19 +499,25 @@ svg.i.sm { width: 18px; height: 18px; }
   <button class="wide-btn" id="btnBmAdd">Ajouter un favori</button>
 </section>
 
-<!-- Un favori -->
+<!-- Nouveau favori / modifier un favori (par-dessus la liste) -->
 <section class="sheet hidden" id="sheetBookmark">
   <div class="handle-zone"><div class="handle"></div></div>
   <div class="sheet-head">
-    <button class="sq-btn" id="btnBmBack" aria-label="Retour aux favoris"><svg class="i"><use href="#i-back"/></svg></button>
-    <h2 id="bmTitle">Favori</h2>
-    <span></span>
+    <button class="sq-btn" id="btnBmCancel" aria-label="Annuler"><svg class="i"><use href="#i-x"/></svg></button>
+    <h2 id="bmTitle">Nouveau favori</h2>
+    <button class="sq-btn ok" id="btnBmSave" aria-label="Enregistrer"><svg class="i"><use href="#i-check"/></svg></button>
   </div>
-  <label class="bm-field"><span>Nom</span><input id="bmName" type="text" maxlength="40" autocomplete="off" enterkeyhint="done"></label>
-  <div class="bm-field"><span>Adresse</span>
-    <div class="bm-addr"><div id="bmAddr"></div><button id="btnBmChange">Changer</button></div></div>
-  <button class="wide-btn primary" id="btnBmGo">Y aller</button>
-  <button class="wide-btn danger" id="btnBmDel">Supprimer ce favori</button>
+  <div class="scroll">
+    <div id="bmIconBlock"><div class="bm-label">Icône</div><div class="bm-icons" id="bmIcons"></div></div>
+    <div class="bm-label">Nom</div>
+    <input class="bm-input" id="bmName" type="text" maxlength="60" autocomplete="off" enterkeyhint="done">
+    <div class="bm-label">Adresse</div>
+    <button class="bm-input" id="bmAddr" type="button"></button>
+    <div class="bm-actions" id="bmActions">
+      <button class="wide-btn primary" id="btnBmGo">Y aller</button>
+      <button class="wide-btn danger" id="btnBmDel">Supprimer</button>
+    </div>
+  </div>
 </section>
 
 <!-- Filtres -->
@@ -534,7 +550,7 @@ svg.i.sm { width: 18px; height: 18px; }
 <div class="toast hidden" id="toast"></div>
 
 <!-- Icônes -->
-<svg width="0" height="0" style="position:absolute">
+<svg id="sprite" width="0" height="0" style="position:absolute">
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
   <symbol id="i-bolt-fill" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
   <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
@@ -557,6 +573,7 @@ svg.i.sm { width: 18px; height: 18px; }
   <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2M10 21v-3h4v3"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
@@ -1304,36 +1321,145 @@ svg.i.sm { width: 18px; height: 18px; }
   q.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('#results [data-i]'); if (b) b.click(); } });
   $$('[data-place]').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));   // garder le clavier
   // ---------- Favoris (« Destinations enregistrées ») ----------
-  // ve:bookmarks = [{ id, kind: 'home' | 'work' | 'other', name, label, lon, lat }] ; ve:bmShow = afficher sur la carte
+  // ve:bookmarks = [{ id, kind: 'home' | 'work' | 'other', icon, name, label, lon, lat }] (ordre choisi par l'utilisateur)
+  // ve:bmShow = afficher sur la carte. Domicile et Travail sont des favoris « fixes » (puces de la recherche).
+  // Icônes proposées (tracés 24×24, servent à la fois dans l'interface et sur la carte)
+  const BM_ICONS = {
+    heart:   ['Favori', 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'],
+    home:    ['Maison', 'M4 11 12 4l8 7v9h-5v-6H9v6H4z'],
+    work:    ['Travail', 'M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18'],
+    charger: ['Borne', 'M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M3.5 20h12M14 9h2a2 2 0 0 1 2 2v4.5a1.5 1.5 0 0 0 3 0V8l-2-2M10.5 7 8 11h3l-2.5 4'],
+    nature:  ['Nature', 'M12 21v-5.5M12 15.5a5 5 0 0 0 5-5 4.6 4.6 0 0 0-2.2-3.9A3 3 0 0 0 12 3a3 3 0 0 0-2.8 3.6A4.6 4.6 0 0 0 7 10.5a5 5 0 0 0 5 5z'],
+    parking: ['Parking', 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9.5 17V7h3.5a3 3 0 0 1 0 6H9.5'],
+    star:    ['Étoile', 'm12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z'],
+    food:    ['Restaurant', 'M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2.2.8-3.5 3.6-3.5 8h3.5'],
+    shop:    ['Courses', 'M3 4h2l2.4 11h10.4L20 8H6.3M10 19.5h.01M17 19.5h.01'],
+    family:  ['Famille', 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3 3 0 0 1 0 6M18 14.3c2 .7 3.5 2.6 3.5 5.7'],
+    school:  ['École', 'm2 9 10-5 10 5-10 5zM6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5M22 9v6'],
+    health:  ['Santé', 'M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z'],
+    sport:   ['Sport', 'M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11'],
+    holiday: ['Vacances', 'M3 20h18M12 20V8M12 8C9 4.5 5 5 3.5 7.5 7 7 9.5 8 12 8zm0 0c3-3.5 7-3 8.5-.5C17 7 14.5 8 12 8zm0 0c-1.5-3-.5-5.5 1.5-6.5'],
+  };
+  // symboles SVG générés à partir de la même liste (i-bm-<nom>)
+  $('#sprite').insertAdjacentHTML('beforeend',
+    Object.entries(BM_ICONS).map(([k, [, d]]) => `<symbol id="i-bm-${k}" viewBox="0 0 24 24"><path d="${d}"/></symbol>`).join(''));
   const BM_NAMES = { home: 'Domicile', work: 'Travail' };
-  const BM_ICONS = { home: 'home', work: 'work', other: 'star' };
+  const iconOf = b => b.icon || (b.kind === 'home' ? 'home' : b.kind === 'work' ? 'work' : 'heart');
+  const bmName = b => BM_NAMES[b.kind] || b.name;
   const bookmarks = () => store.get('bookmarks', []);
-  let editId = null;
   function saveBookmarks(list) { store.set('bookmarks', list); renderBookmarks(); updateBookmarkLayer(); }
   function upsertBookmark(b) {
-    const list = bookmarks().filter(x => x.id !== b.id && !(b.kind !== 'other' && x.kind === b.kind));
-    // domicile et travail en tête, puis les autres dans l'ordre d'ajout
-    saveBookmarks([...list, b].sort((a, c) => (a.kind === 'home' ? 0 : a.kind === 'work' ? 1 : 2) - (c.kind === 'home' ? 0 : c.kind === 'work' ? 1 : 2)));
+    const list = bookmarks(), i = list.findIndex(x => x.id === b.id || (b.kind !== 'other' && x.kind === b.kind));
+    if (i >= 0) list[i] = b; else list.push(b);
+    saveBookmarks(list);
   }
-  const bmName = b => BM_NAMES[b.kind] || b.name;
+
+  // ----- Liste (et mode « réorganiser / supprimer » ouvert par ⋯) -----
+  let editList = null;          // copie de travail en mode édition, null sinon
   function renderBookmarks() {
-    const list = bookmarks();
-    $('#bmList').innerHTML = list.length ? list.map(b => `<button class="bm-row" data-bm="${b.id}">
-        <svg class="i bm-ic"><use href="#i-${BM_ICONS[b.kind]}"/></svg>
-        <span class="bm-txt"><b>${esc(bmName(b))}</b><small>${esc(b.label)}</small></span>
-        <svg class="i sm chev"><use href="#i-chev"/></svg></button>`).join('')
-      : '<div class="bm-empty">Aucun favori pour l\'instant. Ajoutez votre domicile, votre travail ou un lieu fréquent.</div>';
+    const list = editList || bookmarks();
+    $('#sheetBookmarks').classList.toggle('editing', !!editList);
+    $('#btnBmEdit').innerHTML = `<svg class="i"><use href="#i-${editList ? 'check' : 'more'}"/></svg>`;
+    $('#btnBmEdit').classList.toggle('ok', !!editList);
+    $('#btnBmEdit').setAttribute('aria-label', editList ? 'Valider' : 'Réorganiser ou supprimer');
+    $('#bmList').innerHTML = list.length ? list.map(b => `<div class="bm-item" data-id="${b.id}">
+        <span class="bm-grip" aria-label="Déplacer"><svg class="i sm"><use href="#i-grip"/></svg></span>
+        <button class="bm-row" data-bm="${b.id}">
+          <span class="bm-del" data-del="${b.id}" aria-label="Supprimer"></span>
+          <svg class="i bm-ic"><use href="#i-bm-${iconOf(b)}"/></svg>
+          <span class="bm-txt"><b>${esc(bmName(b))}</b><small>${esc(b.label)}</small></span>
+          <svg class="i sm chev"><use href="#i-chev"/></svg></button></div>`).join('')
+      : `<div class="bm-empty">${editList ? 'Plus aucun favori.' : 'Aucun favori pour l\'instant. Ajoutez votre domicile, votre travail ou un lieu fréquent.'}</div>`;
     $('#bmShow').checked = store.get('bmShow', false);
   }
-  function pickAddress(title, done, back) { enterSearch({ title, done, back }); }
-  function openBookmark(id) {
-    const b = bookmarks().find(x => x.id === id); if (!b) return;
-    editId = id;
-    $('#bmTitle').textContent = bmName(b);
-    $('#bmName').value = bmName(b); $('#bmName').disabled = b.kind !== 'other';
-    $('#bmAddr').textContent = b.label;
-    openSheet('bookmark');
+  $('#btnBmEdit').addEventListener('click', () => {
+    if (editList) { saveBookmarks(editList); editList = null; toast('Favoris mis à jour'); }
+    else editList = bookmarks();
+    renderBookmarks();
+  });
+  $('#btnBmClose').addEventListener('click', () => { if (editList) { editList = null; renderBookmarks(); } else closeAll(); });
+  $('#bmList').addEventListener('click', e => {
+    const del = e.target.closest('[data-del]');
+    if (editList) { if (del) { editList = editList.filter(x => x.id !== del.dataset.del); renderBookmarks(); } return; }
+    const r = e.target.closest('[data-bm]'); if (r) openEditor(bookmarks().find(x => x.id === r.dataset.bm));
+  });
+  // glisser la poignée ⠿ pour réordonner (doigt ou souris) : la ligne suit le doigt,
+  // les autres se décalent pour montrer la place d'arrivée, l'ordre est appliqué au lâcher
+  $('#bmList').addEventListener('pointerdown', e => {
+    const grip = e.target.closest('.bm-grip'); if (!grip || !editList) return;
+    e.preventDefault();
+    const items = [...$('#bmList').querySelectorAll('.bm-item')], item = grip.closest('.bm-item'), from = items.indexOf(item);
+    const mids = items.map(x => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; });
+    const step = items.length > 1 ? mids[1] - mids[0] : item.offsetHeight;
+    const y0 = e.clientY; let to = from;
+    item.classList.add('dragging'); grip.setPointerCapture(e.pointerId);
+    const move = ev => {
+      const dy = ev.clientY - y0, y = mids[from] + dy;
+      item.style.transform = `translateY(${dy}px)`;
+      to = Math.max(0, Math.min(items.length - 1, Math.round((y - mids[0]) / step)));   // place la plus proche
+      items.forEach((x, i) => {
+        if (x === item) return;
+        const shift = from < to && i > from && i <= to ? -step : from > to && i >= to && i < from ? step : 0;
+        x.style.transition = 'transform .15s'; x.style.transform = shift ? `translateY(${shift}px)` : '';
+      });
+    };
+    const up = () => {
+      grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+      const l = [...editList]; const [m] = l.splice(from, 1); l.splice(to, 0, m); editList = l;
+      renderBookmarks();
+    };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
+  $('#bmShow').addEventListener('change', e => { store.set('bmShow', e.target.checked); updateBookmarkLayer(); });
+
+  // ----- Éditeur : « Nouveau favori » / modifier (icône, nom, adresse) -----
+  let draft = null;             // { id, kind, icon, name, label, lon, lat, isNew }
+  function openEditor(b, isNew = false) {
+    if (!b) return;
+    draft = { ...b, icon: iconOf(b), isNew };
+    if (current !== 'bookmarks') openSheet('bookmarks');
+    renderEditor();
+    $('#sheetBookmark').classList.remove('hidden');
+    $('#scrim').classList.add('on', 'bm');
   }
+  function closeEditor() {
+    draft = null; $('#sheetBookmark').classList.add('hidden');
+    if ($('#scrim').classList.contains('bm')) $('#scrim').classList.remove('on', 'bm');
+  }
+  function renderEditor() {
+    const fixed = draft.kind !== 'other';
+    $('#bmTitle').textContent = draft.isNew ? 'Nouveau favori' : fixed ? bmName(draft) : 'Modifier le favori';
+    $('#bmIconBlock').hidden = fixed;
+    $('#bmIcons').innerHTML = Object.entries(BM_ICONS).map(([k, [t]]) =>
+      `<button class="${k === draft.icon ? 'on' : ''}" data-icon="${k}" aria-label="${t}" title="${t}"><svg class="i"><use href="#i-bm-${k}"/></svg></button>`).join('');
+    $('#bmName').value = fixed ? bmName(draft) : draft.name; $('#bmName').disabled = fixed;
+    $('#bmAddr').textContent = draft.label;
+    $('#bmActions').hidden = draft.isNew;
+  }
+  $('#bmIcons').addEventListener('click', e => { const b = e.target.closest('[data-icon]'); if (b) { draft.icon = b.dataset.icon; renderEditor(); } });
+  $('#bmName').addEventListener('input', e => { if (draft) draft.name = e.target.value; });
+  $('#bmName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+  $('#btnBmCancel').addEventListener('click', closeEditor);
+  $('#scrim').addEventListener('click', e => { if ($('#scrim').classList.contains('bm')) { e.stopImmediatePropagation(); closeEditor(); } }, true);
+  $('#btnBmSave').addEventListener('click', () => {
+    const d = draft; if (!d) return;
+    const { isNew, ...b } = d; b.name = (b.name || '').trim() || b.label.split(',')[0];
+    upsertBookmark(b); closeEditor(); toast(isNew ? 'Favori ajouté' : 'Favori enregistré');
+  });
+  // adresse : on repasse par la recherche, puis on revient dans l'éditeur avec le brouillon
+  $('#bmAddr').addEventListener('click', () => {
+    const d = draft; closeEditor();
+    pickAddress(`Adresse : ${d.kind !== 'other' ? bmName(d) : d.name || 'favori'}`,
+      x => openEditor({ ...d, label: x.label, lon: x.lon, lat: x.lat, name: d.kind === 'other' && d.name ? d.name : x.label }, d.isNew), 'bookmarks');
+  });
+  $('#btnBmGo').addEventListener('click', () => { const d = draft; closeEditor(); openSheet('home'); goTo(d); });
+  $('#btnBmDel').addEventListener('click', () => {
+    const d = draft; closeEditor(); saveBookmarks(bookmarks().filter(x => x.id !== d.id)); toast(`${bmName(d)} supprimé`);
+  });
+  $('#btnBmAdd').addEventListener('click', () => pickAddress('Choisir l\'adresse du favori',
+    x => openEditor({ id: 'b' + Date.now().toString(36), kind: 'other', icon: 'heart', name: x.label, label: x.label, lon: x.lon, lat: x.lat }, true), 'bookmarks'));
+
+  function pickAddress(title, done, back) { enterSearch({ title, done, back }); }
   // puces de la recherche
   $$('[data-place]').forEach(btn => btn.addEventListener('click', () => {
     const k = btn.dataset.place;
@@ -1342,62 +1468,27 @@ svg.i.sm { width: 18px; height: 18px; }
     const b = bookmarks().find(x => x.kind === k);
     if (b) { pick = null; goTo(b); return; }          // domicile / travail enregistré : on y va
     pickAddress(k === 'home' ? 'Choisir l\'adresse du domicile' : 'Choisir l\'adresse du travail',
-      x => { upsertBookmark({ id: k, kind: k, ...x }); toast(`${BM_NAMES[k]} enregistré`); });
+      x => { upsertBookmark({ id: k, kind: k, icon: k, ...x }); toast(`${BM_NAMES[k]} enregistré`); });
   }));
-  $('#bmList').addEventListener('click', e => { const r = e.target.closest('[data-bm]'); if (r) openBookmark(r.dataset.bm); });
-  $('#bmShow').addEventListener('change', e => { store.set('bmShow', e.target.checked); updateBookmarkLayer(); });
-  $('#btnBmAdd').addEventListener('click', () => pickAddress('Choisir l\'adresse du favori', x => {
-    const id = 'b' + Date.now().toString(36);
-    upsertBookmark({ id, kind: 'other', ...x });
-    openBookmark(id); $('#bmName').focus(); $('#bmName').select();
-  }, 'bookmarks'));
-  $('#btnBmMore').addEventListener('click', e => { e.stopPropagation(); $('#bmMore').hidden = !$('#bmMore').hidden; });
-  document.addEventListener('pointerdown', e => { if (!e.target.closest('#bmMore, #btnBmMore')) $('#bmMore').hidden = true; }, true);
-  let clearArmed = 0;
-  $('#btnBmClear').addEventListener('click', () => {
-    // double confirmation sans boîte de dialogue : 1er appui arme, 2e appui (dans les 4 s) supprime
-    if (Date.now() - clearArmed > 4000) { clearArmed = Date.now(); $('#btnBmClear').textContent = 'Toucher à nouveau pour confirmer'; return; }
-    saveBookmarks([]); $('#bmMore').hidden = true; $('#btnBmClear').textContent = 'Supprimer tous les favoris'; toast('Favoris supprimés');
-  });
-  $('#btnBmBack').addEventListener('click', () => openSheet('bookmarks'));
-  $('#bmName').addEventListener('change', () => {
-    const b = bookmarks().find(x => x.id === editId); if (!b || b.kind !== 'other') return;
-    b.name = $('#bmName').value.trim() || b.name; upsertBookmark(b); $('#bmTitle').textContent = b.name;
-  });
-  $('#bmName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
-  $('#btnBmChange').addEventListener('click', () => {
-    const b = bookmarks().find(x => x.id === editId); if (!b) return;
-    pickAddress(`Nouvelle adresse : ${bmName(b)}`, x => { upsertBookmark({ ...b, ...x, name: b.kind === 'other' ? b.name : x.name }); openBookmark(b.id); }, 'bookmark');
-  });
-  $('#btnBmGo').addEventListener('click', () => { const b = bookmarks().find(x => x.id === editId); if (b) { openSheet('home'); goTo(b); } });
-  $('#btnBmDel').addEventListener('click', () => {
-    const b = bookmarks().find(x => x.id === editId); if (!b) return;
-    saveBookmarks(bookmarks().filter(x => x.id !== b.id)); toast(`${bmName(b)} supprimé`); openSheet('bookmarks');
-  });
 
-  // Favoris sur la carte (si l'interrupteur est activé) : pastille blanche + pictogramme
-  const BM_PATHS = {
-    home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
-    work: 'M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18',
-    other: 'm12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z',
-  };
-  function bmIcon(kind) {
+  // Favoris sur la carte (si l'interrupteur est activé) : pastille blanche + pictogramme bleu
+  function bmIcon(key) {
     const s = 2, n = 30 * s, c = document.createElement('canvas'); c.width = c.height = n;
     const g = c.getContext('2d');
     g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.arc(n/2, n/2 + s, n/2 - s, 0, Math.PI*2); g.fill();
     g.fillStyle = '#ffffff'; g.beginPath(); g.arc(n/2, n/2, n/2 - s, 0, Math.PI*2); g.fill();
     g.strokeStyle = '#1a73e8'; g.lineWidth = 2; g.lineJoin = g.lineCap = 'round';
-    const k = 0.72 * s; g.translate(n/2 - 12*k, n/2 - 12*k); g.scale(k, k); g.stroke(new Path2D(BM_PATHS[kind]));
+    const k = 0.72 * s; g.translate(n/2 - 12*k, n/2 - 12*k); g.scale(k, k); g.stroke(new Path2D(BM_ICONS[key][1]));
     return { width: n, height: n, data: g.getImageData(0, 0, n, n).data };
   }
   function bmGeoJSON() {
     const show = store.get('bmShow', false);
     return { type: 'FeatureCollection', features: show ? bookmarks().map(b => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [b.lon, b.lat] },
-      properties: { id: b.id, k: b.kind } })) : [] };
+      properties: { id: b.id, k: iconOf(b) } })) : [] };
   }
   function updateBookmarkLayer() { map.getSource('bookmarks')?.setData(bmGeoJSON()); }
   map.on('style.load', () => {
-    for (const k of ['home', 'work', 'other']) { if (map.hasImage('bm-' + k)) map.removeImage('bm-' + k); map.addImage('bm-' + k, bmIcon(k), { pixelRatio: 2 }); }
+    for (const k of Object.keys(BM_ICONS)) { if (map.hasImage('bm-' + k)) map.removeImage('bm-' + k); map.addImage('bm-' + k, bmIcon(k), { pixelRatio: 2 }); }
     if (!map.getSource('bookmarks')) map.addSource('bookmarks', { type: 'geojson', data: bmGeoJSON() });
     if (!map.getLayer('bookmarks')) map.addLayer({ id: 'bookmarks', type: 'symbol', source: 'bookmarks',
       layout: { 'icon-image': ['concat', 'bm-', ['get', 'k']], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
