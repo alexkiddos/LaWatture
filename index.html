@@ -1178,7 +1178,7 @@ svg.i.sm { width: 18px; height: 18px; }
       let items = near.length >= 3 ? near : match;
       // Repli sur la Base Adresse Nationale (Géoplateforme IGN) quand Photon n'a pas l'adresse exacte :
       // un numéro tapé qu'aucun résultat Photon ne porte, aucun résultat, ou Photon injoignable.
-      const exact = num ? photon.some(x => String(x.hn || '').toLowerCase().startsWith(num)) : match.length > 0 && match !== photon;
+      const exact = num ? photon.some(x => parseInt(x.hn, 10) === +num) : match.length > 0 && match !== photon;
       if (!exact && text.length >= 3) {
         try {
           const r = await fetch(`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(text)}&limit=5&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
