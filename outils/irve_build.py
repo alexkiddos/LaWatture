@@ -177,7 +177,29 @@ def build_static(src):
         if pdc:
             pdc_map[pdc] = sid
 
-    log(f"statique : {n_rows} lignes, {n_bad} sans coordonnées, {len(stations)} stations, {len(pdc_map)} PDC")
+    # Fusion des « stations » d'un même réseau au même endroit (~10 m) : certains producteurs
+    # déclarent un id_station par point de charge, ce qui empilerait des icônes identiques.
+    groups = {}
+    for sid in sorted(stations):
+        s = stations[sid]
+        groups.setdefault((round(s["lon"], 4), round(s["lat"], 4), s["net"].lower()), []).append(sid)
+    remap, merged = {}, {}
+    for ids in groups.values():
+        keep = ids[0]
+        m = dict(stations[keep])
+        for other in ids[1:]:
+            o = stations[other]
+            m["kw"] = max(m["kw"], o["kw"])
+            m["n"] += o["n"]
+            m["name"] = m["name"] or o["name"]
+            m["addr"] = m["addr"] or o["addr"]
+        merged[keep] = m
+        for i in ids:
+            remap[i] = keep
+    pdc_map = {p: remap[s] for p, s in pdc_map.items()}
+    log(f"statique : {n_rows} lignes, {n_bad} sans coordonnées, {len(stations)} id_station "
+        f"-> {len(merged)} stations après fusion, {len(pdc_map)} PDC")
+    stations = merged
     ids = sorted(stations)
     version = hashlib.md5("|".join(ids).encode()).hexdigest()[:12]
     out = {
