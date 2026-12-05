@@ -401,6 +401,101 @@ svg.i.sm { width: 18px; height: 18px; }
 .recenter { position: fixed; left: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); z-index: 5; height: 40px; padding: 0 16px; border-radius: 20px;
   background: var(--map-btn); color: var(--text); font-size: 15px; font-weight: 500; box-shadow: var(--map-shadow); transition: opacity .2s, transform .2s; }
 .recenter.hidden { opacity: 0; transform: translateY(6px); pointer-events: none; }
+
+/* ---------- Trajet planifié (après « Planifier ») : variantes, frise des étapes ---------- */
+#rtPlan { display: none; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+#sheetRoute.planned #rtPlan { display: flex; }
+#sheetRoute.planned .collapsible, #sheetRoute.planned.collapsed #rtPlan { display: none; }
+#sheetRoute.planned.expanded { height: min(86dvh, 720px); }
+.pl-peek, .pl-full { display: flex; flex-direction: column; min-height: 0; }
+#sheetRoute.expanded .pl-peek, #sheetRoute:not(.expanded) .pl-full { display: none; }
+.pl-full { flex: 1 1 auto; }
+.pl-card { background: var(--card); border-radius: 16px; padding: 14px 16px 13px; text-align: left; width: 100%; display: block; }
+.pl-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pl-dur { font-size: 22px; font-weight: 600; letter-spacing: -.2px; }
+.pl-badge { font-size: 13px; font-weight: 600; color: #2f7d33; background: var(--green-soft); padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+[data-theme="night"] .pl-badge { color: #9fe09f; }
+.pl-badge.grey { color: var(--text-2); background: var(--btn); }
+.pl-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; color: var(--text-2); font-size: 15px; }
+.pl-meta span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.pl-meta svg.i { width: 16px; height: 16px; }
+.pl-tag { font-size: 13px; font-weight: 500; color: #9a5b00; background: #fff1d6; padding: 3px 9px; border-radius: 999px; }
+[data-theme="night"] .pl-tag { color: #ffd08a; background: #4a3a1c; }
+.pl-tag.ok { color: var(--text-2); background: var(--btn); }
+/* carrousel : une carte par variante, on glisse pour changer (aimanté) */
+.pl-car { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -18px; padding: 0 18px; scroll-padding: 0 18px;
+  scrollbar-width: none; overscroll-behavior-x: contain; }
+.pl-car::-webkit-scrollbar { display: none; }
+.pl-car .pl-card { flex: 0 0 calc(100% - 36px); scroll-snap-align: start; }
+.pl-car .pl-card:only-child { flex-basis: 100%; }
+.pager { display: flex; justify-content: center; gap: 6px; margin: 10px 0 12px; min-height: 6px; }
+.pager i { width: 6px; height: 6px; border-radius: 3px; background: var(--text-3); opacity: .5; transition: width .2s; }
+.pager i.on { width: 18px; background: var(--text); opacity: 1; }
+.pl-load { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; background: var(--card); margin-bottom: 12px; }
+.pl-load i { display: block; height: 14px; border-radius: 7px; background: var(--btn); animation: pl-pulse 1.1s ease-in-out infinite alternate; }
+.pl-load i:first-child { width: 45%; height: 20px; }
+.pl-load small { color: var(--text-2); font-size: 13px; }
+@keyframes pl-pulse { from { opacity: .45; } to { opacity: 1; } }
+/* fiche dépliée */
+.pl-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -18px; padding: 0 18px 4px; overscroll-behavior: contain; }
+.tl { display: flex; flex-direction: column; margin-top: 12px; }
+.tl-stop { background: var(--card); border-radius: 16px; padding: 12px 4px 12px 14px; display: grid; grid-template-columns: 24px 1fr auto 36px; gap: 2px 10px; align-items: center; text-align: left; width: 100%; }
+.tl-stop:active { background: var(--btn); }
+.tl-stop .ic { width: 22px; height: 22px; }
+.tl-stop .ic.blue { color: var(--blue); }
+.tl-stop .nm { font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-stop .tm { font-size: 16px; font-variant-numeric: tabular-nums; text-align: right; }
+.tl-stop .tm small { display: block; font-size: 12px; color: var(--text-3); }
+.tl-stop .more { width: 36px; height: 36px; display: grid; place-items: center; color: var(--text-2); }
+.tl-stop .sub { grid-column: 2 / span 2; color: var(--text-2); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-stop .sub b { font-weight: 500; color: var(--text); }
+.tl-leg { display: flex; align-items: center; gap: 8px; padding-left: 24px; height: 40px; color: var(--text-2); font-size: 14px; white-space: nowrap; overflow: hidden; }
+.tl-leg::before { content: ""; height: 100%; border-left: 2.5px dotted var(--text-3); margin-right: 14px; flex: none; }
+.tl-leg .via { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
+.pl-act { display: flex; gap: 8px; overflow-x: auto; margin: 12px -18px 12px; padding: 0 18px; scrollbar-width: none; flex: none; }
+.pl-act::-webkit-scrollbar { display: none; }
+.pl-act .chip { height: 38px; font-size: 14.5px; gap: 6px; padding: 0 12px; }
+.pl-act .chip svg.i { width: 17px; height: 17px; }
+.pl-act .chip.ico { width: 38px; padding: 0; justify-content: center; }
+.pl-act .chip.on svg.i { fill: currentColor; }
+/* bulles d'écart sur les tracés des autres variantes (toucher = choisir) */
+.rt-alt-tag { background: #e3edfc; color: #2b5c9c; border: 1.5px solid #fff; border-radius: 8px; padding: 4px 9px; font-size: 12.5px; font-weight: 600;
+  line-height: 1.25; text-align: center; box-shadow: var(--map-shadow); cursor: pointer; white-space: nowrap; }
+.rt-alt-tag small { display: block; font-size: 10.5px; font-weight: 500; }
+[data-theme="night"] .rt-alt-tag { background: #23395a; color: #cfe0ff; border-color: #1d1f1f; }
+/* fiches posées par-dessus le trajet : étape, variantes */
+.ov-sheet { z-index: 13; max-height: 88dvh; }
+#scrim.on.ov { z-index: 12; }
+.ov-sheet .sheet-head { grid-template-columns: 52px 1fr 52px; margin-bottom: 6px; }
+.ov-t { display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 600; margin: 2px 2px 4px; min-width: 0; }
+.ov-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-t svg.i { width: 26px; height: 26px; }
+.ov-s { color: var(--text-2); font-size: 15px; margin: 2px 2px 0 38px; }
+.ov-sheet .section-title { margin: 22px 2px 10px; }
+.ov-when { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.ov-when .chip { background: var(--card); }
+.ov-when .chip.on { background: var(--accent); }
+.ov-when input { height: 40px; border: 0; border-radius: 999px; padding: 0 14px; background: var(--card); color: var(--text); font: inherit; font-size: 15px; font-weight: 500; }
+.ov-n { color: var(--text-2); font-size: 13.5px; margin: 10px 2px 0; }
+.wide-btn.near { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 22px; }
+.wide-btn.near svg.i { color: var(--green); }
+#sheetVars .vlist { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; margin: 0 -18px; padding: 2px 18px 8px; }
+.pl-card.al.on { box-shadow: inset 0 0 0 2px var(--text); }
+.al-r { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; margin-top: 9px; font-size: 15px; }
+.al-r svg.i { width: 18px; height: 18px; color: var(--text-2); }
+.al-r b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.al-r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* bornes sur le trajet */
+.leg-h { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-2); margin: 6px 2px -2px; min-width: 0; }
+.leg-h svg.i { width: 16px; height: 16px; }
+.leg-h span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leg-h .n { margin-left: auto; font-weight: 500; color: var(--text-3); flex: none; }
+.route-sum { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 14px; padding: 10px 14px; font-size: 14px; color: var(--text-2); }
+.route-sum b { color: var(--text); font-weight: 600; }
+.route-sum svg.i { width: 18px; height: 18px; color: var(--green); }
+.ccard .go small b { font-weight: 600; color: var(--text); display: block; font-size: 12.5px; }
+.ccard.added { box-shadow: inset 0 0 0 2px var(--text); }
+.ccard.added .go .sq-btn { background: var(--accent); color: var(--accent-text); }
 </style>
 </head>
 <body data-theme="day">
@@ -509,7 +604,7 @@ svg.i.sm { width: 18px; height: 18px; }
   <div class="handle-zone"><div class="handle"></div></div>
   <div class="sheet-head">
     <button class="sq-btn" data-open-filter aria-label="Filtres"><svg class="i"><use href="#i-sliders"/></svg></button>
-    <h2>Trouver des bornes</h2>
+    <h2 id="chTitle">Trouver des bornes</h2>
     <button class="sq-btn" data-close aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
   </div>
   <div class="filters">
@@ -666,8 +761,29 @@ svg.i.sm { width: 18px; height: 18px; }
   <div class="handle-zone" id="rtGrip"><div class="handle"></div></div>
   <div class="sheet-head" id="rtHead">
     <button class="sq-btn" id="btnRtBack" aria-label="Retour"><svg class="i"><use href="#i-back"/></svg></button>
-    <h2>Destinations</h2>
+    <h2 id="rtTitle">Destinations</h2>
     <button class="sq-btn" id="btnRtOptions" aria-label="Options du trajet"><svg class="i"><use href="#i-sliders"/></svg></button>
+  </div>
+  <!-- trajet planifié : variantes (fiche repliée) ou frise des étapes (fiche dépliée) -->
+  <div id="rtPlan">
+    <div class="pl-peek">
+      <div class="pl-load" id="plLoad" hidden><i></i><i></i><small>Calcul des variantes…</small></div>
+      <div class="pl-car" id="plCar"></div>
+      <div class="pager" id="plPager"></div>
+    </div>
+    <div class="pl-full">
+      <div class="pl-scroll">
+        <div id="plSum"></div>
+        <div class="tl" id="plTl"></div>
+      </div>
+      <div class="pl-act">
+        <button class="chip" id="btnPlChargers"><svg class="i"><use href="#i-bolt"/></svg>Bornes sur le trajet</button>
+        <button class="chip" id="btnPlVars"><svg class="i"><use href="#i-fork"/></svg>Variantes</button>
+        <button class="chip" id="btnPlSave"><svg class="i"><use href="#i-bookmark"/></svg><span>Enregistrer</span></button>
+        <button class="chip ico" id="btnPlShare" aria-label="Partager le trajet"><svg class="i"><use href="#i-share"/></svg></button>
+      </div>
+    </div>
+    <button class="nav-btn" id="btnGo"><svg class="i"><use href="#i-nav"/></svg>Démarrer</button>
   </div>
   <div class="collapsible">
   <div class="rt-list" id="rtList"></div>
@@ -679,6 +795,29 @@ svg.i.sm { width: 18px; height: 18px; }
   <div class="rt-err" id="rtErr" hidden></div>
   <button class="nav-btn" id="btnRtPlan">Planifier</button>
   </div>
+</section>
+<!-- fiche d'un lieu du trajet planifié (départ ou étape) : heure de départ, durée d'arrêt, bornes à proximité -->
+<section class="sheet hidden ov-sheet" id="sheetStop">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head">
+    <button class="sq-btn" id="btnStopX" aria-label="Annuler"><svg class="i"><use href="#i-x"/></svg></button><span></span>
+    <button class="sq-btn ok" id="btnStopOk" aria-label="Valider"><svg class="i"><use href="#i-check"/></svg></button>
+  </div>
+  <div class="ov-t" id="stopT"></div>
+  <div class="ov-s" id="stopS1"></div><div class="ov-s" id="stopS2"></div>
+  <div class="section-title">Départ</div>
+  <div class="seg" id="segDep"></div>
+  <div class="ov-when" id="stopWhen"></div>
+  <div class="ov-n" id="stopN" hidden></div>
+  <button class="wide-btn near" id="btnStopNear"><svg class="i"><use href="#i-bolt"/></svg>Bornes à proximité</button>
+  <button class="link-btn danger" id="btnStopDel" hidden>Retirer l'étape</button>
+</section>
+<!-- liste des variantes du trajet planifié -->
+<section class="sheet hidden ov-sheet" id="sheetVars">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Variantes</h2>
+    <button class="sq-btn" id="btnVarsX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="vlist" id="varList"></div>
 </section>
 <div class="rt-tip hidden" id="rtTip"></div>
 <button class="recenter hidden" id="btnRecenter">Recentrer</button>
@@ -724,6 +863,10 @@ svg.i.sm { width: 18px; height: 18px; }
   <symbol id="i-nav" viewBox="0 0 24 24"><path d="M12 3 5 20l7-4 7 4z" fill="currentColor"/></symbol>
   <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 20V4M3.5 7.5 7 4l3.5 3.5M17 4v16M13.5 16.5 17 20l3.5-3.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="5" r="2.2"/><path d="M8.2 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.8"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="i-fork" viewBox="0 0 24 24"><path d="M12 21v-7M12 14 6 8M12 14l6-6M6 8V3.5M6 3.5 3.5 6M6 3.5 8.5 6M18 8V3.5M18 3.5 15.5 6M18 3.5 20.5 6"/></symbol>
+  <symbol id="i-vert" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18" r="1.3" fill="currentColor"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></symbol>
 </svg>
 
@@ -926,6 +1069,8 @@ svg.i.sm { width: 18px; height: 18px; }
   let details = null, lastStatusT = null;
   const filters = Object.assign({ speed: 0, minStalls: 0, nets: [], sort: 'distance' }, store.get('filters', {}));
   let me = null;
+  // liste des bornes : null = autour de la carte ; { route: true } = sur le trajet planifié ; { near: lieu } = autour d'une étape
+  let chMode = null;
 
   async function getJSON(name) {
     const r = await fetch(`${DATA}${name}?t=${Math.floor(Date.now() / STATUS_EVERY)}`, { cache: 'no-cache' });
@@ -997,7 +1142,7 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   function speedClass(kw) { return kw >= 150 ? 4 : kw >= 50 ? 3 : kw >= 22 ? 2 : 1; }
   function dist(s) {
-    const o = me || map.getCenter(); const R = 6371, rad = Math.PI / 180;
+    const o = chMode?.near || me || map.getCenter(); const R = 6371, rad = Math.PI / 180;
     const dLat = (s.lat - o.lat) * rad, dLon = (s.lon - (o.lng ?? o.lon)) * rad;
     const a = Math.sin(dLat/2)**2 + Math.cos(o.lat*rad) * Math.cos(s.lat*rad) * Math.sin(dLon/2)**2;
     return 2 * R * Math.asin(Math.sqrt(a));
@@ -1037,6 +1182,14 @@ svg.i.sm { width: 18px; height: 18px; }
     return `<span class="pw">${icon}${s.kw ? s.kw + ' kW' : 'Puissance n. c.'}</span>`;
   }
   function renderCards(focusId) {
+    $('#chTitle').textContent = chMode?.route ? 'Bornes sur le trajet' : chMode?.near ? `Près de ${chMode.near.name}` : 'Trouver des bornes';
+    $('#chipSort').firstChild.textContent = 'Tri : ' + { distance: chMode?.route ? 'sur le trajet' : 'distance', power: 'puissance', stalls: 'points' }[filters.sort] + ' ';
+    if (chMode?.route) {
+      // pendant le recalcul des variantes (borne ajoutée, étape modifiée) : pas de repli sur la liste autour de moi
+      if (rt?.plan?.vars?.length) return renderRouteCards();
+      $('#cards').innerHTML = '<div class="empty"><span class="rt-need busy" style="margin:0">Recalcul du trajet…</span></div>';
+      return;
+    }
     const vis = inView();
     let list = filtered().filter(s => vis(s) || s.id === focusId).map(s => ({ ...s, d: dist(s) }));
     const sorts = { distance: (a, b) => a.d - b.d, power: (a, b) => b.kw - a.kw || a.d - b.d, stalls: (a, b) => b.stalls - a.stalls || a.d - b.d };
@@ -1053,6 +1206,8 @@ svg.i.sm { width: 18px; height: 18px; }
       </article>`).join('') : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres dans cette zone.' : 'Aucune borne chargée.'}</div>`;
   }
   $('#cards').addEventListener('click', e => {
+    const add = e.target.closest('[data-add]');
+    if (add) { const s = byId.get(+add.dataset.add); if (s) addChargerStop(s); return; }
     const b = e.target.closest('[data-go]'); if (!b) return;
     const s = stations.find(x => String(x.id) === b.dataset.go);
     selectStation(s, { zoom: 15 });
@@ -1150,6 +1305,7 @@ svg.i.sm { width: 18px; height: 18px; }
     $('#stSite').textContent = s.site || ''; $('#stSite').hidden = !s.site;
     $('#stAddr').textContent = s.addr || (details ? '' : '…');
     $('#stMeta').innerHTML = powerHtml(s) + availHtml(s);
+    $('#btnNav').innerHTML = rt && rt.legs ? '<svg class="i"><use href="#i-plus"/></svg>Ajouter au trajet' : '<svg class="i"><use href="#i-nav"/></svg>Itinéraire';
     map.getSource(SEL_SRC)?.setData(selGeoJSON());
   }
   function selectStation(s, { zoom } = {}) {
@@ -1173,6 +1329,7 @@ svg.i.sm { width: 18px; height: 18px; }
   });
   $('#btnNav').addEventListener('click', () => {
     if (!selected) return;
+    if (rt && rt.legs) { const s = selected; closeAll(); addChargerStop(s); return; }
     startRoute({ name: selected.net, label: selected.addr || selected.net, lon: selected.lon, lat: selected.lat });
   });
   // ---------- Partager ----------
@@ -1235,7 +1392,8 @@ svg.i.sm { width: 18px; height: 18px; }
     if (name !== 'station') clearSelection();
     if (name !== 'bmplace') clearBmSelection();
     if (name !== 'pin') clearPin();
-    closeShare();
+    if (name !== 'chargers') chMode = null;
+    closeShare(); closeOv();
     $('#scrim').classList.toggle('on', name === 'options');
     $('#btnChargers').classList.toggle('on', name === 'chargers');
     if (name === 'chargers') { if (!stations.length) loadStations(); else { loadDetails(); renderCards(); } }
@@ -1254,12 +1412,13 @@ svg.i.sm { width: 18px; height: 18px; }
     if (!e.target.closest('#menu, #btnMenu')) $('#menu').classList.add('hidden');
     if (!e.target.closest('#infoPop, #btnInfo')) $('#infoPop').classList.add('hidden');
   }, true);
+  $('#scrim').addEventListener('click', e => { if ($('#scrim').classList.contains('ov')) { e.stopImmediatePropagation(); closeOv(); } }, true);
   $('#scrim').addEventListener('click', closeAll);
   $('[data-toggle]').addEventListener('click', () => {
     if (sheets.home.classList.contains('searching')) return exitSearch();
     sheets.home.classList.toggle('collapsed'); syncPad();
   });
-  $('#btnChargers').addEventListener('click', () => openSheet(current === 'chargers' ? 'home' : 'chargers'));
+  $('#btnChargers').addEventListener('click', () => { const was = current === 'chargers' && !chMode; chMode = null; was ? closeAll() : openSheet('chargers'); });
   $('#btnOptions').addEventListener('click', () => openSheet('options'));
   $('#btnMenu').addEventListener('click', () => $('#menu').classList.toggle('hidden'));
   $('#btnInfo').addEventListener('click', () => { $('#infoPop').classList.toggle('hidden'); $('#menu').classList.add('hidden'); });
@@ -1285,7 +1444,8 @@ svg.i.sm { width: 18px; height: 18px; }
   $('#soc').addEventListener('input', e => { plan.soc = +e.target.value; renderPlan(); });
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
     plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderPlan(); });
-  $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderPlan(); closeAll(); toast('Options enregistrées'); });
+  $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderPlan(); closeAll(); toast('Options enregistrées');
+    if (rt?.plan) planRoute({ keepSel: true }); });
   new ResizeObserver(renderPlan).observe($('.soc'));
   renderPlan();
 
@@ -1376,7 +1536,8 @@ svg.i.sm { width: 18px; height: 18px; }
     const needle = q.value.trim();
     home.classList.toggle('q-empty', !needle);
     const h = recent().filter(x => !needle || fold(label(x)).includes(fold(needle))).slice(0, needle ? 3 : 8);
-    $('#searchExtra').innerHTML = row('locate', 'Ma position', 'data-me') + h.map(x => row('history', label(x), `data-h="${recent().indexOf(x)}"`, needle)).join('');
+    const pl = pick ? [] : savedPlans().filter(x => !needle || fold(x.title).includes(fold(needle)));
+    $('#searchExtra').innerHTML = row('locate', 'Ma position', 'data-me') + pl.map(x => row('bookmark', x.title, `data-plan="${esc(x.key)}"`, needle)).join('') + h.map(x => row('history', label(x), `data-h="${recent().indexOf(x)}"`, needle)).join('');
   }
   function goTo(x) {
     if (pick) { const p = pick; pick = null; q.value = ''; exitSearch(); p.done({ name: x.name, label: label(x), lon: x.lon, lat: x.lat }); return; }
@@ -1400,6 +1561,8 @@ svg.i.sm { width: 18px; height: 18px; }
       }
       exitSearch(); locate(); return;
     }
+    const sp = e.target.closest('[data-plan]');
+    if (sp) { const x = savedPlans().find(y => y.key === sp.dataset.plan); exitSearch(); if (x) openSavedPlan(x); return; }
     const b = e.target.closest('[data-h]'); if (b) goTo(recent()[+b.dataset.h]);
   });
   q.addEventListener('input', () => {
@@ -1425,7 +1588,9 @@ svg.i.sm { width: 18px; height: 18px; }
           const p = f.properties, name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ');
           if (!name) continue;
           const street = p.street && p.name ? [p.housenumber, p.street].filter(Boolean).join(' ') : '';
-          const label = [name, street !== name ? street : '', p.city && p.city !== name ? p.city : '', p.country].filter(Boolean).join(', ');
+          // ville ou lieu sans commune : le département (Photon « county ») complète le libellé (« Caen, Calvados, France »)
+          const city = p.city && p.city !== name ? p.city : '', dept = !city && !street && p.county && p.county !== name ? p.county : '';
+          const label = [name, street !== name ? street : '', city, dept, p.country].filter(Boolean).join(', ');
           photon.push({ name, label, hn: p.housenumber, icon: placeIcon(p), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] });
         }
       } catch (e) { if (e.name === 'AbortError') return; }
@@ -1800,6 +1965,11 @@ svg.i.sm { width: 18px; height: 18px; }
   const keyOf = list => list.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)},${p.kind || 'stop'}`).join('|');
   // découpe un tracé GraphHopper en tronçons, aux points demandés (snapped_waypoints)
   function splitLegs(path, list) {
+    const c = path.points.coordinates, idx = splitIdx(path, list);
+    return idx.slice(0, -1).map((a, j) => c.slice(a, idx[j + 1] + 1));
+  }
+  // indices (dans les coordonnées du tracé) des points demandés
+  function splitIdx(path, list) {
     const c = path.points.coordinates, w = path.snapped_waypoints?.coordinates || list.map(xy);
     const idx = [0];
     for (let j = 1; j < list.length - 1; j++) {
@@ -1808,7 +1978,7 @@ svg.i.sm { width: 18px; height: 18px; }
       idx.push(k);
     }
     idx.push(c.length - 1);
-    return idx.slice(0, -1).map((a, j) => c.slice(a, idx[j + 1] + 1));
+    return idx;
   }
   async function legsFor(list) {
     const key = keyOf(list);
@@ -1861,12 +2031,15 @@ svg.i.sm { width: 18px; height: 18px; }
 
   // ----- Calques -----
   const FC = f => ({ type: 'FeatureCollection', features: f });
-  const line = (coords, k) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { k } });
+  const line = (coords, k, v = -1) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { k, v } });
   let rtData = FC([]);
+  // trajet planifié : les autres variantes sont dessinées sous le tracé choisi (bleu clair), avec leur bulle d'écart
   function setLines(mainLegs, oldLegs) {
-    rtData = FC([oldLegs && line(geom(oldLegs), 'old'), mainLegs && line(geom(mainLegs), 'main')].filter(Boolean));
+    const P = rt?.plan, alts = P && !P.busy && !rtDrag && !oldLegs && mainLegs ? P.vars.map((v, k) => k !== P.sel && line(geom(v.legs), 'alt', k)).filter(Boolean) : [];
+    rtData = FC([...alts, oldLegs && line(geom(oldLegs), 'old'), mainLegs && line(geom(mainLegs), 'main')].filter(Boolean));
     map.getSource('rt')?.setData(rtData);
     placeLabel(mainLegs && !oldLegs ? geom(mainLegs) : null);
+    placeAltTags(alts.length ? mainLegs : null);
   }
   map.on('style.load', () => {
     const night = mode() === 'night';
@@ -1875,6 +2048,9 @@ svg.i.sm { width: 18px; height: 18px; }
     const lay = (id, src, filter, paint, layout = {}) => { if (!map.getLayer(id)) map.addLayer({ id, type: 'line', source: src, filter, paint,
       layout: { 'line-join': 'round', 'line-cap': 'round', ...layout } }, before); };
     const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 13, b];
+    lay('rt-alt-casing', 'rt', ['==', ['get', 'k'], 'alt'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(4.5, 7), 'line-opacity': .9 });
+    lay('rt-alt', 'rt', ['==', ['get', 'k'], 'alt'], { 'line-color': night ? '#4d6f9e' : '#9cc0f0', 'line-width': w(2.5, 4.5) });
+    lay('rt-alt-hit', 'rt', ['==', ['get', 'k'], 'alt'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
     lay('rt-old', 'rt', ['==', ['get', 'k'], 'old'], { 'line-color': night ? '#9aa3a5' : '#7b8485', 'line-width': w(2.5, 4), 'line-dasharray': [1.5, 1.6] });
     lay('rt-casing', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(5, 8), 'line-opacity': .9 });
     lay('rt-line', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#7fb2ff' : '#5b9cf2', 'line-width': w(3, 5) });
@@ -1892,7 +2068,7 @@ svg.i.sm { width: 18px; height: 18px; }
   const STOP_SVG = BUBBLE('<path transform="translate(4.2 4.7) scale(.65)" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="#1d1f1f"/>');
   const END_SVG = BUBBLE('<path transform="translate(4.5 4.3) scale(.6)" d="M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6z" fill="#1d1f1f"/>');
   function placeLabel(coords) {
-    if (!coords || rtDrag) { rtMk.label?.remove(); return; }
+    if (!coords || rtDrag || rt?.plan) { rtMk.label?.remove(); return; }
     if (!rtMk.label) { const el = document.createElement('div'); el.className = 'rt-label'; el.textContent = 'Tracé estimé';
       rtMk.label = new maplibregl.Marker({ element: el, anchor: 'left', offset: [10, 0] }); }
     // sur le tracé, loin des repères (départ, étapes, arrivée) pour ne pas les masquer
@@ -2013,27 +2189,16 @@ svg.i.sm { width: 18px; height: 18px; }
     }
   }
   function endRoute(goHome = true) {
-    clearMarkers(); showRecenter(false);
+    clearMarkers(); showRecenter(false); placeAltTags(null); closeOv();
+    sheets.route.classList.remove('planned', 'expanded'); $('#rtTitle').textContent = 'Destinations';
     rt = null; rtDrag = null; setLines(null); hideTip();
     if (goHome) openSheet('home');
   }
-  $('#btnRtBack').addEventListener('click', () => endRoute());
+  $('#btnRtBack').addEventListener('click', () => rt?.plan ? leavePlanned() : endRoute());
   $('#btnRtOptions').addEventListener('click', () => openSheet('options'));
   $('#btnRtSwap').addEventListener('click', () => { if (!rt || rt.lock || rt.pts[0].missing) return; rt.pts.reverse(); computeAll({ fit: true }); });
-  // « Planifier » : seul calcul du trajet complet (hors cache), pour la durée et la distance exactes
-  $('#btnRtPlan').addEventListener('click', async () => {
-    if (!rt || !rt.legs || rt.lock) return;
-    const seq = ++rt.seq;
-    rt.busy = true; renderRoute();
-    try {
-      rt.nReq++;
-      const p = await RT.calculer(rt.pts.map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' })), rtOpts(), 'rapide');
-      if (!rt || seq !== rt.seq) return;
-      rt.legs = splitLegs(p, rt.pts); setLines(rt.legs);
-      toast(`${fmtDur(p.time)} · ${Math.round(p.distance / 1000)} km — variantes et guidage : prochaine étape`);
-    } catch (e) { toast(errMsg(e)); }
-    finally { if (rt && seq === rt.seq) { rt.busy = false; renderRoute(); } }
-  });
+  // « Planifier » : calcul complet du trajet avec ses variantes (voir « Trajet planifié » plus bas)
+  $('#btnRtPlan').addEventListener('click', () => { if (rt && rt.legs && !rt.lock) planRoute(); });
   $('#btnRtAdd').addEventListener('click', () => { if (rt && rt.legs) pickAddress('Ajouter une étape', x => { openSheet('route'); insertStop(x); }, 'route'); });
   $('#rtList').addEventListener('click', e => {
     if (!rt || rt.lock) return;
@@ -2059,13 +2224,14 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   async function insertStop(x) {
     if (!rt || !rt.legs) return;
-    const p = { name: x.name, label: x.label, lon: x.lon, lat: x.lat }, i = bestLeg(p);
+    const p = { name: x.name, label: x.label, lon: x.lon, lat: x.lat, icon: x.icon }, i = bestLeg(p);
     rt.busy = true; renderRoute();
     try {
       const legs = await legsThrough(rt.pts[i], p, rt.pts[i + 1]);
       rt.pts.splice(i + 1, 0, p); rt.legs.splice(i, 1, ...legs);
-      setLines(rt.legs); placePoints(); fitRoute();
+      setLines(rt.legs); placePoints(); if (current === 'route') fitRoute();
       toast('Étape ajoutée au trajet');
+      if (rt.plan) planRoute({ keepSel: true });
     } catch (e) { toast(errMsg(e, 'Impossible d\'ajouter cette étape')); }
     finally { if (rt) { rt.busy = false; renderRoute(); } }
   }
@@ -2080,6 +2246,7 @@ svg.i.sm { width: 18px; height: 18px; }
       catch (e) { return toast(errMsg(e, 'Impossible de retirer cette étape')); }
     }
     setLines(rt.legs); placePoints(); renderRoute();
+    if (rt.plan) planRoute({ keepSel: true });
   }
 
   // ----- Points de passage : comme ABRP, sans bulle ni confirmation -----
@@ -2127,6 +2294,7 @@ svg.i.sm { width: 18px; height: 18px; }
     } catch (e) { if (rt) toast(errMsg(e, d.stop ? 'Impossible de déplacer cette étape' : 'Impossible de passer par ce point')); }
     if (!rt) return;
     rt.lock = false; rt.busy = false; setLines(rt.legs); placePoints(); renderRoute();
+    if (rt.plan) planRoute({ keepSel: true });
   }
   // clic sur un point de passage : retiré tout de suite ; tronçon d'avant repris du cache (0 requête le plus souvent)
   async function removeVia(i) {
@@ -2137,6 +2305,7 @@ svg.i.sm { width: 18px; height: 18px; }
     } catch (e) { toast(errMsg(e, 'Impossible de retirer ce point')); }
     if (!rt) return;
     rt.lock = false; hideTip(); setLines(rt.legs); placePoints(); renderRoute();
+    if (rt.plan) planRoute({ keepSel: true });
   }
   // adresse d'un point : BAN (adresse proche), sinon Photon (rue ou commune, utile en pleine campagne)
   async function revGeo(lon, lat) {
@@ -2255,15 +2424,413 @@ svg.i.sm { width: 18px; height: 18px; }
       if (!drag || e.pointerId !== drag.id) return;
       const dy = drag.dy; drag = null;
       sheet.classList.remove('dragging'); sheet.style.transform = '';
-      if (dy > 40) setCollapsed(true);
-      else if (dy < -30) setCollapsed(false);
-      else if (Math.abs(dy) < 6 && e.currentTarget.id === 'rtGrip') setCollapsed(!sheet.classList.contains('collapsed'));
+      const pl = sheet.classList.contains('planned'), col = sheet.classList.contains('collapsed'), ex = sheet.classList.contains('expanded');
+      if (dy > 40) { if (pl && ex) setExpanded(false); else setCollapsed(true); }
+      else if (dy < -30) { if (col) setCollapsed(false); else if (pl) setExpanded(true); }
+      else if (Math.abs(dy) < 6 && e.currentTarget.id === 'rtGrip') { if (col) setCollapsed(false); else if (pl) setExpanded(!ex); else setCollapsed(true); }
     };
     for (const z of [$('#rtGrip'), $('#rtHead')]) {
       z.addEventListener('pointerdown', down); z.addEventListener('pointermove', move);
       z.addEventListener('pointerup', up); z.addEventListener('pointercancel', up);
     }
   }
+
+  // ---------- Trajet planifié (après « Planifier ») ----------
+  // Variantes GraphHopper (rapide, sans péage, plus courte, autres couloirs : voir routage.js), dédoublonnées,
+  // triées par durée, 3 au plus. Fiche repliée : une carte par variante, on glisse pour changer ; sur la carte,
+  // la variante choisie en bleu, les autres en bleu clair avec une bulle d'écart (toucher = choisir).
+  // Fiche dépliée : frise des étapes (heures de passage, durée et routes de chaque tronçon), Bornes sur le
+  // trajet, Variantes, Enregistrer, Partager. Toucher le départ ou une étape : heure de départ, durée d'arrêt.
+  // Pas de véhicule pour l'instant : ni consommation ni % de batterie.
+  const PL_MAX = 3, CORRIDOR = 5000;
+  const fmtLong = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m / 60} h`; };
+  const fmtKm = m => `${Math.round(m / 1000).toLocaleString('fr-FR')} km`;
+  const hhmm = t => { const d = new Date(t), h = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? h : d.toLocaleDateString('fr-FR', { weekday: 'short' }) + ' ' + h; };
+  const roundUp = (t, m = 15) => Math.ceil(t / (m * 60000)) * m * 60000;
+  const stopIdx = () => rt.pts.map((p, i) => p.via ? -1 : i).filter(i => i >= 0);
+  const subOf = p => (p.label || '').split(',').map(t => t.trim()).filter(t => t && t !== p.name && t !== 'France').slice(0, 2).join(', ');
+  const curVar = () => rt.plan.vars[rt.plan.sel];
+
+  // variante : tronçons, durée et distance par tronçon (instructions GraphHopper), routes empruntées (street_ref), péages
+  function makeVar(id, path) {
+    const c = path.points.coordinates, idx = splitIdx(path, rt.pts), n = idx.length - 1;
+    const legs = idx.slice(0, -1).map((a, j) => c.slice(a, idx[j + 1] + 1));
+    const legOf = k => { let j = 0; while (j < n - 1 && k >= idx[j + 1]) j++; return j; };
+    const T = Array(n).fill(0), D = Array(n).fill(0);
+    if (path.instructions?.length) for (const ins of path.instructions) { const j = legOf(ins.interval[0]); T[j] += ins.time; D[j] += ins.distance; }
+    else legs.forEach((l, j) => { D[j] = l.reduce((m, q, k) => k ? m + hav(l[k - 1], q) : 0, 0); T[j] = path.time * D[j] / (path.distance || 1); });
+    const refs = Array.from({ length: n }, () => new Map());
+    for (const [a, b, ref] of path.details?.street_ref || []) {
+      if (!ref) continue;
+      let len = 0; for (let k = a; k < b; k++) len += hav(c[k], c[k + 1]);
+      const m = refs[legOf(a)]; m.set(ref, (m.get(ref) || 0) + len);
+    }
+    const toll = (path.details?.toll || []).some(([, , v]) => v && !/^no$/i.test(v));
+    return { id, legs, T, D, refs, toll, time: path.time, dist: path.distance };
+  }
+  // routes principales d'un ensemble de tronçons (les plus longues d'abord ; > 3 km)
+  function topRefs(maps, k = 2) {
+    const m = new Map(); maps.forEach(x => x.forEach((v, r) => m.set(r, (m.get(r) || 0) + v)));
+    return [...m].filter(x => x[1] > 3000).sort((a, b) => b[1] - a[1]).slice(0, k).map(x => x[0]);
+  }
+  // heures de passage : départ (maintenant ou heure choisie), puis chaque étape (arrêt « Rester… » ou « Partir à… »)
+  function schedule(v) {
+    const si = stopIdx(), out = []; let t = rt.depAt || Date.now();
+    si.forEach((i, k) => {
+      const p = rt.pts[i];
+      if (!k) { out.push({ i, p, arr: null, dep: t }); return; }
+      let T = 0, D = 0; const refs = [];
+      for (let j = si[k - 1]; j < i; j++) { T += v.T[j]; D += v.D[j]; refs.push(v.refs[j]); }
+      const arr = t + T; let dep = arr;
+      if (k < si.length - 1 && p.stay) dep = p.stay.mode === 'stay' ? arr + p.stay.min * 60000 : p.stay.mode === 'at' ? Math.max(arr, p.stay.at) : arr;
+      out.push({ i, p, arr, dep, legT: T, legD: D, via: topRefs(refs) });
+      t = dep;
+    });
+    return out;
+  }
+
+  // tracés de tronçons successifs → un seul tracé GraphHopper (coordonnées, instructions, détails, points demandés)
+  function mergePaths(list) {
+    const c = [], ins = [], det = { street_ref: [], toll: [] }, wp = [];
+    let time = 0, distance = 0;
+    list.forEach((p, j) => {
+      const off = c.length ? c.length - 1 : 0, pc = p.points.coordinates;
+      c.push(...(j ? pc.slice(1) : pc));
+      (p.instructions || []).forEach(x => ins.push({ ...x, interval: [x.interval[0] + off, x.interval[1] + off] }));
+      for (const k of ['street_ref', 'toll']) (p.details?.[k] || []).forEach(([a, b, v]) => det[k].push([a + off, b + off, v]));
+      const w = p.snapped_waypoints?.coordinates || [pc[0], pc[pc.length - 1]];
+      wp.push(...(j ? w.slice(1) : w));
+      time += p.time; distance += p.distance;
+    });
+    return { time, distance, points: { coordinates: c }, instructions: ins, details: det, snapped_waypoints: { coordinates: wp } };
+  }
+  async function planRoute({ keepSel = false } = {}) {
+    if (!rt || !rt.legs || rt.pts[0].missing) return;
+    const seq = ++rt.seq, prev = rt.plan?.vars?.[rt.plan.sel]?.id;
+    // anciennes variantes gardées pendant le calcul seulement si elles ont encore les mêmes points
+    const old = rt.plan?.vars?.length && rt.plan.vars[0].legs.length === rt.pts.length - 1 ? rt.plan.vars : [];
+    rt.plan = { vars: old, sel: old.length ? rt.plan.sel : 0, busy: true };
+    enterPlanned(); setLines(rt.legs); renderPlan();
+    try {
+      rt.nReq++;
+      const pts = rt.pts.map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' }));
+      // avec des étapes, GraphHopper ne propose pas d'autres couloirs (alternative_route : 2 points seulement) :
+      // on les demande tronçon par tronçon, puis chaque autre couloir remplace son tronçon dans le trajet le plus rapide
+      const multi = pts.length > 2 && pts.length <= 6 && !rt.pts.some(x => x.via);
+      const [res, perLeg] = await Promise.all([RT.variantes(pts, rtOpts()),
+        multi ? Promise.all(pts.slice(0, -1).map((a, j) => RT.variantes([a, pts[j + 1]], rtOpts()).catch(() => []))) : null]);
+      if (!rt || seq !== rt.seq) return;
+      const all = res.map(r => ({ id: r.id, path: r.path }));
+      if (perLeg && perLeg.every(l => l.length)) {
+        const base = perLeg.map(l => l.reduce((m, r) => r.path.time < m.time ? r.path : m, l[0].path));
+        perLeg.forEach((l, j) => l.forEach((r, n) => { if (r.path !== base[j]) all.push({ id: `t${j}-${n}`, path: mergePaths(base.map((b, k) => k === j ? r.path : b)) }); }));
+      }
+      let vars = all.map(r => makeVar(r.id, r.path)).sort((a, b) => a.time - b.time);
+      vars = vars.filter((v, k) => !vars.slice(0, k).some(w => Math.abs(w.dist - v.dist) < Math.max(500, v.dist * .01) && Math.abs(w.time - v.time) < 90000)).slice(0, PL_MAX);
+      const sel = keepSel ? Math.max(0, vars.findIndex(v => v.id === prev)) : 0;
+      rt.plan = { vars, sel, busy: false };
+      applyVar(sel, { fit: !keepSel });
+    } catch (e) {
+      if (!rt || seq !== rt.seq) return;
+      toast(errMsg(e)); rt.plan = null; leavePlanned();
+    }
+  }
+  function enterPlanned() {
+    const el = sheets.route;
+    if (!el.classList.contains('planned')) { el.classList.remove('collapsed', 'expanded'); el.classList.add('planned'); }
+    const last = rt.pts[rt.pts.length - 1];
+    $('#rtTitle').textContent = last.name || 'Trajet';
+  }
+  function leavePlanned() {
+    if (!rt) return;
+    rt.plan = null; rt.seq++; closeOv();
+    sheets.route.classList.remove('planned', 'expanded', 'collapsed'); $('#rtTitle').textContent = 'Destinations';
+    setLines(rt.legs); placePoints(); renderRoute(); fitRoute();
+  }
+  function setExpanded(on) {
+    sheets.route.classList.toggle('expanded', on); syncPad();
+    // carrousel masqué pendant que la fiche était dépliée : on le remet sur la variante choisie, sans animation
+    if (!on && rt?.plan) requestAnimationFrame(() => carGo(rt.plan.sel, true));
+    if (!on && rt?.legs && !routeVisible()) setTimeout(fitRoute, 300);
+  }
+  // choisir une variante : tracé, bulles, carrousel, frise, liste des bornes
+  function applyVar(k, { fit = false, scroll = true } = {}) {
+    const P = rt?.plan; if (!P || !P.vars[k]) return;
+    P.sel = k; rt.legs = P.vars[k].legs.slice();
+    setLines(rt.legs); placePoints(); renderPlan({ scroll });
+    if (fit) fitRoute(); else if (!sheets.route.classList.contains('expanded') && !routeVisible()) fitRoute();
+    if (current === 'chargers' && chMode?.route) renderCards();
+  }
+
+  // ----- Carte : bulles d'écart sur les autres variantes -----
+  let altTags = [];
+  function placeAltTags(mainLegs) {
+    altTags.forEach(m => m.remove()); altTags = [];
+    const P = rt?.plan; if (!mainLegs || !P) return;
+    const sel = P.vars[P.sel], step = (c, n) => c.filter((_, i) => i % Math.max(1, Math.floor(c.length / n)) === 0);
+    const ref = step(geom(sel.legs), 400), K = Math.cos(xy(rt.pts[0])[1] * Math.PI / 180);
+    const d2 = (a, b) => ((a[0] - b[0]) * K) ** 2 + (a[1] - b[1]) ** 2;
+    P.vars.forEach((v, k) => {
+      if (k === P.sel) return;
+      // point de la variante le plus éloigné du tracé choisi : la bulle y est sans ambiguïté
+      let best = null, far = -1;
+      for (const q of step(geom(v.legs), 200)) { const d = Math.min(...ref.map(r => d2(q, r))); if (d > far) { far = d; best = q; } }
+      const m = Math.round((v.time - sel.time) / 60000);
+      const el = document.createElement('div'); el.className = 'rt-alt-tag';
+      el.innerHTML = `${m === 0 ? '≈ même durée' : (m > 0 ? '+' : '−') + Math.abs(m) + ' min'}${k === 0 ? '<small>Le plus rapide</small>' : ''}`;
+      el.addEventListener('click', e => { e.stopPropagation(); navigator.vibrate?.(15); applyVar(k); });
+      altTags.push(new maplibregl.Marker({ element: el }).setLngLat(best).addTo(map));
+    });
+  }
+  // toucher le tracé d'une autre variante (hors partie commune avec le tracé choisi) : il devient le tracé choisi
+  map.on('click', 'rt-alt-hit', e => {
+    if (!rt?.plan || rtDrag || Date.now() < noClickUntil) return;
+    if (map.queryRenderedFeatures(e.point, { layers: ['rt-hit'] }).length) return;
+    navigator.vibrate?.(15); applyVar(+e.features[0].properties.v);
+  });
+  map.on('mouseenter', 'rt-alt-hit', () => { if (rt?.plan) map.getCanvas().style.cursor = 'pointer'; });
+  map.on('mouseleave', 'rt-alt-hit', () => { if (!rtDrag) map.getCanvas().style.cursor = ''; });
+
+  // ----- Fiche : carrousel des variantes, frise des étapes -----
+  function varHead(v, s, k, extra = '') {
+    const P = rt.plan, d = Math.round((v.time - P.vars[0].time) / 60000), last = s[s.length - 1], via = topRefs(v.refs, 1)[0];
+    const badge = k === 0 ? '<span class="pl-badge">Le plus rapide</span>' : `<span class="pl-badge grey">${d < 1 ? 'Même durée' : '+' + d + ' min'}</span>`;
+    return `<div class="pl-top"><span class="pl-dur">${fmtLong(last.arr - s[0].dep)}</span>${badge}</div>
+      <div class="pl-meta"><span><svg class="i"><use href="#i-route"/></svg>${fmtKm(v.dist)}</span><span><svg class="i"><use href="#i-flag"/></svg>Arrivée ${hhmm(last.arr)}</span>${via ? `<span>par ${esc(via)}</span>` : ''}${extra}</div>`;
+  }
+  const car = $('#plCar'); let carT = null, carLock = false;
+  const carStep = () => (car.firstElementChild?.offsetWidth || 1) + 10;
+  function renderPlan({ scroll = true } = {}) {
+    const P = rt?.plan; if (!P) return;
+    const busy = P.busy, ready = P.vars.length > 0;
+    $('#plLoad').hidden = !busy; car.hidden = busy || !ready; $('#plPager').hidden = busy;
+    $('#btnGo').disabled = busy || !ready; $('#btnGo').style.opacity = busy ? .4 : '';
+    $('.pl-full').style.opacity = busy ? .5 : '';
+    if (!ready) {
+      $('#plSum').innerHTML = '<div class="pl-load"><i></i><i></i><small>Calcul du trajet…</small></div>'; $('#plTl').innerHTML = '';
+      syncPad(); return;
+    }
+    const sch = P.vars.map(schedule);
+    car.innerHTML = P.vars.map((v, k) => `<button class="pl-card" data-var="${k}">${varHead(v, sch[k], k)}</button>`).join('');
+    $('#plPager').innerHTML = P.vars.length > 1 ? P.vars.map((_, k) => `<i class="${k === P.sel ? 'on' : ''}"></i>`).join('') : '';
+    if (scroll && !busy) carGo(P.sel);
+    const v = P.vars[P.sel], s = sch[P.sel];
+    $('#plSum').innerHTML = `<div class="pl-card">${varHead(v, s, P.sel, `<span class="pl-tag${v.toll ? '' : ' ok'}">${v.toll ? 'Péages' : 'Sans péage'}</span>`)}</div>`;
+    $('#plTl').innerHTML = s.map((x, k) => {
+      const first = !k, last = k === s.length - 1, p = x.p;
+      const icon = first ? (p.icon === 'locate' ? 'locate' : 'pin') : last ? 'flag' : p.icon === 'bolt' ? 'bolt' : 'pin';
+      const stay = !first && !last && x.dep > x.arr + 30000 ? `<b>Arrêt ${fmtLong(x.dep - x.arr)}</b>` : '';
+      const sub = [stay, esc(subOf(p))].filter(Boolean).join(' · ');
+      const tm = first ? `${hhmm(x.dep)}<small>départ</small>` : last ? `${hhmm(x.arr)}<small>arrivée</small>`
+        : stay ? `${hhmm(x.arr)}<small>→ ${hhmm(x.dep)}</small>` : hhmm(x.arr);
+      const leg = first ? '' : `<div class="tl-leg"><span>${fmtLong(x.legT)} · ${fmtKm(x.legD)}</span>${x.via.length ? `<span class="via">par ${esc(x.via.join(', '))}</span>` : ''}</div>`;
+      return leg + `<button class="tl-stop" data-stop="${x.i}"><svg class="i ic${icon === 'locate' ? ' blue' : ''}"><use href="#i-${icon}"/></svg>
+        <span class="nm">${esc(p.name || p.label || '')}</span><span class="tm">${tm}</span><span class="more"><svg class="i sm"><use href="#i-vert"/></svg></span>
+        ${sub ? `<span class="sub">${sub}</span>` : ''}</button>`;
+    }).join('');
+    const on = savedPlans().some(x => x.key === planKey());
+    $('#btnPlSave').classList.toggle('on', on); $('#btnPlSave span').textContent = on ? 'Enregistré' : 'Enregistrer';
+    syncPad();
+  }
+  // glisser le carrousel : la carte aimantée devient la variante choisie
+  car.addEventListener('scroll', () => {
+    clearTimeout(carT);
+    carT = setTimeout(() => {
+      if (carLock) { carLock = false; return; }
+      const k = Math.round(car.scrollLeft / carStep());
+      if (rt?.plan && !rt.plan.busy && k !== rt.plan.sel) { navigator.vibrate?.(15); applyVar(k, { scroll: false }); }
+    }, 110);
+  });
+  car.addEventListener('click', e => { if (e.target.closest('[data-var]')) setExpanded(true); });
+  // carrousel ramené sur la variante choisie au toucher d'un tracé ou d'une bulle (défilement doux)
+  const carGo = (k, now = false) => {
+    if (!car.offsetWidth) return;                             // fiche dépliée : carrousel masqué, recalé au repli
+    const left = Math.min(k * carStep(), car.scrollWidth - car.clientWidth);
+    if (Math.abs(car.scrollLeft - left) < 2) return;          // déjà en place : pas de défilement, donc pas de verrou
+    carLock = true; car.scrollTo({ left, behavior: now ? 'instant' : 'smooth' });
+  };
+  $('#plTl').addEventListener('click', e => { const b = e.target.closest('[data-stop]'); if (b) openStop(+b.dataset.stop); });
+
+  // ----- Fiches posées par-dessus le trajet -----
+  function openOv(id) { $$('.ov-sheet').forEach(x => x.classList.toggle('hidden', x.id !== id)); $('#scrim').classList.add('on', 'ov'); }
+  function closeOv() {
+    $$('.ov-sheet').forEach(x => x.classList.add('hidden'));
+    if ($('#scrim').classList.contains('ov')) $('#scrim').classList.remove('on', 'ov');
+  }
+  // fiche d'un lieu : départ (maintenant / partir à) ou étape (au plus tôt / partir à / rester)
+  let stopEd = null;
+  const dVal = t => { const d = new Date(t), z = n => String(n).padStart(2, '0'); return [`${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, `${z(d.getHours())}:${z(d.getMinutes())}`]; };
+  function openStop(i) {
+    if (!rt?.plan?.vars.length) return;
+    const si = stopIdx(), k = si.indexOf(i), p = rt.pts[i];
+    if (k === si.length - 1) return openNear(p);              // arrivée : directement les bornes autour
+    const x = schedule(curVar())[k];
+    stopEd = !k ? { i, first: true, mode: rt.depAt ? 'at' : 'now', at: rt.depAt || roundUp(Date.now()) }
+      : { i, first: false, mode: p.stay?.mode || 'asap', at: p.stay?.at || roundUp(x.arr), min: p.stay?.min || 30 };
+    $('#stopT').innerHTML = `<svg class="i"${!k && p.icon === 'locate' ? ' style="color:var(--blue)"' : ''}><use href="#i-${!k ? (p.icon === 'locate' ? 'locate' : 'pin') : p.icon === 'bolt' ? 'bolt' : 'pin'}"/></svg><span>${esc(p.name || p.label)}</span>`;
+    $('#stopS1').textContent = subOf(p); $('#stopS1').hidden = !subOf(p);
+    $('#btnStopDel').hidden = !!stopEd.first;
+    renderStop(true); openOv('sheetStop');
+  }
+  // heures avec les réglages en cours d'édition (sans les appliquer)
+  function stopPreview() {
+    const p = rt.pts[stopEd.i], keep = [rt.depAt, p.stay];
+    if (stopEd.first) rt.depAt = stopEd.mode === 'at' ? stopEd.at : null;
+    else p.stay = { mode: stopEd.mode, at: stopEd.at, min: stopEd.min };
+    const s = schedule(curVar()); [rt.depAt, p.stay] = keep;
+    return s;
+  }
+  function renderStop(full) {
+    const e = stopEd, s = stopPreview(), k = s.findIndex(x => x.i === e.i), x = s[k], end = s[s.length - 1];
+    $('#stopS2').textContent = e.first ? `Départ ${hhmm(x.dep)} · arrivée ${hhmm(end.arr)}` : `Arrivée ${hhmm(x.arr)} · départ ${hhmm(x.dep)}`;
+    $('#stopN').hidden = e.first || e.mode !== 'stay';
+    $('#stopN').textContent = `Les heures des étapes suivantes sont décalées de ${fmtLong(e.min * 60000)}.`;
+    if (!full) return;
+    const modes = e.first ? [['now', 'Maintenant'], ['at', 'Partir à…']] : [['asap', 'Au plus tôt'], ['at', 'Partir à…'], ['stay', 'Rester…']];
+    $('#segDep').innerHTML = modes.map(([v, t]) => `<button data-v="${v}" class="${e.mode === v ? 'on' : ''}">${t}</button>`).join('');
+    const [dv, tv] = dVal(e.at);
+    $('#stopWhen').innerHTML = e.mode === 'at' ? `<input type="date" id="stDate" value="${dv}"><input type="time" id="stTime" value="${tv}" step="300">`
+      : e.mode === 'stay' ? [15, 30, 45, 60, 120].map(m => `<button class="chip${e.min === m ? ' on' : ''}" data-min="${m}">${fmtLong(m * 60000)}</button>`).join('') : '';
+    $('#stopWhen').hidden = !$('#stopWhen').innerHTML;
+  }
+  $('#segDep').addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (!b || !stopEd) return; stopEd.mode = b.dataset.v; renderStop(true); });
+  $('#stopWhen').addEventListener('click', ev => { const b = ev.target.closest('[data-min]'); if (!b) return; stopEd.min = +b.dataset.min; renderStop(true); });
+  $('#stopWhen').addEventListener('input', () => {
+    const d = $('#stDate')?.value, t = $('#stTime')?.value; if (!d || !t) return;
+    const ts = new Date(`${d}T${t}`).getTime(); if (!isNaN(ts)) { stopEd.at = ts; renderStop(false); }
+  });
+  $('#btnStopX').addEventListener('click', () => { stopEd = null; closeOv(); });
+  $('#btnStopOk').addEventListener('click', () => {
+    const e = stopEd; if (!e || !rt) return closeOv();
+    if (e.first) rt.depAt = e.mode === 'at' ? e.at : null;
+    else rt.pts[e.i].stay = e.mode === 'asap' ? null : { mode: e.mode, at: e.at, min: e.min };
+    stopEd = null; closeOv(); renderPlan();
+  });
+  $('#btnStopNear').addEventListener('click', () => { if (stopEd) { const p = rt.pts[stopEd.i]; stopEd = null; openNear(p); } });
+  $('#btnStopDel').addEventListener('click', () => { if (!stopEd) return; const i = stopEd.i; stopEd = null; closeOv(); removeStop(i); });
+  // bornes autour d'un lieu du trajet : la liste habituelle, centrée sur ce lieu
+  function openNear(p) {
+    closeOv();
+    chMode = { near: { lat: p.lat, lng: p.lon, name: p.name || 'l\'étape' } };
+    openSheet('chargers');
+    map.easeTo({ center: [p.lon, p.lat], zoom: 12, padding: { top: 80, bottom: 0, left: 0, right: 0 }, duration: 500 });
+  }
+
+  // ----- Variantes : liste détaillée (même choix que le carrousel) -----
+  function renderVars() {
+    const P = rt.plan;
+    $('#varList').innerHTML = P.vars.map((v, k) => {
+      const s = schedule(v);
+      const rows = s.slice(1).map((x, j) => `<div class="al-r"><svg class="i"><use href="#i-${j === s.length - 2 ? 'flag' : 'pin'}"/></svg><span>${esc(x.p.name || x.p.label)}</span><b>${hhmm(x.arr)}</b></div>`).join('');
+      const via = topRefs(v.refs, 2);
+      return `<button class="pl-card al${k === P.sel ? ' on' : ''}" data-var="${k}">${varHead(v, s, k).replace(/<span>par [^<]*<\/span>/, via.length ? `<span>par ${esc(via.join(', '))}</span>` : '')}${rows}</button>`;
+    }).join('');
+  }
+  $('#btnPlVars').addEventListener('click', () => { if (!rt?.plan?.vars.length) return; renderVars(); openOv('sheetVars'); });
+  $('#btnVarsX').addEventListener('click', closeOv);
+  $('#varList').addEventListener('click', e => {
+    const b = e.target.closest('[data-var]'); if (!b) return;
+    navigator.vibrate?.(15); applyVar(+b.dataset.var); renderVars(); setTimeout(closeOv, 250);
+  });
+
+  // ----- Bornes sur le trajet -----
+  $('#btnPlChargers').addEventListener('click', () => { if (!rt?.plan?.vars.length) return; chMode = { route: true }; openSheet('chargers'); });
+  // stations à moins de 5 km du tracé choisi : point kilométrique, détour estimé, tronçon d'étape
+  function alongRoute() {
+    const v = curVar(), si = stopIdx(), S = [];
+    const segOf = j => { let k = 0; while (k < si.length - 2 && j >= si[k + 1]) k++; return k; };
+    let km = 0, last = null;
+    v.legs.forEach((l, j) => l.forEach((p, n) => { if (last) km += hav(last, p); last = p; if (!S.length || km - S[S.length - 1].km > 250 || n === l.length - 1) S.push({ p, km, seg: segOf(j) }); }));
+    let w = 180, e = -180, so = 90, no = -90;
+    for (const { p } of S) { w = Math.min(w, p[0]); e = Math.max(e, p[0]); so = Math.min(so, p[1]); no = Math.max(no, p[1]); }
+    const K = Math.cos((so + no) / 2 * Math.PI / 180), mg = 0.06;
+    const out = [];
+    const fastOnly = !filters.speed;
+    for (const s of filtered()) {
+      if (fastOnly && !isFast(s)) continue;
+      if (s.lon < w - mg / K || s.lon > e + mg / K || s.lat < so - mg || s.lat > no + mg) continue;
+      let best = Infinity, at = null;
+      for (const q of S) { const d = ((s.lon - q.p[0]) * K) ** 2 + (s.lat - q.p[1]) ** 2; if (d < best) { best = d; at = q; } }
+      const off = Math.sqrt(best) * 111195;
+      if (off <= CORRIDOR) out.push({ s, km: at.km, off, seg: at.seg });
+    }
+    return out;
+  }
+  function renderRouteCards() {
+    const si = stopIdx(), list = alongRoute();
+    const sorts = { distance: (a, b) => a.km - b.km, power: (a, b) => b.s.kw - a.s.kw || a.km - b.km, stalls: (a, b) => b.s.stalls - a.s.stalls || a.km - b.km };
+    list.sort(sorts[filters.sort] || sorts.distance);
+    const isStop = s => rt.pts.some(p => !p.via && hav(xy(p), [s.lon, s.lat]) < 80);
+    const card = ({ s, km, off }) => {
+      const det = off < 300 ? 'sur le trajet' : `détour +${Math.max(1, Math.round(off * 2 / 1000 / 45 * 60))} min`, added = isStop(s);
+      return `<article class="ccard${added ? ' added' : ''}">
+        <div class="net" title="${esc(s.net)}">${esc(s.net)}</div>
+        <div class="go"><button class="sq-btn" data-add="${s.id}" aria-label="${added ? 'Déjà au trajet' : 'Ajouter au trajet'}"><svg class="i"><use href="#i-${added ? 'check' : 'plus'}"/></svg></button><small><b>km ${Math.round(km / 1000)}</b>${det}</small></div>
+        ${s.site ? `<div class="site">${esc(s.site)}</div>` : ''}
+        <div class="addr">${esc(s.addr || '—')}</div>
+        <div class="meta">${powerHtml(s)}${availHtml(s)}</div>
+      </article>`;
+    };
+    const head = `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span><b>${list.length} station${list.length > 1 ? 's' : ''}${filters.speed ? '' : ' rapides'}</b>${filters.speed ? '' : ' (≥ 50 kW)'} à moins de ${CORRIDOR / 1000} km du tracé</span></div>`;
+    let html = head;
+    for (let k = 0; k < si.length - 1; k++) {
+      const g = list.filter(x => x.seg === k).slice(0, 60); if (!g.length) continue;
+      const a = rt.pts[si[k]], b = rt.pts[si[k + 1]];
+      if (si.length > 2) html += `<div class="leg-h"><svg class="i"><use href="#i-route"/></svg><span>${esc(a.name)} → ${esc(b.name)}</span><span class="n">${g.length} station${g.length > 1 ? 's' : ''}</span></div>`;
+      html += g.map(card).join('');
+    }
+    $('#cards').innerHTML = list.length ? html : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres le long du trajet.' : 'Aucune borne chargée.'}</div>`;
+  }
+  // borne ajoutée comme étape, au meilleur endroit du trajet (le trajet planifié est recalculé)
+  function addChargerStop(s) {
+    if (!rt?.legs) return;
+    if (rt.pts.some(p => !p.via && hav(xy(p), [s.lon, s.lat]) < 80)) return toast('Cette borne est déjà une étape');
+    insertStop({ name: s.net, label: [s.site, s.addr].filter(Boolean).join(', ') || s.net, lon: s.lon, lat: s.lat, icon: 'bolt' })
+      .then(() => { if (current === 'chargers') renderCards(); });
+  }
+
+  // ----- Enregistrer, partager, démarrer -----
+  const savedPlans = () => store.get('plans', []);
+  const planKey = () => keyOf(rt.pts);
+  const planTitle = () => { const si = stopIdx(), a = rt.pts[si[0]], b = rt.pts[si[si.length - 1]], n = si.length - 2;
+    return `${a.name} → ${b.name}${n > 0 ? ` · ${n} étape${n > 1 ? 's' : ''}` : ''}`; };
+  $('#btnPlSave').addEventListener('click', () => {
+    if (!rt?.plan?.vars.length) return;
+    const key = planKey(), list = savedPlans();
+    if (list.some(x => x.key === key)) { store.set('plans', list.filter(x => x.key !== key)); toast('Trajet retiré des enregistrés'); }
+    else {
+      const pts = rt.pts.map(({ name, label, lon, lat, icon, via, kind, stay }) => ({ name, label, lon, lat, icon, via, kind, stay }));
+      store.set('plans', [{ key, title: planTitle(), pts, t: Date.now() }, ...list].slice(0, 20));
+      toast('Trajet enregistré : il apparaît dans la recherche');
+    }
+    renderPlan({ scroll: false });
+  });
+  async function openSavedPlan(x) {
+    if (rt) endRoute(false);
+    const pts = x.pts.map(p => ({ ...p }));
+    if (pts[0].icon === 'locate' && me) Object.assign(pts[0], { lon: me.lng, lat: me.lat });
+    rt = { pts, legs: null, err: '', seq: 0, ask: null, nReq: 0 };
+    sheets.route.classList.remove('collapsed'); openSheet('route'); renderRoute();
+    await computeAll({ fit: true });
+    if (rt?.legs) planRoute();
+  }
+  function gmapsUrl(nav) {
+    const f = p => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`, w = rt.pts.slice(1, -1).map(f).join('|');
+    return `https://www.google.com/maps/dir/?api=1&origin=${f(rt.pts[0])}&destination=${f(rt.pts[rt.pts.length - 1])}${w ? '&waypoints=' + encodeURIComponent(w) : ''}&travelmode=driving${nav ? '&dir_action=navigate' : ''}`;
+  }
+  $('#btnPlShare').addEventListener('click', async () => {
+    if (!rt?.plan?.vars.length) return;
+    const v = curVar(), s = schedule(v), last = s[s.length - 1];
+    const text = [`${planTitle()} · ${fmtLong(last.arr - s[0].dep)} · ${fmtKm(v.dist)}`,
+      ...s.map((x, k) => `${k ? hhmm(x.arr) : hhmm(x.dep)} ${x.p.name}`)].join('\n'), url = gmapsUrl(false);
+    try {
+      if (navigator.share) await navigator.share({ title: planTitle(), text, url });
+      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Trajet copié'); }
+    } catch {}
+  });
+  // pas encore de guidage dans l'appli : le trajet choisi (avec ses étapes et points de passage) s'ouvre dans Google Maps
+  $('#btnGo').addEventListener('click', () => { if (rt?.plan?.vars.length) window.open(gmapsUrl(true), '_blank') || (location.href = gmapsUrl(true)); });
 
   // ----- Repère posé sur la carte : « Ajouter au trajet » quand un trajet est ouvert -----
   function syncPinBtn() {

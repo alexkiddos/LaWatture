@@ -81,7 +81,7 @@ servent qu'au calcul complet de « Planifier ».
 
 - **Fiche « Destinations »** (façon ABRP) : ouverte par un résultat de recherche, Domicile / Travail
   ou les boutons Itinéraire. Départ : ma position si elle est en France, sinon le domicile.
-  « + Ajouter une étape », « Inverser », « Planifier » (seul calcul du trajet complet).
+  « + Ajouter une étape », « Inverser », « Planifier » (calcul complet avec les variantes, voir plus bas).
 - **Tracé estimé** fin, bleu clair, avec son étiquette.
 - **Repères** (comme ABRP) : même bulle blanche pour le départ (flèche bleue), les étapes (repère noir)
   et l'arrivée (drapeau noir).
@@ -102,6 +102,36 @@ Peu de requêtes : le trajet est gardé en tronçons ; un changement ne recalcul
 touché (1 requête courte), d'abord en mode rapide puis en `pass_through` seulement si le tracé fait
 demi-tour au point de passage. Pendant un glissé : une seule requête à la fois, relancée seulement
 si le point a bougé d'au moins 30 px ; un retrait reprend le tronçon d'avant dans le cache (0 requête).
+
+## Trajet planifié (après « Planifier »)
+
+Pas encore de véhicule : ni consommation ni % de batterie.
+
+- **Variantes** : `LW2.routage.variantes` (le plus rapide, sans péage, le plus court, autres couloirs
+  `alternative_route`). Avec des étapes, GraphHopper ne donne pas d'autres couloirs : ils sont demandés
+  tronçon par tronçon, chacun remplaçant son tronçon dans le trajet le plus rapide. Doublons retirés
+  (même distance à 1 % et même durée à 1,5 min), tri par durée, 3 au plus.
+- **Fiche repliée** : une carte par variante (durée, distance, arrivée, route principale) ;
+  glisser la carte = changer de variante. Sur la carte, la variante choisie en bleu, les autres en
+  bleu clair avec une bulle d'écart relative à la variante choisie (« −8 min · Le plus rapide »,
+  « +3 min »). **Toucher un tracé bleu clair ou sa bulle** le choisit.
+- **Fiche dépliée** (poignée vers le haut, ou toucher la carte de variante) : frise des étapes avec
+  les heures de passage, la durée, la distance et les routes de chaque tronçon (`street_ref`),
+  « Péages » / « Sans péage » (`toll`).
+- **Toucher le départ** : « Maintenant » ou « Partir à… » (jour + heure). **Toucher une étape** :
+  « Au plus tôt », « Partir à… » ou « Rester… » (15 min à 2 h) ; les heures suivantes sont décalées.
+  « Bornes à proximité » ouvre la liste des bornes autour du lieu. **Toucher l'arrivée** ouvre
+  directement les bornes autour.
+- **Bornes sur le trajet** : la liste habituelle (mêmes filtres), réduite aux stations à moins de
+  5 km du tracé choisi (rapides ≥ 50 kW par défaut), groupées par tronçon et triées dans l'ordre du
+  trajet ; point kilométrique, détour estimé, « + » l'ajoute comme étape (✓ ensuite) et le trajet
+  est recalculé. Le bouton « Itinéraire » de la fiche station devient « Ajouter au trajet ».
+- **Variantes** (liste) : chaque variante avec l'heure à chaque étape ; toucher = choisir.
+- **Enregistrer** : trajet gardé dans le navigateur (`ve:plans`, 20 au plus), retrouvé dans la
+  recherche. **Partager** : résumé + lien Google Maps. **Démarrer** : pas encore de guidage dans
+  l'appli, le trajet (étapes comprises) s'ouvre dans Google Maps.
+- Modifier une étape, un point de passage ou les options du trajet recalcule les variantes en
+  gardant la variante choisie si elle existe encore. « Retour » revient à la fiche « Destinations ».
 
 Deux styles MapLibre, jour et nuit. Ils utilisent les tuiles, polices et icônes
 d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
