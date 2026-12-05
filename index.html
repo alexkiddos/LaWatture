@@ -403,13 +403,14 @@ svg.i.sm { width: 18px; height: 18px; }
 
   // ---------- Icônes de bornes ----------
   // Couleur = disponibilité : gris pas de données, vert au moins un point libre, rouge aucun libre.
-  // Taille et pictogramme = puissance max de la station :
-  //   palier 1 (< 22 kW)    petit point sans pictogramme
-  //   palier 2 (22–49 kW)   petit rond + éclair
-  //   palier 3 (50–149 kW)  rond moyen + éclair
-  //   palier 4 (≥ 150 kW)   grand rond + éclair
+  // Taille et pictogramme = puissance max de la station. L'éclair est réservé à la charge
+  // rapide (≥ 50 kW) ; les bornes AC ne sont que des points, qui apparaissent en zoomant :
+  //   palier 1 (< 22 kW, ou puissance inconnue)  petit point, à partir du zoom 10
+  //   palier 2 (22–49 kW)                        point moyen, à partir du zoom 8
+  //   palier 3 (50–149 kW)                       rond + éclair, toujours
+  //   palier 4 (≥ 150 kW)                        grand rond + éclair, toujours
   const AVAIL_COLORS = night => ({ free: '#45b449', busy: '#e5484d', none: night ? '#7b8485' : '#9aa3a5' });
-  const TIERS = { 1: { d: 12, bolts: 0, minzoom: 9 }, 2: { d: 20, bolts: 1, minzoom: 7 }, 3: { d: 26, bolts: 1, minzoom: 0 }, 4: { d: 32, bolts: 1, minzoom: 0 } };
+  const TIERS = { 1: { d: 10, bolts: 0, minzoom: 10 }, 2: { d: 14, bolts: 0, minzoom: 8 }, 3: { d: 26, bolts: 1, minzoom: 0 }, 4: { d: 32, bolts: 1, minzoom: 0 } };
   const CH_LAYERS = Object.keys(TIERS).map(t => 'chargers-' + t);
   const BOLT = new Path2D('M13 2 4 14h7l-1 8 9-12h-7z');   // viewBox 24×24
   function chargerIcon({ d, bolts }, bg, ring) {
@@ -488,7 +489,11 @@ svg.i.sm { width: 18px; height: 18px; }
     try {
       const j = await getJSON('stations.json');
       version = j.v;
-      stations = j.rows.map(([id, lon, lat, kw, n, net, name, addr]) => ({ id, lon, lat, kw, stalls: n, net, name, addr }));
+      // nets : réseaux présents (plusieurs si des stations voisines ont été fusionnées)
+      stations = j.rows.map(([id, lon, lat, kw, n, nets, name, addr]) => {
+        nets = Array.isArray(nets) ? nets : [nets];
+        return { id, lon, lat, kw, stalls: n, nets, net: nets.join(' · '), name, addr };
+      });
       byId = new Map(stations.map(s => [s.id, s]));
     } catch (err) {
       $('#cards').innerHTML = '<div class="empty">Impossible de charger la base IRVE. Réessayez dans un instant.</div>';
@@ -528,7 +533,7 @@ svg.i.sm { width: 18px; height: 18px; }
     return stations.filter(s =>
       (!filters.speed || (filters.speed === 1 ? speedClass(s.kw) === 1 : speedClass(s.kw) >= filters.speed)) &&
       (!filters.minStalls || s.stalls >= filters.minStalls) &&
-      (!filters.nets.length || filters.nets.includes(s.net)));
+      (!filters.nets.length || s.nets.some(n => filters.nets.includes(n))));
   }
   function toGeoJSON(list) {
     return { type: 'FeatureCollection', features: list.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, t: speedClass(s.kw), a: avail(s) } })) };
@@ -575,7 +580,7 @@ svg.i.sm { width: 18px; height: 18px; }
     setSeg($('#segMinStalls'), filters.minStalls);
     $('#speedLbl').textContent = ['Toutes puissances', 'Lentes uniquement (AC, moins de 22 kW)', '22 kW et plus', '50 kW et plus', '150 kW et plus'][filters.speed];
     const vis = inView();
-    const nets = [...new Set(stations.filter(vis).map(s => s.net))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const nets = [...new Set(stations.filter(vis).flatMap(s => s.nets))].sort((a, b) => a.localeCompare(b, 'fr'));
     for (const n of filters.nets) if (!nets.includes(n)) nets.unshift(n);
     $('#netChips').innerHTML = nets.length ? nets.map(n => `<button class="chip ${filters.nets.includes(n) ? 'on' : ''}" data-net="${esc(n)}">${esc(n)}</button>`).join('')
       : '<div class="muted-box" style="width:100%">Ouvrez la liste des bornes pour charger les réseaux de la zone.</div>';

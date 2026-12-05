@@ -26,6 +26,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -40,6 +41,8 @@ UA = {"User-Agent": "alexkiddos-test-irve/1.0 (+https://github.com/alexkiddos/te
 # Beaucoup d'opérateurs n'envoient l'horodatage qu'au changement d'état :
 # une borne libre depuis 2 jours reste valable, d'où un seuil large.
 MAX_AGE = timedelta(days=7)
+# Stations plus proches que ça (mètres) fusionnées en une seule icône.
+MERGE_M = 80
 STATIC_MAX_AGE = timedelta(hours=20)
 
 csv.field_size_limit(10_000_000)
@@ -177,38 +180,60 @@ def build_static(src):
         if pdc:
             pdc_map[pdc] = sid
 
-    # Fusion des « stations » d'un même réseau au même endroit (~10 m) : certains producteurs
-    # déclarent un id_station par point de charge, ce qui empilerait des icônes identiques.
-    groups = {}
-    for sid in sorted(stations):
-        s = stations[sid]
-        groups.setdefault((round(s["lon"], 4), round(s["lat"], 4), s["net"].lower()), []).append(sid)
-    remap, merged = {}, {}
-    for ids in groups.values():
-        keep = ids[0]
-        m = dict(stations[keep])
-        for other in ids[1:]:
-            o = stations[other]
-            m["kw"] = max(m["kw"], o["kw"])
-            m["n"] += o["n"]
-            m["name"] = m["name"] or o["name"]
-            m["addr"] = m["addr"] or o["addr"]
-        merged[keep] = m
-        for i in ids:
-            remap[i] = keep
-    pdc_map = {p: remap[s] for p, s in pdc_map.items()}
-    log(f"statique : {n_rows} lignes, {n_bad} sans coordonnées, {len(stations)} id_station "
-        f"-> {len(merged)} stations après fusion, {len(pdc_map)} PDC")
-    stations = merged
+    n_ids = len(stations)
+    stations, pdc_map = merge_nearby(stations, pdc_map)
+    log(f"statique : {n_rows} lignes, {n_bad} sans coordonnées, {n_ids} id_station "
+        f"-> {len(stations)} stations après fusion à {MERGE_M} m, {len(pdc_map)} PDC")
     ids = sorted(stations)
     version = hashlib.md5("|".join(ids).encode()).hexdigest()[:12]
     out = {
         "v": version, "t": NOW.isoformat(timespec="seconds"),
-        "cols": ["id", "lon", "lat", "kw", "n", "net", "name", "addr"],
-        "rows": [[i, s["lon"], s["lat"], round(s["kw"]), s["n"], s["net"], s["name"], s["addr"]]
+        "cols": ["id", "lon", "lat", "kw", "n", "nets", "name", "addr"],
+        "rows": [[i, s["lon"], s["lat"], round(s["kw"]), s["n"], s["nets"], s["name"], s["addr"]]
                  for i in ids for s in [stations[i]]],
     }
     return out, pdc_map
+
+
+def merge_nearby(stations, pdc_map):
+    """Regroupe les stations à moins de MERGE_M mètres en une seule icône.
+
+    Cas visés : un id_station par point de charge chez certains producteurs, et plusieurs
+    opérateurs sur un même parking / une même aire. La station la plus puissante sert d'ancre
+    (sa position, son nom, son adresse) ; puissance max, points additionnés, réseaux listés.
+    Regroupement glouton autour des ancres : pas de chaîne qui s'étire sur toute une rue.
+    """
+    cell = 0.001                       # ~110 m en latitude, ~70 m en longitude en France
+    k_lon = lambda lat: 111_320 * math.cos(math.radians(lat))
+    grid, anchors, remap = {}, {}, {}
+    order = sorted(stations, key=lambda i: (-stations[i]["kw"], -stations[i]["n"], i))
+    for sid in order:
+        s = stations[sid]
+        cx, cy = int(s["lon"] // cell), int(s["lat"] // cell)
+        best, best_d = None, MERGE_M
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for a in grid.get((cx + dx, cy + dy), ()):
+                    A = anchors[a]
+                    d = math.hypot((s["lon"] - A["lon"]) * k_lon(s["lat"]), (s["lat"] - A["lat"]) * 110_570)
+                    if d <= best_d:
+                        best, best_d = a, d
+        if best is None:
+            anchors[sid] = dict(s, nets=[s["net"]])
+            grid.setdefault((cx, cy), []).append(sid)
+            remap[sid] = sid
+        else:
+            A = anchors[best]
+            A["kw"] = max(A["kw"], s["kw"])
+            A["n"] += s["n"]
+            if s["net"] not in A["nets"]:
+                A["nets"].append(s["net"])
+            A["name"] = A["name"] or s["name"]
+            A["addr"] = A["addr"] or s["addr"]
+            remap[sid] = best
+    for A in anchors.values():
+        A.pop("net", None)
+    return anchors, {p: remap[s] for p, s in pdc_map.items()}
 
 
 # ------------------------------------------------------------ dynamique ----
