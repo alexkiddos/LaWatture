@@ -75,7 +75,9 @@ les relancer depuis l'onglet *Actions* si besoin.
 
 Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js`, copie de
 `LaWatture_beta/js/routage.js` (garder les deux identiques, sauf l'initialisation de `LW2`).
-Variante « rapide » avec les options du trajet (péages, autoroutes, ferries).
+Le **tracé estimé** ignore les options du trajet (péages, autoroutes, ferries) : profil voiture par
+défaut, mode le plus rapide de GraphHopper, étapes et points de passage compris. Les options ne
+servent qu'au calcul complet de « Planifier ».
 
 - **Fiche « Destinations »** (façon ABRP) : ouverte par un résultat de recherche, Domicile / Travail
   ou les boutons Itinéraire. Départ : ma position si elle est en France, sinon le domicile.

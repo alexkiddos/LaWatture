@@ -1752,8 +1752,10 @@ svg.i.sm { width: 18px; height: 18px; }
   });
 
   // ---------- Itinéraire : fiche « Destinations », tracé estimé, points de passage ----------
-  // Moteur : GraphHopper de LaWatture (js/routage.js, copie de LaWatture_beta), variante « rapide »,
-  // avec les options du trajet. Le trajet est gardé en tronçons (un par paire de points consécutifs) :
+  // Moteur : GraphHopper de LaWatture (js/routage.js, copie de LaWatture_beta). Le tracé estimé ignore
+  // les options du trajet (péages, autoroutes, ferries, vitesse) : profil voiture par défaut, sans
+  // custom_model, donc mode rapide de GraphHopper (contraction hierarchies), étapes et points de passage
+  // compris. Les options ne servent qu'au calcul de « Planifier ». Le trajet est gardé en tronçons (un par paire de points consécutifs) :
   // un changement ne recalcule que le tronçon touché, jamais tout le trajet.
   //   - glisser le tracé ou un point de passage : comme ABRP, le point blanc suit le doigt et le tracé
   //     se redessine à travers lui (une requête à la fois, sur le seul tronçon touché) ; appliqué au lâcher,
@@ -1767,7 +1769,8 @@ svg.i.sm { width: 18px; height: 18px; }
   // Les points de passage orientent le tracé ; seules les étapes figurent dans la liste.
   var rt = null, rtDrag = null;      // var : lus par closeAll et l'appui long, déclarés plus haut
   const RT = window.LW2.routage;
-  const rtCache = new Map();         // clé : points + options → tronçons (listes de coordonnées)
+  const rtCache = new Map();         // clé : points → tronçons (listes de coordonnées) du tracé estimé
+  const EST_OPTS = {};               // tracé estimé : aucune option → mode rapide GraphHopper
   const rtMk = { pts: [], label: null, ask: null };
   const IN_FRANCE = p => p && p.lng > -5.6 && p.lng < 10 && p.lat > 41 && p.lat < 51.6;
   const rtOpts = () => ({ eviterPeages: saved.avoid.includes('tolls'), eviterAutoroutes: saved.avoid.includes('highways'),
@@ -1787,7 +1790,7 @@ svg.i.sm { width: 18px; height: 18px; }
   const geom = legs => legs.flatMap((l, i) => i ? l.slice(1) : l);
 
   // ----- Requêtes : par tronçon, avec cache -----
-  const keyOf = list => list.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)},${p.kind || 'stop'}`).join('|') + '|' + JSON.stringify(rtOpts());
+  const keyOf = list => list.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)},${p.kind || 'stop'}`).join('|');
   // découpe un tracé GraphHopper en tronçons, aux points demandés (snapped_waypoints)
   function splitLegs(path, list) {
     const c = path.points.coordinates, w = path.snapped_waypoints?.coordinates || list.map(xy);
@@ -1804,7 +1807,7 @@ svg.i.sm { width: 18px; height: 18px; }
     const key = keyOf(list);
     if (rtCache.has(key)) return rtCache.get(key);
     rt.nReq++;
-    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon, kind: p.kind || 'stop' })), rtOpts(), 'rapide');
+    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon, kind: p.kind || 'stop' })), EST_OPTS, 'rapide');
     const legs = splitLegs(path, list);
     rtCache.set(key, legs);
     legs.forEach((l, j) => rtCache.set(keyOf([list[j], list[j + 1]]), [l]));   // chaque tronçon resservira (retrait d'un point)
@@ -2009,7 +2012,6 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   $('#btnRtBack').addEventListener('click', () => endRoute());
   $('#btnRtOptions').addEventListener('click', () => openSheet('options'));
-  $('#btnOptOk').addEventListener('click', () => { if (rt) computeAll(); });     // options changées : nouveau calcul
   $('#btnRtSwap').addEventListener('click', () => { if (!rt || rt.lock || rt.pts[0].missing) return; rt.pts.reverse(); computeAll({ fit: true }); });
   // « Planifier » : seul calcul du trajet complet (hors cache), pour la durée et la distance exactes
   $('#btnRtPlan').addEventListener('click', async () => {
