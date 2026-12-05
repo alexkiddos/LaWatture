@@ -73,7 +73,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .map-bar.left { left: 16px; }
 .map-bar.right { right: 16px; }
 .map-btn {
-  position: relative; width: 52px; height: 52px; border-radius: 16px;
+  position: relative; width: 52px; height: 52px; border-radius: 50%;
   display: grid; place-items: center;
   background: var(--map-btn); color: var(--text); box-shadow: var(--map-shadow);
   transition: transform .12s, background .2s;
@@ -102,7 +102,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .sheet-head > :first-child { justify-self: start; }
 .sheet-head > :last-child { justify-self: end; }
 .sheet-head h2 { white-space: nowrap; margin: 0; text-align: center; font-size: 21px; font-weight: 600; }
-.sq-btn { width: 48px; height: 48px; border-radius: 14px; background: var(--btn); display: grid; place-items: center; transition: background .15s, transform .12s; }
+.sq-btn { width: 48px; height: 48px; border-radius: 50%; background: var(--btn); display: grid; place-items: center; transition: background .15s, transform .12s; }
 .sq-btn:hover { background: var(--btn-hover); }
 .sq-btn:active { transform: scale(.94); }
 .sq-btn.ghost { color: var(--text-3); }
@@ -111,20 +111,20 @@ svg.i.sm { width: 18px; height: 18px; }
 /* Accueil */
 .search-row { display: flex; gap: 10px; align-items: center; }
 .search {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px;
-  border-radius: 16px; background: var(--card);
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 18px;
+  border-radius: 999px; background: var(--card);
 }
 [data-theme="night"] .search { background: #3a3c3c; }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 17px; color: var(--text); }
 .search input::placeholder { color: var(--text-3); }
-.search-row .sq-btn { width: 52px; height: 52px; border-radius: 16px; flex: none; }
+.search-row .sq-btn { width: 52px; height: 52px; border-radius: 50%; flex: none; }
 [data-theme="day"] .search-row .sq-btn { background: var(--btn); }
 
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 2px; margin: 0 -18px; padding-left: 18px; padding-right: 18px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
 .chip {
   display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; flex: none;
-  height: 40px; padding: 0 13px; border-radius: 12px; background: var(--btn); font-size: 15px; font-weight: 500;
+  height: 40px; padding: 0 13px; border-radius: 999px; background: var(--btn); font-size: 15px; font-weight: 500;
   transition: background .15s, color .15s;
 }
 .chip:hover { background: var(--btn-hover); }
@@ -166,14 +166,14 @@ svg.i.sm { width: 18px; height: 18px; }
 
 .recent { margin-top: 16px; }
 .section-title { font-size: 17px; font-weight: 500; margin: 20px 0 10px; display: flex; justify-content: space-between; align-items: center; }
-.section-title .link { font-size: 15px; font-weight: 500; padding: 4px 8px; border-radius: 10px; }
+.section-title .link { font-size: 15px; font-weight: 500; padding: 4px 8px; border-radius: 999px; }
 .section-title .link:hover { background: var(--btn); }
 .section-title .val { font-weight: 500; }
 .muted-box { padding: 14px; border-radius: 14px; background: var(--card); color: var(--text-2); text-align: center; font-size: 15px; }
 
 /* Contrôle segmenté */
-.seg { display: flex; padding: 4px; border-radius: 16px; background: var(--btn); }
-.seg button { flex: 1; height: 42px; border-radius: 12px; font-size: 16px; font-weight: 500; display: grid; place-items: center; transition: background .18s, color .18s; }
+.seg { display: flex; padding: 4px; border-radius: 999px; background: var(--btn); }
+.seg button { flex: 1; height: 42px; border-radius: 999px; font-size: 16px; font-weight: 500; display: grid; place-items: center; transition: background .18s, color .18s; }
 .seg button.on { background: var(--accent); color: var(--accent-text); }
 
 /* Curseur SoC */
@@ -210,7 +210,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .ccard .go { grid-row: 1 / span 4; grid-column: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .ccard .go small { font-size: 12px; color: var(--text-2); text-align: center; line-height: 1.25; }
 .ccard .go small i { display: block; font-style: normal; font-size: 11px; color: var(--text-3); }
-.ccard .go .sq-btn { width: 52px; height: 52px; border-radius: 16px; }
+.ccard .go .sq-btn { width: 52px; height: 52px; border-radius: 50%; }
 [data-theme="day"] .ccard .go .sq-btn { background: var(--btn); }
 .empty { padding: 26px 10px; text-align: center; color: var(--text-2); }
 
@@ -243,7 +243,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .sh-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; margin-bottom: 18px; }
 .sh-row b { font-weight: 500; font-size: 17px; grid-column: 1; }
 .sh-row span { color: var(--text-2); font-size: 17px; grid-column: 1; line-height: 1.35; }
-.sh-row .copy { grid-column: 2; grid-row: 1 / span 2; width: 44px; height: 44px; display: grid; place-items: center; color: var(--blue); border-radius: 12px; }
+.sh-row .copy { grid-column: 2; grid-row: 1 / span 2; width: 44px; height: 44px; display: grid; place-items: center; color: var(--blue); border-radius: 50%; }
 .sh-row .copy:active { background: var(--btn); }
 .sh-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
 .sh-actions button { height: 54px; border-radius: 27px; display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -269,7 +269,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .scrim.on { opacity: 1; pointer-events: auto; }
 
 .toast { position: fixed; left: 50%; top: calc(80px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 30;
-  background: var(--accent); color: var(--accent-text); padding: 10px 16px; border-radius: 12px; font-size: 14px; box-shadow: var(--shadow);
+  background: var(--accent); color: var(--accent-text); padding: 10px 16px; border-radius: 999px; font-size: 14px; box-shadow: var(--shadow);
   transition: opacity .2s; }
 .toast.hidden { opacity: 0; pointer-events: none; }
 
