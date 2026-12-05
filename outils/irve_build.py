@@ -127,6 +127,14 @@ def coords(row, f):
     return round(lon, 5), round(lat, 5)
 
 
+def address(s):
+    """Adresse sans code postal ni « France » : « 1 Rue X, 72650, Saint-Saturnin » -> « 1 Rue X, Saint-Saturnin »."""
+    s = re.sub(r"\s*,?\s*\b(?:F-)?\d{5}\b\s*,?\s*", ", ", s or "")
+    s = re.sub(r"(,\s*)?\bFrance\s*$", "", s, flags=re.I)
+    s = re.sub(r"\s*,(\s*,)+", ",", s)
+    return re.sub(r"^[\s,]+|[\s,]+$", "", s).replace(" ,", ",")
+
+
 def clean(s, n=80):
     s = re.sub(r"\s+", " ", (s or "").strip())
     return s[:n]
@@ -169,7 +177,7 @@ def build_static(src):
             if ens.lower() in ("", "non concerné", "non concerne", "sans enseigne"):
                 ens = ""
             net = ens or clean(row.get(f["op"]) if f["op"] else "", 40) or clean(row.get(f["am"]) if f["am"] else "", 40)
-            addr = clean(row.get(f["addr"]) if f["addr"] else "")
+            addr = clean(address(row.get(f["addr"]) if f["addr"] else ""))
             s = stations[sid] = {"lon": xy[0], "lat": xy[1], "kw": 0.0, "n": 0, "net": net or "Réseau inconnu",
                                  "name": clean(row.get(f["name"]) if f["name"] else ""), "addr": addr}
         s["kw"] = max(s["kw"], kw_of(row.get(f["kw"])))
