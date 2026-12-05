@@ -155,7 +155,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .saved-title { display: none; font-size: 17px; margin: 14px 2px 0; text-align: left; }
 #sheetHome.searching.q-empty .saved-title { display: block; }
 /* seule la liste se réduit (et défile) quand le clavier réduit la page ; l'en-tête garde sa taille */
-#sheetHome.searching > *, #sheetHome.searching .collapsible > :not(.results-wrap) { flex: none; }
+#sheetHome.searching > :not(.collapsible), #sheetHome.searching .collapsible > :not(.results-wrap) { flex: none; }
 /* les 3 puces se partagent la largeur au lieu de déborder */
 #sheetHome.searching .chips { padding: 10px 0 2px; margin: 0; overflow: visible; }
 #sheetHome.searching .chip { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 8px; }
