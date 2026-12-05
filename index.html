@@ -424,8 +424,10 @@ svg.i.sm { width: 18px; height: 18px; }
     g.fillStyle = ring; g.beginPath(); g.arc(n/2, n/2, n/2, 0, Math.PI*2); g.fill();
     g.fillStyle = bg; g.beginPath(); g.arc(n/2, n/2, n/2 - rw, 0, Math.PI*2); g.fill();
     if (bolts) {
-      const k = (n - 2 * rw) * 0.032;
-      g.fillStyle = '#ffffff'; g.translate(n/2 - 12*k, n/2 - 12*k); g.scale(k, k); g.fill(BOLT);
+      // éclair sombre et plus grand (≈ 70 % du disque), lisible sur le vert, le rouge et le gris
+      const k = (n - 2 * rw) * 0.035;
+      g.fillStyle = 'rgba(8, 22, 16, 0.82)';
+      g.translate(n/2 - 11.5*k, n/2 - 12*k); g.scale(k, k); g.fill(BOLT);
     }
     return { width: n, height: n, data: g.getImageData(0, 0, n, n).data };
   }
