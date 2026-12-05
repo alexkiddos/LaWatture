@@ -1710,7 +1710,8 @@ svg.i.sm { width: 18px; height: 18px; }
     $('#pinAddr').textContent = addr || 'Adresse inconnue';
   }
   function clearPin() { pin = null; pinMarker?.remove(); }
-  map.on('contextmenu', e => { e.preventDefault(); if (press || rtDrag) return;   // appui long sur le tracé ou un repère : pas de repère posé dropPin(e.lngLat); });
+  // appui long sur le tracé ou un repère (glissé en cours) : pas de repère posé
+  map.on('contextmenu', e => { e.preventDefault(); if (press || rtDrag) return; dropPin(e.lngLat); });
   map.getCanvasContainer().addEventListener('contextmenu', e => e.preventDefault());
   // appui long au doigt (certains navigateurs mobiles n'envoient pas de menu contextuel)
   {
