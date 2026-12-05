@@ -1870,7 +1870,7 @@ svg.i.sm { width: 18px; height: 18px; }
   // icône d'étape (comme ABRP) : goutte blanche, pictogramme de lieu noir au centre
   // (cercle de 22 px, pointe courte ; pictogramme centré dans le cercle)
   const STOP_SVG = '<svg viewBox="0 0 24 28"><path d="M12 27.2C10.8 25 6 22.2 3.4 19A11 11 0 1 1 20.6 19C18 22.2 13.2 25 12 27.2Z" fill="#fff"/>'
-    + '<path transform="translate(5.4 4.4) scale(.55)" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="#1d1f1f"/></svg>';
+    + '<path transform="translate(4.2 3.2) scale(.65)" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="#1d1f1f"/></svg>';
   function placeLabel(coords) {
     if (!coords || rtDrag) { rtMk.label?.remove(); return; }
     if (!rtMk.label) { const el = document.createElement('div'); el.className = 'rt-label'; el.textContent = 'Tracé estimé';
