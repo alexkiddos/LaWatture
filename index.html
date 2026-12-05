@@ -149,6 +149,13 @@ svg.i.sm { width: 18px; height: 18px; }
 #searchExtra .result { border-radius: 0; border-top: 1px solid var(--line); padding: 12px 4px; }
 #searchExtra .result .pin { background: transparent; }
 #searchExtra { margin-top: 12px; }
+/* Lignes de résultat : pictogramme sans pastille + une seule ligne « Nom, commune, pays » */
+.result .pin { background: transparent !important; width: 30px; height: 30px; }
+.result .lbl { font-size: 17px; line-height: 1.35; }
+.saved-title { display: none; font-size: 17px; margin: 14px 2px 0; text-align: left; }
+#sheetHome.searching.q-empty .saved-title { display: block; }
+#sheetHome.searching .chips { padding-top: 10px; }
+#sheetHome.searching [data-place="saved"] { display: none; }
 .result b { display: block; font-weight: 500; }
 .result small { color: var(--text-2); }
 
@@ -310,18 +317,19 @@ svg.i.sm { width: 18px; height: 18px; }
   <div class="search-row">
     <label class="search">
       <svg class="i si" hidden id="qIcon"><use href="#i-search"/></svg>
-      <input id="q" type="search" placeholder="Où voulez-vous aller ?" autocomplete="off" enterkeyhint="search">
+      <input id="q" type="text" role="searchbox" placeholder="Où voulez-vous aller ?" autocomplete="off" autocapitalize="sentences" enterkeyhint="done">
       <button type="button" class="clear" id="btnQClear" aria-label="Effacer" hidden><svg class="i sm"><use href="#i-x"/></svg></button>
     </label>
     <button class="sq-btn" id="btnOptions" title="Options du trajet" aria-label="Options du trajet"><svg class="i"><use href="#i-sliders"/></svg></button>
     <button class="sq-btn round" id="btnSearchClose" aria-label="Fermer la recherche" hidden><svg class="i"><use href="#i-x"/></svg></button>
   </div>
   <div class="collapsible">
+    <div class="saved-title" id="savedTitle">Destinations enregistrées</div>
     <div class="chips">
       <button class="chip" data-place="saved"><svg class="i sm"><use href="#i-heart"/></svg>Trajets enregistrés</button>
       <button class="chip" data-place="home"><svg class="i sm"><use href="#i-home"/></svg>Domicile</button>
-      <button class="chip" data-place="work"><svg class="i sm"><use href="#i-work"/></svg>Définir travail</button>
-      <button class="chip"><svg class="i sm"><use href="#i-edit"/></svg>Modifier</button>
+      <button class="chip" data-place="work"><svg class="i sm"><use href="#i-work"/></svg>Travail</button>
+      <button class="chip" data-place="edit"><svg class="i sm"><use href="#i-edit"/></svg>Modifier</button>
     </div>
     <div class="results-wrap">
       <div id="searchExtra"></div>
@@ -454,6 +462,12 @@ svg.i.sm { width: 18px; height: 18px; }
   <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
   <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 4v4.5H8M12 8v4.5l3 2"/></symbol>
+  <symbol id="i-school" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5M22 9v6"/></symbol>
+  <symbol id="i-train" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l-2-4M15 21l2-4"/><circle cx="9" cy="14" r=".8"/><circle cx="15" cy="14" r=".8"/></symbol>
+  <symbol id="i-road" viewBox="0 0 24 24"><path d="M7 21 10 3M17 21 14 3M12 6v2M12 11v2M12 16v2"/></symbol>
+  <symbol id="i-shop" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.6"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2M10 21v-3h4v3"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -1059,22 +1073,46 @@ svg.i.sm { width: 18px; height: 18px; }
     $('#btnQClear').hidden = !q.value;
     $('#results').innerHTML = ''; q.blur(); syncPad();
   }
-  function hl(text, needle) {      // met en évidence le texte tapé (insensible à la casse)
-    const t = esc(text); if (!needle) return t;
-    const k = t.toLowerCase().indexOf(esc(needle).toLowerCase());
-    return k < 0 ? t : t.slice(0, k) + '<span class="hl">' + t.slice(k, k + esc(needle).length) + '</span>' + t.slice(k + esc(needle).length);
+  // texte sans accents ni majuscules, caractère par caractère (même longueur que l'original)
+  const fold = t => [...t].map(c => { const f = c.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); return f.length === 1 ? f : c.toLowerCase(); }).join('');
+  function hl(text, needle) {      // met en évidence chaque occurrence du texte tapé (accents et casse ignorés)
+    const chars = [...text], hay = fold(text), n = fold(needle || '').trim();
+    if (!n || chars.length !== hay.length) return esc(text);
+    let out = '', i = 0, k;
+    while ((k = hay.indexOf(n, i)) >= 0) {
+      out += esc(chars.slice(i, k).join('')) + '<span class="hl">' + esc(chars.slice(k, k + n.length).join('')) + '</span>';
+      i = k + n.length;
+    }
+    return out + esc(chars.slice(i).join(''));
   }
-  const row = (icon, title, sub, attrs, needle) =>
-    `<button class="result" ${attrs}><span class="pin"><svg class="i sm"><use href="#i-${icon}"/></svg></span><span><b>${hl(title, needle)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
+  const row = (icon, label, attrs, needle) =>
+    `<button class="result" ${attrs}><span class="pin"><svg class="i"><use href="#i-${icon}"/></svg></span><span class="lbl">${hl(label, needle)}</span></button>`;
+  // libellé sur une ligne, comme « Mairie déléguée de Vasteville, Flottemanville-Hague, France »
+  const label = x => x.label || [x.name, x.sub].filter(Boolean).join(', ');
+  // pictogramme selon le type de lieu renvoyé par Photon (clé / valeur OpenStreetMap)
+  function placeIcon(p) {
+    const k = p.osm_key, v = p.osm_value || '';
+    if (/^(school|college|university|kindergarten)$/.test(v)) return 'school';
+    if (/^(townhall|courthouse|police|post_office|office)$/.test(v) || k === 'office') return 'work';
+    if (k === 'railway' || /^(station|bus_station|halt|tram_stop)$/.test(v)) return 'train';
+    if (k === 'highway') return 'road';
+    if (k === 'shop' || /^(marketplace|fuel)$/.test(v)) return 'shop';
+    if (/^(hotel|motel|guest_house|hostel|camp_site)$/.test(v)) return 'bed';
+    if (v === 'charging_station') return 'bolt';
+    if (k === 'building' || /^(hospital|clinic|library|theatre|museum|place_of_worship)$/.test(v)) return 'building';
+    return 'pin';
+  }
   function renderExtra() {
-    const needle = q.value.trim().toLowerCase();
-    const h = recent().filter(x => !needle || x.name.toLowerCase().includes(needle)).slice(0, needle ? 3 : 8);
-    $('#searchExtra').innerHTML = row('locate', 'Ma position', '', 'data-me') + h.map((x, i) => row('history', x.name, x.sub, `data-h="${recent().indexOf(x)}"`, needle)).join('');
+    const needle = q.value.trim();
+    home.classList.toggle('q-empty', !needle);
+    const h = recent().filter(x => !needle || fold(label(x)).includes(fold(needle))).slice(0, needle ? 3 : 8);
+    $('#searchExtra').innerHTML = row('locate', 'Ma position', 'data-me') + h.map(x => row('history', label(x), `data-h="${recent().indexOf(x)}"`, needle)).join('');
   }
-  function goTo({ name, sub, lon, lat }) {
+  function goTo(x) {
+    const { name, lon, lat } = x, lbl = label(x);
     if (!destMarker) destMarker = new maplibregl.Marker({ color: '#45b449' });
     destMarker.setLngLat([lon, lat]).addTo(map);
-    store.set('history', [{ name, sub, lon, lat }, ...recent().filter(x => !(x.name === name && x.sub === sub))].slice(0, 8));
+    store.set('history', [{ name, label: lbl, lon, lat }, ...recent().filter(y => label(y) !== lbl)].slice(0, 8));
     q.value = name; exitSearch({ keep: true });
     map.flyTo({ center: [lon, lat], zoom: 12, padding: { top: 80, bottom: sheetH() } });
   }
@@ -1088,30 +1126,36 @@ svg.i.sm { width: 18px; height: 18px; }
   q.addEventListener('input', () => {
     clearTimeout(searchT); const text = q.value.trim();
     $('#btnQClear').hidden = !q.value; renderExtra();
-    if (text.length < 3) { $('#results').innerHTML = ''; return; }
+    if (text.length < 2) { $('#results').innerHTML = ''; return; }
     searchT = setTimeout(async () => {
       searchCtl?.abort(); searchCtl = new AbortController();
       const c = me ? { lat: me.lat, lng: me.lng } : map.getCenter();
       try {
-        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lang=fr&limit=10&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
+        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lang=fr&limit=15&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
         const j = await r.json();
-        // Photon renvoie souvent le même lieu plusieurs fois (commune, arrondissement…) : dédoublonnage
-        const seen = new Set(), items = [];
+        // Libellé « Nom, (n° rue,) commune, pays » ; dédoublonnage (commune / arrondissement…) ;
+        // on ne garde que les lieux qui contiennent le texte tapé, sauf s'il n'y en a aucun.
+        const seen = new Set(), all = [];
         for (const f of j.features) {
-          const p = f.properties, name = p.name || p.street || '';
-          const sub = [p.street && p.street !== name ? p.street : '', p.city && p.city !== name ? p.city : '', p.county || p.state, p.country].filter(Boolean).join(', ');
-          const key = (name + '|' + sub).toLowerCase();
-          if (!name || seen.has(key)) continue;
-          seen.add(key); items.push({ name, sub, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] });
-          if (items.length === 7) break;
+          const p = f.properties, name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ');
+          if (!name) continue;
+          const street = p.street && p.name ? [p.housenumber, p.street].filter(Boolean).join(' ') : '';
+          const parts = [name, street !== name ? street : '', p.city && p.city !== name ? p.city : '', p.country];
+          const lbl = parts.filter(Boolean).join(', ');
+          if (seen.has(fold(lbl))) continue;
+          seen.add(fold(lbl));
+          all.push({ name, label: lbl, icon: placeIcon(p), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] });
         }
-        $('#results').innerHTML = items.map((x, i) => row('pin', x.name, x.sub, `data-i="${i}"`, text)).join('')
+        const match = all.filter(x => fold(x.label).includes(fold(text)));
+        const items = (match.length ? match : all).slice(0, 7);
+        $('#results').innerHTML = items.map((x, i) => row(x.icon, x.label, `data-i="${i}"`, text)).join('')
           || '<div class="empty">Aucun résultat.</div>';
         $('#results').onclick = ev => { const b = ev.target.closest('[data-i]'); if (b) goTo(items[+b.dataset.i]); };
       } catch {}
     }, 280);
   });
   q.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('#results [data-i]'); if (b) b.click(); } });
+  $$('[data-place]').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));   // garder le clavier
   $$('[data-place]').forEach(b => b.addEventListener('click', () => toast('Bientôt disponible')));
 })();
 </script>
