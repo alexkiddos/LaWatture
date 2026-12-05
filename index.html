@@ -986,9 +986,10 @@ svg.i.sm { width: 18px; height: 18px; }
   renderPlan();
 
   // ---------- Position ----------
-  // À l'ouverture : on centre la carte sur l'utilisateur (le navigateur demande l'autorisation
+  // À l'ouverture : on centre la carte sur l'utilisateur, au niveau rue (le navigateur demande l'autorisation
   // la première fois ; en cas de refus on reste sur la dernière vue, sans message).
   let meMarker;
+  const LOCATE_ZOOM = 16;
   function locate({ quiet = false, startup = false } = {}) {
     if (!navigator.geolocation) { if (!quiet) toast('Géolocalisation indisponible'); return; }
     $('#btnLocate').classList.add('on');
@@ -996,7 +997,8 @@ svg.i.sm { width: 18px; height: 18px; }
       me = { lat: p.coords.latitude, lng: p.coords.longitude };
       if (!meMarker) { const el = document.createElement('div'); el.className = 'me'; meMarker = new maplibregl.Marker({ element: el }); }
       meMarker.setLngLat([me.lng, me.lat]).addTo(map);
-      const opts = { center: [me.lng, me.lat], zoom: startup ? 11 : Math.max(map.getZoom(), 12), padding: { bottom: sheetH() } };
+      // niveau rue (zoom 16), comme les applis de navigation ; on ne dézoome pas si on est déjà plus près
+      const opts = { center: [me.lng, me.lat], zoom: Math.max(startup ? 0 : map.getZoom(), LOCATE_ZOOM), padding: { top: 80, bottom: sheetH() } };
       startup ? map.jumpTo(opts) : map.flyTo(opts);
       if (current === 'chargers') renderCards();
       setTimeout(() => $('#btnLocate').classList.remove('on'), 600);
