@@ -56,6 +56,11 @@ de `index.html` (`CELL`, `DOTS`, `BOLT_ZOOM`, `Z_ALL`).
 s'ouvre en bas (réseau, lieu, adresse, puissance, disponibilité, boutons Partager et Itinéraire).
 Toucher la carte ailleurs ou fermer la fiche désélectionne.
 
+**Favoris** (puces Domicile / Travail / Modifier de la recherche) : Domicile et Travail mènent
+directement à l'adresse enregistrée, ou ouvrent le choix de l'adresse s'ils ne sont pas encore définis.
+« Modifier » ouvre la liste des favoris : renommer, changer l'adresse, supprimer, ajouter un lieu,
+et les afficher ou non sur la carte. Enregistrés dans le navigateur (`ve:bookmarks`).
+
 Les stations à moins de 80 m les unes des autres (même parking, même aire, ou un identifiant
 par point de charge chez certains producteurs) sont fusionnées en une seule icône : puissance max,
 points additionnés, réseaux listés.
