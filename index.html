@@ -403,34 +403,76 @@ svg.i.sm { width: 18px; height: 18px; }
 
   // ---------- Icônes de bornes ----------
   // Couleur = disponibilité : gris pas de données, vert au moins un point libre, rouge aucun libre.
-  // Taille et pictogramme = puissance max de la station. L'éclair est réservé à la charge
-  // rapide (≥ 50 kW) ; les bornes AC ne sont que des points, qui apparaissent en zoomant :
-  //   palier 1 (< 22 kW, ou puissance inconnue)  petit point, à partir du zoom 10
-  //   palier 2 (22–49 kW)                        point moyen, à partir du zoom 8
-  //   palier 3 (50–149 kW)                       rond + éclair, toujours
-  //   palier 4 (≥ 150 kW)                        grand rond + éclair, toujours
+  // Pictogramme = puissance max : l'éclair est réservé à la charge rapide (≥ 50 kW), les bornes
+  // AC sont des points (petit < 22 kW ou puissance inconnue, moyen 22–49 kW).
   const AVAIL_COLORS = night => ({ free: '#45b449', busy: '#e5484d', none: night ? '#7b8485' : '#9aa3a5' });
-  const TIERS = { 1: { d: 10, bolts: 0, minzoom: 10 }, 2: { d: 14, bolts: 0, minzoom: 8 }, 3: { d: 26, bolts: 1, minzoom: 0 }, 4: { d: 32, bolts: 1, minzoom: 0 } };
-  // Vue large (zoom < BOLT_ZOOM, soit à peu près l'échelle d'une région ou plus) : les rapides
-  // deviennent de simples points colorés, un peu plus gros que les points AC. Seules les
-  // rapides sont affichées à ces zooms ; l'éclair revient à l'échelle d'un département.
-  const BOLT_ZOOM = 8;
-  const DOT = { d: 13, bolts: 0 };
-  const CH_LAYERS = Object.keys(TIERS).map(t => 'chargers-' + t);
+  const TIERS = { 1: { d: 10, bolts: 0 }, 2: { d: 14, bolts: 0 }, 3: { d: 26, bolts: 1 }, 4: { d: 32, bolts: 1 } };
+  const DOT = { d: 13, bolts: 0 };          // station rapide affichée en simple point
   const BOLT = new Path2D('M13 2 4 14h7l-1 8 9-12h-7z');   // viewBox 24×24
   function chargerIcon({ d, bolts }, bg, ring) {
     const s = 2, n = d * s, c = document.createElement('canvas'); c.width = c.height = n;
     const g = c.getContext('2d'), rw = (bolts ? 2.2 : 1.8) * s;
     g.fillStyle = ring; g.beginPath(); g.arc(n/2, n/2, n/2, 0, Math.PI*2); g.fill();
     g.fillStyle = bg; g.beginPath(); g.arc(n/2, n/2, n/2 - rw, 0, Math.PI*2); g.fill();
-    g.fillStyle = '#ffffff';
-    const k = (n - 2 * rw) * (bolts === 2 ? 0.034 : 0.03);    // échelle de l'éclair
-    for (let i = 0; i < bolts; i++) {
-      const dx = bolts === 2 ? (i ? 0.2 : -0.2) * n : 0;
-      g.save(); g.translate(n/2 + dx - 12*k, n/2 - 12*k); g.scale(k, k); g.fill(BOLT); g.restore();
+    if (bolts) {
+      const k = (n - 2 * rw) * 0.03;
+      g.fillStyle = '#ffffff'; g.translate(n/2 - 12*k, n/2 - 12*k); g.scale(k, k); g.fill(BOLT);
     }
     return { width: n, height: n, data: g.getImageData(0, 0, n, n).data };
   }
+
+  // ---------- Sélection par secteur selon le zoom ----------
+  // La carte est découpée en cases de 56 px à l'écran ; dans chaque case on garde la meilleure
+  // station en icône, les 2 suivantes en point, le reste est masqué. En zoomant, les cases
+  // rétrécissent sur le terrain et la carte se remplit progressivement.
+  //   zoom < 8   (pays, région)      : 1 station rapide par case, en point coloré
+  //   zoom 8–11  (département, ville) : 1 icône par case + 2 points (masqués s'ils touchent une icône)
+  //   zoom ≥ 12                        : toutes les stations
+  // Classement : rapides d'abord, puis dispo live libre > occupée > sans donnée,
+  // puis puissance, puis nombre de points.
+  const CELL = 56, DOTS = 2, BOLT_ZOOM = 8, Z_ALL = 12;
+  const ICON_CLEAR = 20;   // px : un point plus proche que ça d'une icône est masqué
+  const isFast = s => s.kw >= 50;
+  const score = s => (isFast(s) ? 1e6 : 0) + { free: 3e5, busy: 2e5, none: 0 }[avail(s)] + Math.min(s.kw, 999) * 100 + Math.min(s.stalls, 99);
+  function mercator(s) {     // coordonnées monde en pixels au zoom 0 (tuiles de 512 px)
+    const y = Math.log(Math.tan(Math.PI / 4 + s.lat * Math.PI / 360));
+    return [(s.lon + 180) / 360 * 512, (1 - y / Math.PI) / 2 * 512];
+  }
+  // v[z] pour chaque zoom entier < 12 : 2 = icône, 1 = point, 0 = masquée.
+  // Les cases sont emboîtées d'un zoom à l'autre : une station en icône le reste en zoomant.
+  function rankByZoom(list) {
+    const ranked = list.map(s => ({ s, sc: score(s), xy: s._xy || (s._xy = mercator(s)), v: new Array(Z_ALL).fill(0) }))
+      .sort((a, b) => b.sc - a.sc);
+    for (let z = 0; z < Z_ALL; z++) {
+      const wide = z < BOLT_ZOOM, cell = CELL / 2 ** z, used = new Map(), icons = new Map(), dots = [];
+      const near = ICON_CLEAR / 2 ** z, key = (x, y, c) => Math.floor(x / c) * 1e7 + Math.floor(y / c);
+      for (const r of ranked) {          // trié par score : le premier vu dans une case est le meilleur
+        if (wide && !isFast(r.s)) continue;
+        const k = key(r.xy[0], r.xy[1], cell), n = used.get(k) || 0;
+        used.set(k, n + 1);
+        if (n === 0) {
+          r.v[z] = 2;
+          const h = key(r.xy[0], r.xy[1], near);
+          (icons.get(h) || icons.set(h, []).get(h)).push(r.xy);
+        } else if (!wide && n <= DOTS) dots.push(r);
+      }
+      for (const r of dots) {            // pas de point collé contre une icône
+        const cx = Math.floor(r.xy[0] / near), cy = Math.floor(r.xy[1] / near);
+        let hit = false;
+        for (let dx = -1; dx <= 1 && !hit; dx++) for (let dy = -1; dy <= 1 && !hit; dy++)
+          hit = (icons.get((cx + dx) * 1e7 + cy + dy) || []).some(p => Math.hypot(p[0] - r.xy[0], p[1] - r.xy[1]) < near);
+        if (!hit) r.v[z] = 1;
+      }
+    }
+    return ranked;
+  }
+
+  // Calques : un par zoom entier jusqu'à 11 (filtre sur la propriété v<z>), puis un pour z ≥ 12.
+  const img = kind => ['concat', 'ch-', ['get', 'a'], '-', kind];
+  const fullImg = img(['to-string', ['get', 't']]);                                     // éclair si rapide, point de palier sinon
+  const dotImg = ['case', ['>=', ['get', 't'], 3], img('dot'), img(['to-string', ['get', 't']])];   // rapide réduite en point
+  const CH_LAYERS = [];
+  for (let z = 0; z <= Z_ALL; z++) CH_LAYERS.push('chargers-z' + z);
   function addChargerLayers() {
     const night = mode() === 'night';
     const ring = night ? '#1d1f1f' : '#ffffff';
@@ -441,28 +483,17 @@ svg.i.sm { width: 18px; height: 18px; }
         map.addImage(id, chargerIcon(spec, bg, ring), { pixelRatio: 2 });
       }
     if (!map.getSource('chargers')) map.addSource('chargers', { type: 'geojson', data: toGeoJSON(filtered()) });
-    // un calque par palier, du plus lent (dessous) au plus rapide (dessus)
-    for (const [t, spec] of Object.entries(TIERS)) {
-      const id = 'chargers-' + t;
+    for (let z = 0; z <= Z_ALL; z++) {
+      const id = 'chargers-z' + z;
       if (map.getLayer(id)) continue;
+      const last = z === Z_ALL, v = ['get', 'v' + z];
       map.addLayer({
-        id, type: 'symbol', source: 'chargers', minzoom: spec.minzoom,
-        filter: ['==', ['get', 't'], +t],
+        id, type: 'symbol', source: 'chargers', minzoom: z, ...(last ? {} : { maxzoom: z + 1, filter: ['>', v, 0] }),
         layout: {
-          'icon-image': spec.bolts
-            ? ['step', ['zoom'], ['concat', 'ch-', ['get', 'a'], '-dot'], BOLT_ZOOM, ['concat', 'ch-', ['get', 'a'], '-' + t]]
-            : ['concat', 'ch-', ['get', 'a'], '-' + t],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.6, 9, 0.8, 13, 1],
-          // Vue large : les icônes qui se chevauchent sont éclaircies (sinon la France est un aplat).
-          // À partir de z10 tout s'affiche, en se chevauchant si besoin.
-          'icon-allow-overlap': ['step', ['zoom'], false, 10, true],
-          'icon-ignore-placement': ['step', ['zoom'], false, 10, true],
-          'icon-padding': 0,
-          // Priorité aux bornes libres, puis occupées, puis sans données : en vue large la clé
-          // la plus basse gagne la place, en vue rapprochée la plus haute est dessinée dessus.
-          'symbol-sort-key': ['step', ['zoom'],
-            ['match', ['get', 'a'], 'free', 0, 'busy', 1, 2], 10,
-            ['match', ['get', 'a'], 'free', 2, 'busy', 1, 0]],
+          'icon-image': last ? fullImg : z < BOLT_ZOOM ? dotImg : ['case', ['==', v, 2], fullImg, dotImg],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.7, 8, 0.85, 13, 1],
+          'icon-allow-overlap': true, 'icon-ignore-placement': true,
+          'symbol-sort-key': ['get', 'sc'],      // la mieux classée dessinée au-dessus
         },
       });
     }
@@ -543,7 +574,8 @@ svg.i.sm { width: 18px; height: 18px; }
       (!filters.nets.length || s.nets.some(n => filters.nets.includes(n))));
   }
   function toGeoJSON(list) {
-    return { type: 'FeatureCollection', features: list.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, t: speedClass(s.kw), a: avail(s) } })) };
+    return { type: 'FeatureCollection', features: rankByZoom(list).map(({ s, sc, v }) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+      properties: { id: s.id, t: speedClass(s.kw), a: avail(s), sc, ...Object.fromEntries(v.map((x, z) => ['v' + z, x])) } })) };
   }
   // stations de la zone affichée (+ marge) : la base couvre toute la France
   function inView() {

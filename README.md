@@ -28,23 +28,34 @@ Sur la carte :
 | vert | au moins un point de charge libre et en service |
 | rouge | aucun point libre (tous occupés, réservés ou hors service) |
 
-| Puissance max de la station | Icône | Visible |
-|---|---|---|
-| < 22 kW (ou inconnue) | petit point | à partir du zoom 10 |
-| 22–49 kW | point moyen | à partir du zoom 8 |
-| 50–149 kW | rond + éclair (point sous le zoom 8) | toujours |
-| ≥ 150 kW | grand rond + éclair (point sous le zoom 8) | toujours |
+| Puissance max de la station | Icône |
+|---|---|
+| < 22 kW (ou inconnue) | petit point |
+| 22–49 kW | point moyen |
+| 50–149 kW | rond + éclair |
+| ≥ 150 kW | grand rond + éclair |
 
-En dessous du zoom 8 (échelle d'une région ou plus), seules les stations rapides restent,
-sous forme de points colorés : la carte donne une vue d'ensemble de la disponibilité sans aplat d'icônes.
+**Lisibilité selon le zoom** : la carte est découpée en cases de 56 px à l'écran. Dans chaque case,
+la station la mieux classée est affichée en icône, les deux suivantes en point (sauf si elles touchent
+une icône), les autres sont masquées. En zoomant, les cases rétrécissent sur le terrain et la carte
+se remplit progressivement.
+
+| Zoom | Affichage |
+|---|---|
+| < 8 (pays, région) | une station rapide par case, en point coloré |
+| 8 à 11 (département, ville) | une icône par case + 2 points |
+| ≥ 12 | toutes les stations |
+
+Classement : rapides (≥ 50 kW) d'abord, puis dispo live libre > occupée > sans donnée,
+puis puissance, puis nombre de points. Réglages en tête du bloc « Sélection par secteur »
+de `index.html` (`CELL`, `DOTS`, `BOLT_ZOOM`, `Z_ALL`).
 
 Les stations à moins de 80 m les unes des autres (même parking, même aire, ou un identifiant
 par point de charge chez certains producteurs) sont fusionnées en une seule icône : puissance max,
 points additionnés, réseaux listés.
 
-En vue large, les icônes qui se chevauchent sont éclaircies (priorité aux bornes rapides et libres) ;
-à partir du zoom 10, toutes les stations s'affichent. Les données dynamiques sont du quasi temps réel :
-fréquence de chaque opérateur + 10 min de workflow + 5 min de cache GitHub.
+Les données dynamiques sont du quasi temps réel : fréquence de chaque opérateur + 10 min de
+workflow + 5 min de cache GitHub.
 
 Les tâches planifiées GitHub sont suspendues après 60 jours sans activité sur le dépôt :
 les relancer depuis l'onglet *Actions* si besoin.
