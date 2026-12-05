@@ -145,6 +145,7 @@ def address(s):
 # « connu » parmi : morceaux de l'enseigne, préfixe du nom de station (« IZIVIA FAST - McDonald's
 # - Noyon »), nom le plus fréquent du même code opérateur (préfixe FRxxx des identifiants),
 # opérateur, aménageur. « Connu » = porté par au moins KNOWN_MIN stations dans toute la base.
+# Le code opérateur ne sert que s'il porte un réseau à 60 % ou plus.
 KNOWN_MIN = 5
 LEGAL = r"\b(gmbh|sas|sasu|sarl|s\.a\.s\.?|sa|ltd|bv|b\.v\.|ag|spa|france|fr)\b\.?"
 # Orthographes à unifier (clé normalisée -> nom affiché). Les sous-marques restent distinctes
@@ -220,13 +221,18 @@ def resolve_networks(stations):
         if s["net"] and s["_code"]:
             by_code.setdefault(s["_code"], {}).setdefault(s["net"], 0)
             by_code[s["_code"]][s["net"]] += 1
-    # 2e passage : nom le plus fréquent du même code opérateur, puis opérateur, puis aménageur
+    def dominant(c):
+        name, n = max(c.items(), key=lambda kv: kv[1])
+        return name if n >= 0.6 * sum(c.values()) else ""
+    # 2e passage : nom majoritaire du même code opérateur, puis opérateur, puis aménageur
     stats = {"explicite": 0, "code": 0, "operateur": 0, "amenageur": 0, "inconnu": 0}
     for s in stations.values():
         if s["net"]:
             stats["explicite"] += 1
-        elif s["_code"] in by_code:
-            s["net"] = max(by_code[s["_code"]].items(), key=lambda kv: kv[1])[0]; stats["code"] += 1
+        elif s["_code"] in by_code and dominant(by_code[s["_code"]]):
+            # seulement si le code porte un réseau nettement majoritaire (pas un exploitant
+            # technique qui gère des dizaines de réseaux de collectivités)
+            s["net"] = dominant(by_code[s["_code"]]); stats["code"] += 1
         elif parts(s["_op"]):
             s["net"] = display(parts(s["_op"])[0]); stats["operateur"] += 1
         elif parts(s["_am"]):
