@@ -2120,13 +2120,25 @@ svg.i.sm { width: 18px; height: 18px; }
     if (!rt) return;
     rt.lock = false; hideTip(); setLines(rt.legs); placePoints(); renderRoute();
   }
+  // adresse d'un point : BAN (adresse proche), sinon Photon (rue ou commune, utile en pleine campagne)
   async function revGeo(lon, lat) {
     try {
       const p = (await (await fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`)).json()).features?.[0]?.properties;
       if (p) return { name: p.name || p.city, label: [p.name, [p.postcode, p.city].filter(Boolean).join(' '), 'France'].filter(Boolean).join(', ') };
     } catch {}
+    try {
+      const p = (await (await fetch(`https://photon.komoot.io/reverse?lon=${lon}&lat=${lat}&lang=fr&limit=1`)).json()).features?.[0]?.properties;
+      if (p) {
+        const named = p.osm_value !== 'postcode' && p.name && p.name !== p.city ? p.name : '';
+        const street = [p.housenumber, p.street].filter(Boolean).join(' ') || named;
+        const city = p.city || p.town || p.village || p.county || '';
+        const pc = p.postcode || (p.osm_value === 'postcode' ? p.name : '');
+        if (street || city) return { name: street || city, label: [street, [pc, city].filter(Boolean).join(' '), p.country].filter(Boolean).join(', ') };
+      }
+    } catch {}
     return { name: `${lat.toFixed(5)}, ${lon.toFixed(5)}`, label: `${lat.toFixed(5)}, ${lon.toFixed(5)}` };
   }
+
   function legAt(ll) {
     let best = Infinity, leg = 0;
     rt.legs.forEach((l, j) => l.forEach(c => { const d = (c[0] - ll.lng) ** 2 + (c[1] - ll.lat) ** 2; if (d < best) { best = d; leg = j; } }));
