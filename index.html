@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <title>Planificateur VE</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/logo-compact-32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="assets/logo-compact-64.png">
@@ -58,6 +58,8 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sheet); }
 body { font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); font-size: 16px; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
@@ -133,6 +135,20 @@ svg.i.sm { width: 18px; height: 18px; }
 .result { display: flex; gap: 12px; align-items: center; padding: 10px 6px; border-radius: 12px; text-align: left; width: 100%; }
 .result:hover { background: var(--btn); }
 .result .pin { width: 38px; height: 38px; border-radius: 50%; background: var(--btn); display: grid; place-items: center; flex: none; }
+.result .hl { color: var(--blue); }
+.search .si { color: var(--text-2); flex: none; }
+.search .clear { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); flex: none; margin-right: -6px; }
+.search-row .sq-btn.round { border-radius: 50%; background: var(--btn); }
+/* Recherche en cours : la feuille d'accueil remonte jusqu'en haut de la page */
+#sheetHome.searching { height: calc(100dvh - env(safe-area-inset-top) - 8px); max-height: none; }
+#sheetHome.searching .collapsible { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+#sheetHome.searching .results-wrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -18px; padding: 0 18px; overscroll-behavior: contain; }
+#sheetHome:not(.searching) #searchExtra { display: none; }
+#sheetHome.searching .results { margin-top: 0; gap: 0; }
+#sheetHome.searching .result { border-radius: 0; border-top: 1px solid var(--line); padding: 12px 4px; }
+#searchExtra .result { border-radius: 0; border-top: 1px solid var(--line); padding: 12px 4px; }
+#searchExtra .result .pin { background: transparent; }
+#searchExtra { margin-top: 12px; }
 .result b { display: block; font-weight: 500; }
 .result small { color: var(--text-2); }
 
@@ -293,9 +309,12 @@ svg.i.sm { width: 18px; height: 18px; }
   <div class="handle-zone" data-toggle><div class="handle"></div></div>
   <div class="search-row">
     <label class="search">
-      <input id="q" type="search" placeholder="Où voulez-vous aller ?" autocomplete="off">
+      <svg class="i si" hidden id="qIcon"><use href="#i-search"/></svg>
+      <input id="q" type="search" placeholder="Où voulez-vous aller ?" autocomplete="off" enterkeyhint="search">
+      <button type="button" class="clear" id="btnQClear" aria-label="Effacer" hidden><svg class="i sm"><use href="#i-x"/></svg></button>
     </label>
     <button class="sq-btn" id="btnOptions" title="Options du trajet" aria-label="Options du trajet"><svg class="i"><use href="#i-sliders"/></svg></button>
+    <button class="sq-btn round" id="btnSearchClose" aria-label="Fermer la recherche" hidden><svg class="i"><use href="#i-x"/></svg></button>
   </div>
   <div class="collapsible">
     <div class="chips">
@@ -304,7 +323,10 @@ svg.i.sm { width: 18px; height: 18px; }
       <button class="chip" data-place="work"><svg class="i sm"><use href="#i-work"/></svg>Définir travail</button>
       <button class="chip"><svg class="i sm"><use href="#i-edit"/></svg>Modifier</button>
     </div>
-    <div class="results" id="results"></div>
+    <div class="results-wrap">
+      <div id="searchExtra"></div>
+      <div class="results" id="results"></div>
+    </div>
   </div>
 </section>
 
@@ -430,6 +452,8 @@ svg.i.sm { width: 18px; height: 18px; }
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/></symbol>
   <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 4v4.5H8M12 8v4.5l3 2"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -936,6 +960,7 @@ svg.i.sm { width: 18px; height: 18px; }
   function syncPad() { requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet-h', (current === 'home' ? sheets.home.offsetHeight : 0) + 'px')); }
   function openSheet(name) {
     if (name === 'filter') { sheets.filter.classList.remove('hidden'); renderFilters(); return; }
+    if (name !== 'home' && sheets.home.classList.contains('searching')) exitSearch();
     for (const [k, el] of Object.entries(sheets)) el.classList.toggle('hidden', k !== name);
     current = name;
     if (name !== 'station') clearSelection();
@@ -955,7 +980,10 @@ svg.i.sm { width: 18px; height: 18px; }
     if (!e.target.closest('#menu, #btnMenu')) $('#menu').classList.add('hidden');
   });
   $('#scrim').addEventListener('click', closeAll);
-  $('[data-toggle]').addEventListener('click', () => { sheets.home.classList.toggle('collapsed'); syncPad(); });
+  $('[data-toggle]').addEventListener('click', () => {
+    if (sheets.home.classList.contains('searching')) return exitSearch();
+    sheets.home.classList.toggle('collapsed'); syncPad();
+  });
   $('#btnChargers').addEventListener('click', () => openSheet(current === 'chargers' ? 'home' : 'chargers'));
   $('#btnOptions').addEventListener('click', () => openSheet('options'));
   $('#btnMenu').addEventListener('click', () => $('#menu').classList.toggle('hidden'));
@@ -1013,32 +1041,77 @@ svg.i.sm { width: 18px; height: 18px; }
   })();
 
   // ---------- Recherche (Photon / OSM) ----------
+  // Dès qu'on touche le champ, la feuille d'accueil remonte en haut de la page : champ avec
+  // loupe et effacement, bouton ✕ pour sortir, « Ma position », recherches récentes, résultats.
   let searchT, searchCtl, destMarker;
-  $('#q').addEventListener('input', e => {
-    clearTimeout(searchT); const q = e.target.value.trim();
-    if (q.length < 3) { $('#results').innerHTML = ''; syncPad(); return; }
+  const home = $('#sheetHome'), q = $('#q');
+  const recent = () => store.get('history', []);   // recherches récentes (8 max)
+  function enterSearch() {
+    if (current !== 'home') openSheet('home');
+    home.classList.remove('collapsed'); home.classList.add('searching');
+    $('#btnOptions').hidden = true; $('#btnSearchClose').hidden = false; $('#qIcon').removeAttribute('hidden');
+    renderExtra(); syncPad();
+  }
+  function exitSearch({ keep = false } = {}) {
+    home.classList.remove('searching');
+    $('#btnOptions').hidden = false; $('#btnSearchClose').hidden = true; $('#qIcon').setAttribute('hidden', '');
+    if (!keep) q.value = '';
+    $('#btnQClear').hidden = !q.value;
+    $('#results').innerHTML = ''; q.blur(); syncPad();
+  }
+  function hl(text, needle) {      // met en évidence le texte tapé (insensible à la casse)
+    const t = esc(text); if (!needle) return t;
+    const k = t.toLowerCase().indexOf(esc(needle).toLowerCase());
+    return k < 0 ? t : t.slice(0, k) + '<span class="hl">' + t.slice(k, k + esc(needle).length) + '</span>' + t.slice(k + esc(needle).length);
+  }
+  const row = (icon, title, sub, attrs, needle) =>
+    `<button class="result" ${attrs}><span class="pin"><svg class="i sm"><use href="#i-${icon}"/></svg></span><span><b>${hl(title, needle)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
+  function renderExtra() {
+    const needle = q.value.trim().toLowerCase();
+    const h = recent().filter(x => !needle || x.name.toLowerCase().includes(needle)).slice(0, needle ? 3 : 8);
+    $('#searchExtra').innerHTML = row('locate', 'Ma position', '', 'data-me') + h.map((x, i) => row('history', x.name, x.sub, `data-h="${recent().indexOf(x)}"`, needle)).join('');
+  }
+  function goTo({ name, sub, lon, lat }) {
+    if (!destMarker) destMarker = new maplibregl.Marker({ color: '#45b449' });
+    destMarker.setLngLat([lon, lat]).addTo(map);
+    store.set('history', [{ name, sub, lon, lat }, ...recent().filter(x => !(x.name === name && x.sub === sub))].slice(0, 8));
+    q.value = name; exitSearch({ keep: true });
+    map.flyTo({ center: [lon, lat], zoom: 12, padding: { top: 80, bottom: sheetH() } });
+  }
+  q.addEventListener('focus', enterSearch);
+  $('#btnSearchClose').addEventListener('click', () => exitSearch());
+  $('#btnQClear').addEventListener('click', () => { q.value = ''; $('#btnQClear').hidden = true; $('#results').innerHTML = ''; renderExtra(); q.focus(); });
+  $('#searchExtra').addEventListener('click', e => {
+    if (e.target.closest('[data-me]')) { exitSearch(); locate(); return; }
+    const b = e.target.closest('[data-h]'); if (b) goTo(recent()[+b.dataset.h]);
+  });
+  q.addEventListener('input', () => {
+    clearTimeout(searchT); const text = q.value.trim();
+    $('#btnQClear').hidden = !q.value; renderExtra();
+    if (text.length < 3) { $('#results').innerHTML = ''; return; }
     searchT = setTimeout(async () => {
       searchCtl?.abort(); searchCtl = new AbortController();
-      const c = map.getCenter();
+      const c = me ? { lat: me.lat, lng: me.lng } : map.getCenter();
       try {
-        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lang=fr&limit=5&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
+        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lang=fr&limit=10&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
         const j = await r.json();
-        $('#results').innerHTML = j.features.map((f, i) => {
-          const p = f.properties; const sub = [p.street, p.city || p.county, p.country].filter(x => x && x !== p.name).join(', ');
-          return `<button class="result" data-i="${i}"><span class="pin"><svg class="i sm"><use href="#i-pin"/></svg></span><span><b>${esc(p.name || p.street || '')}</b><small>${esc(sub)}</small></span></button>`;
-        }).join('');
-        $('#results').onclick = ev => {
-          const b = ev.target.closest('.result'); if (!b) return; const f = j.features[+b.dataset.i];
-          const [lon, lat] = f.geometry.coordinates;
-          if (!destMarker) destMarker = new maplibregl.Marker({ color: '#45b449' });
-          destMarker.setLngLat([lon, lat]).addTo(map);
-          $('#q').value = f.properties.name || ''; $('#results').innerHTML = ''; $('#q').blur(); syncPad();
-          map.flyTo({ center: [lon, lat], zoom: 12, padding: { bottom: sheetH() } });
-        };
-        syncPad();
+        // Photon renvoie souvent le même lieu plusieurs fois (commune, arrondissement…) : dédoublonnage
+        const seen = new Set(), items = [];
+        for (const f of j.features) {
+          const p = f.properties, name = p.name || p.street || '';
+          const sub = [p.street && p.street !== name ? p.street : '', p.city && p.city !== name ? p.city : '', p.county || p.state, p.country].filter(Boolean).join(', ');
+          const key = (name + '|' + sub).toLowerCase();
+          if (!name || seen.has(key)) continue;
+          seen.add(key); items.push({ name, sub, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] });
+          if (items.length === 7) break;
+        }
+        $('#results').innerHTML = items.map((x, i) => row('pin', x.name, x.sub, `data-i="${i}"`, text)).join('')
+          || '<div class="empty">Aucun résultat.</div>';
+        $('#results').onclick = ev => { const b = ev.target.closest('[data-i]'); if (b) goTo(items[+b.dataset.i]); };
       } catch {}
     }, 280);
   });
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('#results [data-i]'); if (b) b.click(); } });
   $$('[data-place]').forEach(b => b.addEventListener('click', () => toast('Bientôt disponible')));
 })();
 </script>
