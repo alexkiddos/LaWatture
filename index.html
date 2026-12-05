@@ -981,15 +981,16 @@ svg.i.sm { width: 18px; height: 18px; }
   //   iz = premier zoom entier où elle est en icône (99 = jamais avant le zoom 12)
   //   dm = masque des zooms où elle est en point (bit z)
   // Les cases sont emboîtées d'un zoom à l'autre : une station en icône le reste en zoomant.
-  function rankByZoom(list) {
+  // o : réglages (cases plus grandes et icônes dès un zoom plus faible pour les bornes le long d'un trajet planifié)
+  function rankByZoom(list, { cell = CELL, dots: DOTS_ = DOTS, boltZoom = BOLT_ZOOM } = {}) {
     // case de grille au zoom le plus fin (11), en entiers : au zoom z, la case est (gx >> (11 - z), gy >> (11 - z))
-    const fine = CELL / 2 ** (Z_ALL - 1);
+    const fine = cell / 2 ** (Z_ALL - 1);
     const ranked = list.map(s => {
       const xy = s._xy || (s._xy = mercator(s));
       return { s, sc: score(s), xy, fast: isFast(s), gx: Math.floor(xy[0] / fine), gy: Math.floor(xy[1] / fine), iz: 99, dm: 0 };
     }).sort((a, b) => b.sc - a.sc);
     for (let z = Z_MIN; z < Z_ALL; z++) {
-      const wide = z < BOLT_ZOOM, sh = Z_ALL - 1 - z, used = new Map(), icons = new Map(), dots = [];
+      const wide = z < boltZoom, sh = Z_ALL - 1 - z, used = new Map(), icons = new Map(), dots = [];
       const near = ICON_CLEAR / 2 ** z;
       for (const r of ranked) {          // trié par score : le premier vu dans une case est le meilleur
         if (wide && !r.fast) continue;
@@ -1001,7 +1002,7 @@ svg.i.sm { width: 18px; height: 18px; }
             const h = Math.floor(r.xy[0] / near) * 1e7 + Math.floor(r.xy[1] / near);
             const a = icons.get(h); a ? a.push(r.xy) : icons.set(h, [r.xy]);
           }
-        } else if (!wide && n <= DOTS) dots.push(r);
+        } else if (!wide && n <= DOTS_) dots.push(r);
       }
       for (const r of dots) {            // pas de point collé contre une icône
         const cx = Math.floor(r.xy[0] / near), cy = Math.floor(r.xy[1] / near);
@@ -1019,9 +1020,9 @@ svg.i.sm { width: 18px; height: 18px; }
   const img = (kind, pre) => ['concat', pre + '-', ['get', 'a'], '-', kind];
   const fullImg = pre => img(['to-string', ['get', 't']], pre);                                      // éclair si rapide, point de palier sinon
   const dotImg = pre => ['case', ['>=', ['get', 't'], 3], img('dot', pre), img(['to-string', ['get', 't']], pre)];   // rapide réduite en point
-  function layerImage(z, pre) {
+  function layerImage(z, pre, bz = BOLT_ZOOM) {
     const zf = Math.max(z, Z_MIN), icon = ['<=', ['get', 'iz'], zf];
-    return z === Z_ALL ? fullImg(pre) : z < BOLT_ZOOM ? dotImg(pre) : ['case', icon, fullImg(pre), dotImg(pre)];
+    return z === Z_ALL ? fullImg(pre) : z < bz ? dotImg(pre) : ['case', icon, fullImg(pre), dotImg(pre)];
   }
   const CH_LAYERS = [];
   for (let z = 0; z <= Z_ALL; z++) CH_LAYERS.push('chargers-z' + z);
@@ -1053,17 +1054,26 @@ svg.i.sm { width: 18px; height: 18px; }
     }
   }
   map.on('style.load', addChargerLayers);
-  // trajet planifié : bornes le long du tracé choisi, toujours en icône pleine (pas de tri par case),
-  // par-dessus les autres bornes qui, elles, s'assombrissent (comme ABRP)
+  // trajet planifié : bornes le long du tracé choisi, par-dessus les autres bornes qui s'assombrissent (comme ABRP).
+  // Même hiérarchie que la carte (une icône par case, quelques points, le reste masqué) mais cases plus grandes
+  // pour laisser voir le tracé, et icônes dès le zoom 6 (vue d'un long trajet)
+  const RT_CH = { cell: 80, dots: 3, boltZoom: 6 };
+  const RT_CH_LAYERS = CH_LAYERS.map(id => 'rt-' + id);
   function addRouteChargerLayer() {
     if (!map.getSource('rt-ch')) map.addSource('rt-ch', { type: 'geojson', data: rtChData });
-    if (!map.getLayer('rt-ch')) map.addLayer({ id: 'rt-ch', type: 'symbol', source: 'rt-ch',
-      layout: { 'icon-image': fullImg(selected || selBm ? 'chd' : 'ch'), 'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.85, 8, 0.95, 13, 1],
-        'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'sc'] } });
+    const pre = selected || selBm ? 'chd' : 'ch';
+    for (let z = 0; z <= Z_ALL; z++) {
+      const id = RT_CH_LAYERS[z]; if (map.getLayer(id)) continue;
+      const zf = Math.max(z, Z_MIN), last = z === Z_ALL, icon = ['<=', ['get', 'iz'], zf];
+      const dot = ['==', ['%', ['floor', ['/', ['get', 'dm'], 2 ** zf]], 2], 1];
+      map.addLayer({ id, type: 'symbol', source: 'rt-ch', minzoom: z, ...(last ? {} : { maxzoom: z + 1, filter: ['any', icon, dot] }),
+        layout: { 'icon-image': layerImage(z, pre, RT_CH.boltZoom), 'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.85, 8, 0.95, 13, 1],
+          'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'sc'] } });
+    }
   }
   let rtChData = { type: 'FeatureCollection', features: [] };
   map.on('style.load', addRouteChargerLayer);
-  for (const id of [...CH_LAYERS, 'rt-ch']) {
+  for (const id of [...CH_LAYERS, ...RT_CH_LAYERS]) {
     map.on('click', id, e => {
       e.preventDefault();             // pas de désélection par le clic « carte vide » ci-dessous
       const st = byId.get(e.features[0].properties.id);
@@ -1166,8 +1176,8 @@ svg.i.sm { width: 18px; height: 18px; }
       (!filters.minStalls || s.stalls >= filters.minStalls) &&
       (!filters.nets.length || s.nets.some(n => filters.nets.includes(n))));
   }
-  function toGeoJSON(list) {
-    return { type: 'FeatureCollection', features: rankByZoom(list).map(({ s, sc, iz, dm }) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+  function toGeoJSON(list, o) {
+    return { type: 'FeatureCollection', features: rankByZoom(list, o).map(({ s, sc, iz, dm }) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
       properties: { id: s.id, t: speedClass(s.kw), a: avail(s), sc, iz, dm } })) };
   }
   // stations de la zone affichée (+ marge) : la base couvre toute la France
@@ -1308,7 +1318,7 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   function dimOthers() {
     const pre = selected || selBm || rtChData.features.length ? 'chd' : 'ch';   // station, favori sélectionné ou trajet planifié : le reste s'assombrit
-    map.getLayer('rt-ch') && map.setLayoutProperty('rt-ch', 'icon-image', fullImg(selected || selBm ? 'chd' : 'ch'));
+    RT_CH_LAYERS.forEach((id, z) => map.getLayer(id) && map.setLayoutProperty(id, 'icon-image', layerImage(z, selected || selBm ? 'chd' : 'ch', RT_CH.boltZoom)));
     map.getLayer('bookmarks') && map.setLayoutProperty('bookmarks', 'icon-image', ['concat', selected || selBm ? 'bmd-' : 'bm-', ['get', 'k']]);
     if (dimOthers.pre === pre) return;
     dimOthers.pre = pre;
@@ -2817,7 +2827,7 @@ svg.i.sm { width: 18px; height: 18px; }
   // bornes le long du tracé choisi sur la carte (vide hors trajet planifié)
   function updateRouteChargers() {
     const on = !!(rt?.plan?.vars?.length && !rt.plan.busy && stations.length);
-    rtChData = on ? toGeoJSON(alongRoute().map(x => x.s)) : { type: 'FeatureCollection', features: [] };
+    rtChData = on ? toGeoJSON(alongRoute().map(x => x.s), RT_CH) : { type: 'FeatureCollection', features: [] };
     map.getSource('rt-ch')?.setData(rtChData); dimOthers();
   }
 
