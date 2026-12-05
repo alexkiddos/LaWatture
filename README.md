@@ -52,6 +52,10 @@ Classement : rapides (≥ 50 kW) d'abord, puis dispo live libre > occupée > san
 puis puissance, puis nombre de points. Réglages en tête du bloc « Sélection par secteur »
 de `index.html` (`CELL`, `DOTS`, `BOLT_ZOOM`, `Z_ALL`).
 
+**Clic sur une station** : l'icône grossit avec un anneau blanc, les autres s'atténuent, et une fiche
+s'ouvre en bas (réseau, lieu, adresse, puissance, disponibilité, boutons Partager et Itinéraire).
+Toucher la carte ailleurs ou fermer la fiche désélectionne.
+
 Les stations à moins de 80 m les unes des autres (même parking, même aire, ou un identifiant
 par point de charge chez certains producteurs) sont fusionnées en une seule icône : puissance max,
 points additionnés, réseaux listés.
