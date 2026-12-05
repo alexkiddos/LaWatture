@@ -387,8 +387,8 @@ svg.i.sm { width: 18px; height: 18px; }
   padding: 5px 9px; border-radius: 6px; white-space: nowrap; transform: translate(12px, -140%); box-shadow: var(--map-shadow); }
 .rt-tip.hidden { display: none; }
 /* bulle de confirmation sur la carte (ajout / retrait d'un point de passage) */
-.rt-stop { width: 30px; height: 38px; cursor: grab; }
-.rt-stop svg { width: 30px; height: 38px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.35)); }
+.rt-stop { width: 24px; height: 28px; cursor: grab; }
+.rt-stop svg { display: block; width: 24px; height: 28px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
 /* « Recentrer » : en bas à gauche, au-dessus de la feuille, quand la carte ne montre plus tout le trajet */
 .recenter { position: fixed; left: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); z-index: 5; height: 40px; padding: 0 16px; border-radius: 20px;
   background: var(--map-btn); color: var(--text); font-size: 15px; font-weight: 500; box-shadow: var(--map-shadow); transition: opacity .2s, transform .2s; }
@@ -1868,8 +1868,9 @@ svg.i.sm { width: 18px; height: 18px; }
   // ----- Marqueurs : départ, étapes, arrivée, points de passage ; étiquette « Tracé estimé » -----
   function mk(cls) { const el = document.createElement('div'); el.className = 'rt-mk ' + cls; return el; }
   // icône d'étape (comme ABRP) : goutte blanche, pictogramme de lieu noir au centre
-  const STOP_SVG = '<svg viewBox="0 0 30 38"><path d="M15 36.6C13.4 33.6 5.4 28.3 3.3 22.6A13.3 13.3 0 1 1 26.7 22.6C24.6 28.3 16.6 33.6 15 36.6Z" fill="#fff"/>'
-    + '<path transform="translate(5.4 4.6) scale(.8)" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="#1d1f1f"/></svg>';
+  // (cercle de 22 px, pointe courte ; pictogramme centré dans le cercle)
+  const STOP_SVG = '<svg viewBox="0 0 24 28"><path d="M12 27.2C10.8 25 6 22.2 3.4 19A11 11 0 1 1 20.6 19C18 22.2 13.2 25 12 27.2Z" fill="#fff"/>'
+    + '<path transform="translate(5.4 4.4) scale(.55)" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="#1d1f1f"/></svg>';
   function placeLabel(coords) {
     if (!coords || rtDrag) { rtMk.label?.remove(); return; }
     if (!rtMk.label) { const el = document.createElement('div'); el.className = 'rt-label'; el.textContent = 'Tracé estimé';
