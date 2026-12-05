@@ -110,7 +110,11 @@ Pas encore de véhicule : ni consommation ni % de batterie.
 - **Variantes** : `LW2.routage.variantes` (le plus rapide, sans péage, le plus court, autres couloirs
   `alternative_route`). Avec des étapes, GraphHopper ne donne pas d'autres couloirs : ils sont demandés
   tronçon par tronçon, chacun remplaçant son tronçon dans le trajet le plus rapide. Doublons retirés
-  (même distance à 1 % et même durée à 1,5 min), tri par durée, 3 au plus.
+  (même distance à 1 % et même durée à 1,5 min), tri par durée, 3 au plus. Le **tracé estimé** (mode rapide,
+  sans les options) est toujours l'une des 3 : avec « Éviter les péages » (réglage par défaut) il peut
+  passer par une autoroute à péage ; il est alors marqué « Péages » et la variante choisie par défaut
+  est la plus rapide qui respecte les options.
+- **À la souris** : glisser le carrousel, la molette ou les points du pager changent de variante.
 - **Fiche repliée** : une carte par variante (durée, distance, arrivée, route principale) ;
   glisser la carte = changer de variante. Sur la carte, la variante choisie en bleu, les autres en
   bleu clair avec une bulle d'écart relative à la variante choisie (« −8 min · Le plus rapide »,

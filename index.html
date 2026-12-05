@@ -430,6 +430,8 @@ svg.i.sm { width: 18px; height: 18px; }
 .pl-car .pl-card:only-child { flex-basis: 100%; }
 .pager { display: flex; justify-content: center; gap: 6px; margin: 10px 0 12px; min-height: 6px; }
 .pager i { width: 6px; height: 6px; border-radius: 3px; background: var(--text-3); opacity: .5; transition: width .2s; }
+#plPager i { cursor: pointer; box-sizing: content-box; padding: 6px 4px; margin: -6px -4px; background-clip: content-box; }
+@media (hover: hover) { .pl-car { cursor: grab; } }
 .pager i.on { width: 18px; background: var(--text); opacity: 1; }
 .pl-load { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; background: var(--card); margin-bottom: 12px; }
 .pl-load i { display: block; height: 14px; border-radius: 7px; background: var(--btn); animation: pl-pulse 1.1s ease-in-out infinite alternate; }
@@ -1430,7 +1432,7 @@ svg.i.sm { width: 18px; height: 18px; }
   // ---------- Options du trajet ----------
   const saved = store.get('plan', { stops: 'fewest', soc: 5, avoid: ['tolls'] });
   let plan = structuredClone(saved);
-  function renderPlan() {
+  function renderOpts() {
     setSeg($('#segStops'), plan.stops);
     $('#soc').value = plan.soc; $('#socVal').textContent = plan.soc + ' %';
     const p = plan.soc / 80;
@@ -1440,14 +1442,14 @@ svg.i.sm { width: 18px; height: 18px; }
     $('#btnOptOk').classList.toggle('ready', JSON.stringify(plan) !== JSON.stringify(saved));
     $('#btnOptOk').classList.toggle('ghost', JSON.stringify(plan) === JSON.stringify(saved));
   }
-  $('#segStops').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { plan.stops = b.dataset.v; renderPlan(); } });
-  $('#soc').addEventListener('input', e => { plan.soc = +e.target.value; renderPlan(); });
+  $('#segStops').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { plan.stops = b.dataset.v; renderOpts(); } });
+  $('#soc').addEventListener('input', e => { plan.soc = +e.target.value; renderOpts(); });
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
-    plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderPlan(); });
-  $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderPlan(); closeAll(); toast('Options enregistrées');
+    plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderOpts(); });
+  $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); closeAll(); toast('Options enregistrées');
     if (rt?.plan) planRoute({ keepSel: true }); });
-  new ResizeObserver(renderPlan).observe($('.soc'));
-  renderPlan();
+  new ResizeObserver(renderOpts).observe($('.soc'));
+  renderOpts();
 
   // ---------- Position ----------
   // À l'ouverture : on centre la carte sur l'utilisateur, au niveau rue (le navigateur demande l'autorisation
@@ -2518,17 +2520,30 @@ svg.i.sm { width: 18px; height: 18px; }
       // avec des étapes, GraphHopper ne propose pas d'autres couloirs (alternative_route : 2 points seulement) :
       // on les demande tronçon par tronçon, puis chaque autre couloir remplace son tronçon dans le trajet le plus rapide
       const multi = pts.length > 2 && pts.length <= 6 && !rt.pts.some(x => x.via);
-      const [res, perLeg] = await Promise.all([RT.variantes(pts, rtOpts()),
-        multi ? Promise.all(pts.slice(0, -1).map((a, j) => RT.variantes([a, pts[j + 1]], rtOpts()).catch(() => []))) : null]);
+      // le tracé estimé (mode rapide, sans les options du trajet) figure toujours parmi les variantes :
+      // avec « Éviter les péages » (réglage par défaut), il serait sinon absent dès qu'il prend une autoroute à péage
+      const withOpts = Object.values(rtOpts()).some(Boolean);
+      const [res, perLeg, est] = await Promise.all([RT.variantes(pts, rtOpts()),
+        multi ? Promise.all(pts.slice(0, -1).map((a, j) => RT.variantes([a, pts[j + 1]], rtOpts()).catch(() => []))) : null,
+        withOpts ? RT.calculer(pts, EST_OPTS, 'rapide').catch(() => null) : null]);
       if (!rt || seq !== rt.seq) return;
       const all = res.map(r => ({ id: r.id, path: r.path }));
+      if (est) all.push({ id: 'estime', path: est });
       if (perLeg && perLeg.every(l => l.length)) {
         const base = perLeg.map(l => l.reduce((m, r) => r.path.time < m.time ? r.path : m, l[0].path));
         perLeg.forEach((l, j) => l.forEach((r, n) => { if (r.path !== base[j]) all.push({ id: `t${j}-${n}`, path: mergePaths(base.map((b, k) => k === j ? r.path : b)) }); }));
       }
       let vars = all.map(r => makeVar(r.id, r.path)).sort((a, b) => a.time - b.time);
-      vars = vars.filter((v, k) => !vars.slice(0, k).some(w => Math.abs(w.dist - v.dist) < Math.max(500, v.dist * .01) && Math.abs(w.time - v.time) < 90000)).slice(0, PL_MAX);
-      const sel = keepSel ? Math.max(0, vars.findIndex(v => v.id === prev)) : 0;
+      const same = (v, w) => Math.abs(w.dist - v.dist) < Math.max(500, v.dist * .01) && Math.abs(w.time - v.time) < 90000;
+      const E = vars.find(v => v.id === 'estime');
+      // une variante identique au tracé estimé : on garde l'estimé, qui respecte alors les options
+      if (E) { E.ok = vars.some(v => v !== E && same(v, E)); vars = vars.filter(v => v === E || !same(v, E)); }
+      vars = vars.filter((v, k) => !vars.slice(0, k).some(w => same(v, w)));
+      if (E) { const o = vars.filter(v => v !== E).slice(0, PL_MAX - 1); vars = [...o, E].sort((a, b) => a.time - b.time); }
+      else vars = vars.slice(0, PL_MAX);
+      // choix par défaut : la plus rapide qui respecte les options (le tracé estimé les ignore)
+      const def = Math.max(0, vars.findIndex(v => v.id !== 'estime' || v.ok));
+      const sel = keepSel && vars.some(v => v.id === prev) ? vars.findIndex(v => v.id === prev) : def;
       rt.plan = { vars, sel, busy: false };
       applyVar(sel, { fit: !keepSel });
     } catch (e) {
@@ -2578,7 +2593,7 @@ svg.i.sm { width: 18px; height: 18px; }
       for (const q of step(geom(v.legs), 200)) { const d = Math.min(...ref.map(r => d2(q, r))); if (d > far) { far = d; best = q; } }
       const m = Math.round((v.time - sel.time) / 60000);
       const el = document.createElement('div'); el.className = 'rt-alt-tag';
-      el.innerHTML = `${m === 0 ? '≈ même durée' : (m > 0 ? '+' : '−') + Math.abs(m) + ' min'}${k === 0 ? '<small>Le plus rapide</small>' : ''}`;
+      el.innerHTML = `${m === 0 ? '≈ même durée' : (m > 0 ? '+' : '−') + Math.abs(m) + ' min'}${(t => t ? `<small>${t}</small>` : '')([k === 0 && 'Le plus rapide', v.toll && 'Péages'].filter(Boolean).join(' · '))}`;
       el.addEventListener('click', e => { e.stopPropagation(); navigator.vibrate?.(15); applyVar(k); });
       altTags.push(new maplibregl.Marker({ element: el }).setLngLat(best).addTo(map));
     });
@@ -2612,7 +2627,7 @@ svg.i.sm { width: 18px; height: 18px; }
       syncPad(); return;
     }
     const sch = P.vars.map(schedule);
-    car.innerHTML = P.vars.map((v, k) => `<button class="pl-card" data-var="${k}">${varHead(v, sch[k], k)}</button>`).join('');
+    car.innerHTML = P.vars.map((v, k) => `<button class="pl-card" data-var="${k}">${varHead(v, sch[k], k, v.toll ? '<span class="pl-tag">Péages</span>' : '')}</button>`).join('');
     $('#plPager').innerHTML = P.vars.length > 1 ? P.vars.map((_, k) => `<i class="${k === P.sel ? 'on' : ''}"></i>`).join('') : '';
     if (scroll && !busy) carGo(P.sel);
     const v = P.vars[P.sel], s = sch[P.sel];
@@ -2636,6 +2651,7 @@ svg.i.sm { width: 18px; height: 18px; }
   // glisser le carrousel : la carte aimantée devient la variante choisie
   car.addEventListener('scroll', () => {
     clearTimeout(carT);
+    if (carDrag) return;                                      // glissé à la souris : décidé au relâcher
     carT = setTimeout(() => {
       if (carLock) { carLock = false; return; }
       const k = Math.round(car.scrollLeft / carStep());
@@ -2643,6 +2659,41 @@ svg.i.sm { width: 18px; height: 18px; }
     }, 110);
   });
   car.addEventListener('click', e => { if (e.target.closest('[data-var]')) setExpanded(true); });
+  // à la souris : le carrousel se glisse comme au doigt (le défilement natif ne répond qu'au tactile et au pavé),
+  // la molette passe d'une variante à l'autre, les points du pager se cliquent
+  const carPick = d => { const P = rt?.plan; if (!P || P.busy) return; const k = Math.max(0, Math.min(P.vars.length - 1, P.sel + d)); if (k !== P.sel) applyVar(k); else carGo(k); };
+  let carDrag = null, carNoClick = false, carWheelT = 0;
+  car.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !rt?.plan) return;
+    carDrag = { x: e.clientX, l: car.scrollLeft, moved: false };
+  });
+  addEventListener('pointermove', e => {
+    if (!carDrag) return;
+    const dx = e.clientX - carDrag.x;
+    if (!carDrag.moved && Math.abs(dx) < 5) return;
+    if (!carDrag.moved) { carDrag.moved = true; car.style.scrollSnapType = 'none'; car.style.cursor = 'grabbing'; }
+    car.scrollLeft = carDrag.l - dx;
+  });
+  addEventListener('pointerup', e => {
+    if (!carDrag) return;
+    const { moved, x } = carDrag; carDrag = null;
+    car.style.scrollSnapType = ''; car.style.cursor = '';
+    if (!moved) return;
+    carNoClick = true; setTimeout(() => { carNoClick = false; }, 0);   // pas de « clic » (dépliage) à la fin d'un glissé
+    const dx = e.clientX - x; carPick(dx < -40 ? 1 : dx > 40 ? -1 : 0);
+  });
+  car.addEventListener('click', e => { if (carNoClick) e.stopImmediatePropagation(); }, true);
+  car.addEventListener('dragstart', e => e.preventDefault());
+  car.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;     // pavé tactile horizontal : défilement natif
+    e.preventDefault();
+    if (Date.now() < carWheelT || Math.abs(e.deltaY) < 4) return;
+    carWheelT = Date.now() + 450; carPick(e.deltaY > 0 ? 1 : -1);
+  }, { passive: false });
+  $('#plPager').addEventListener('click', e => {
+    const i = e.target.closest('i'); if (!i || !rt?.plan || rt.plan.busy) return;
+    const k = [...$('#plPager').children].indexOf(i); if (k !== rt.plan.sel) applyVar(k);
+  });
   // carrousel ramené sur la variante choisie au toucher d'un tracé ou d'une bulle (défilement doux)
   const carGo = (k, now = false) => {
     if (!car.offsetWidth) return;                             // fiche dépliée : carrousel masqué, recalé au repli
