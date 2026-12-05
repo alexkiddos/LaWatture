@@ -508,7 +508,7 @@ svg.i.sm { width: 18px; height: 18px; }
   const TIERS = { 1: { d: 7, bolts: 0 }, 2: { d: 9, bolts: 0 }, 3: { d: 19, bolts: 1 }, 4: { d: 21, bolts: 1 } };
   const DOT = { d: 9, bolts: 0 };           // station rapide affichée en simple point
   const BOLT = new Path2D('M13 2 4 14h7l-1 8 9-12h-7z');   // viewBox 24×24
-  function chargerIcon({ d, bolts }, bg, ring) {
+  function chargerIcon({ d, bolts }, bg, ring, dim = false) {
     const s = 2, n = d * s, c = document.createElement('canvas'); c.width = c.height = n;
     const g = c.getContext('2d'), rw = (bolts ? 1.3 : 1) * s;      // liseré fin
     g.fillStyle = ring; g.beginPath(); g.arc(n/2, n/2, n/2, 0, Math.PI*2); g.fill();
@@ -518,6 +518,11 @@ svg.i.sm { width: 18px; height: 18px; }
       const k = (n - 2 * rw) * 0.035;
       g.fillStyle = 'rgba(8, 22, 16, 0.82)';
       g.translate(n/2 - 11.5*k, n/2 - 12*k); g.scale(k, k); g.fill(BOLT);
+    }
+    if (dim) {   // variante assombrie (station non sélectionnée) : voile sombre opaque, pas de transparence
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(16, 24, 24, 0.62)'; g.fillRect(0, 0, n, n);
     }
     return { width: n, height: n, data: g.getImageData(0, 0, n, n).data };
   }
@@ -578,20 +583,26 @@ svg.i.sm { width: 18px; height: 18px; }
   }
 
   // Calques : un par zoom entier jusqu'à 11 (filtre sur iz / dm), puis un pour z ≥ 12.
-  const img = kind => ['concat', 'ch-', ['get', 'a'], '-', kind];
-  const fullImg = img(['to-string', ['get', 't']]);                                     // éclair si rapide, point de palier sinon
-  const dotImg = ['case', ['>=', ['get', 't'], 3], img('dot'), img(['to-string', ['get', 't']])];   // rapide réduite en point
+  // pre = 'ch' (normal) ou 'chd' (assombri quand une autre station est sélectionnée)
+  const img = (kind, pre) => ['concat', pre + '-', ['get', 'a'], '-', kind];
+  const fullImg = pre => img(['to-string', ['get', 't']], pre);                                      // éclair si rapide, point de palier sinon
+  const dotImg = pre => ['case', ['>=', ['get', 't'], 3], img('dot', pre), img(['to-string', ['get', 't']], pre)];   // rapide réduite en point
+  function layerImage(z, pre) {
+    const zf = Math.max(z, Z_MIN), icon = ['<=', ['get', 'iz'], zf];
+    return z === Z_ALL ? fullImg(pre) : z < BOLT_ZOOM ? dotImg(pre) : ['case', icon, fullImg(pre), dotImg(pre)];
+  }
   const CH_LAYERS = [];
   for (let z = 0; z <= Z_ALL; z++) CH_LAYERS.push('chargers-z' + z);
   function addChargerLayers() {
     const night = mode() === 'night';
     const ring = night ? '#1d1f1f' : '#ffffff';
     for (const [a, bg] of Object.entries(AVAIL_COLORS(night)))
-      for (const [t, spec] of [...Object.entries(TIERS), ['dot', DOT]]) {
-        const id = `ch-${a}-${t}`;
-        if (map.hasImage(id)) map.removeImage(id);
-        map.addImage(id, chargerIcon(spec, bg, ring), { pixelRatio: 2 });
-      }
+      for (const [t, spec] of [...Object.entries(TIERS), ['dot', DOT]])
+        for (const dim of [false, true]) {
+          const id = `${dim ? 'chd' : 'ch'}-${a}-${t}`;     // chd- : variante assombrie
+          if (map.hasImage(id)) map.removeImage(id);
+          map.addImage(id, chargerIcon(spec, bg, ring, dim), { pixelRatio: 2 });
+        }
     if (!map.getSource('chargers')) map.addSource('chargers', { type: 'geojson', data: toGeoJSON(filtered()) });
     for (let z = 0; z <= Z_ALL; z++) {
       const id = 'chargers-z' + z;
@@ -601,7 +612,7 @@ svg.i.sm { width: 18px; height: 18px; }
       map.addLayer({
         id, type: 'symbol', source: 'chargers', minzoom: z, ...(last ? {} : { maxzoom: z + 1, filter: ['any', icon, dot] }),
         layout: {
-          'icon-image': last ? fullImg : z < BOLT_ZOOM ? dotImg : ['case', icon, fullImg, dotImg],
+          'icon-image': layerImage(z, selected ? 'chd' : 'ch'),
           'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.85, 8, 0.95, 13, 1],
           'icon-allow-overlap': true, 'icon-ignore-placement': true,
           'symbol-sort-key': ['get', 'sc'],      // la mieux classée dessinée au-dessus
@@ -841,7 +852,10 @@ svg.i.sm { width: 18px; height: 18px; }
       properties: { a: avail(selected), k: isFast(selected) ? 'fast' : 'ac' } }] : [] };
   }
   function dimOthers() {
-    for (const id of CH_LAYERS) if (map.getLayer(id)) map.setPaintProperty(id, 'icon-opacity', selected ? 0.4 : 1);
+    const pre = selected ? 'chd' : 'ch';
+    if (dimOthers.pre === pre) return;
+    dimOthers.pre = pre;
+    CH_LAYERS.forEach((id, z) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'icon-image', layerImage(z, pre)); });
   }
   function renderStation() {
     const s = selected; if (!s) return;
@@ -856,12 +870,9 @@ svg.i.sm { width: 18px; height: 18px; }
     openSheet('station');
     renderStation(); dimOthers();
     loadDetails()?.then(renderStation);
-    // recentrer seulement si la station est hors de la zone visible au-dessus de la fiche
-    requestAnimationFrame(() => {
-      const p = map.project([s.lon, s.lat]), h = map.getCanvas().clientHeight, top = 90, bottom = h - sheetH() - 30;
-      if (zoom || p.y < top || p.y > bottom || p.x < 20 || p.x > map.getCanvas().clientWidth - 20)
-        map.easeTo({ center: [s.lon, s.lat], zoom: zoom || map.getZoom(), padding: { bottom: sheetH() }, duration: 400 });
-    });
+    // centrer la station dans la partie de carte visible au-dessus de la fiche
+    requestAnimationFrame(() => map.easeTo({ center: [s.lon, s.lat], zoom: zoom || map.getZoom(),
+      padding: { top: 80, bottom: sheetH(), left: 0, right: 0 }, duration: 450 }));
   }
   function clearSelection() {
     if (!selected) return;
