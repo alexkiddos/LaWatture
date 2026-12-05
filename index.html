@@ -295,6 +295,14 @@ svg.i.sm { width: 18px; height: 18px; }
 .wide-btn.primary { background: var(--accent); color: var(--accent-text); }
 .wide-btn.danger { color: var(--busy); }
 .bm-empty { color: var(--text-2); text-align: center; padding: 18px 8px; font-size: 15px; }
+/* point posé sur la carte (clic droit / appui long) */
+.pin-marker { width: 26px; height: 34px; pointer-events: none; }
+.pin-marker svg { width: 26px; height: 34px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+#sheetPin .pin-head { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; margin-bottom: 14px; }
+#sheetPin .pin-head h2 { margin: 0; text-align: center; font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sheetPin .pin-head .sq-btn { grid-column: 3; justify-self: end; }
+#sheetPin .nav-btn { margin-bottom: 16px; }
+#sheetPin .sh-actions { margin-top: 2px; }
 /* fiche d'un favori touché sur la carte */
 #sheetBmPlace .bp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 #sheetBmPlace .bp-head .bp-ic { flex: none; width: 26px; height: 26px; color: var(--bm); }
@@ -547,6 +555,25 @@ svg.i.sm { width: 18px; height: 18px; }
   <button class="link-btn" id="btnBpEdit">Modifier le favori</button>
 </section>
 
+<!-- Point posé sur la carte (clic droit, appui long) -->
+<section class="sheet hidden" id="sheetPin">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="pin-head">
+    <span></span>
+    <h2 id="pinTitle">Point sur la carte</h2>
+    <button class="sq-btn" data-close aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <button class="nav-btn" id="btnPinNav"><svg class="i"><use href="#i-nav"/></svg>Itinéraire</button>
+  <div class="sh-row"><b>Adresse</b><span id="pinAddr">…</span>
+    <button class="copy" data-pcopy="addr" aria-label="Copier l'adresse"><svg class="i"><use href="#i-copy"/></svg></button></div>
+  <div class="sh-row"><b>Coordonnées</b><span id="pinCoords"></span>
+    <button class="copy" data-pcopy="coords" aria-label="Copier les coordonnées"><svg class="i"><use href="#i-copy"/></svg></button></div>
+  <div class="sh-actions">
+    <button class="secondary" id="btnPinBm"><svg class="i sm"><use href="#i-bookmark"/></svg>Favori</button>
+    <button class="secondary" id="btnPinShare"><svg class="i sm"><use href="#i-share"/></svg>Partager</button>
+  </div>
+</section>
+
 <!-- Confirmation : supprimer un favori -->
 <section class="sheet hidden" id="sheetBmDelete">
   <div class="handle-zone"><div class="handle"></div></div>
@@ -613,6 +640,7 @@ svg.i.sm { width: 18px; height: 18px; }
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></symbol>
   <symbol id="i-grip" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
@@ -1066,7 +1094,10 @@ svg.i.sm { width: 18px; height: 18px; }
     map.getSource(SEL_SRC)?.setData(selGeoJSON());
   }
   // toucher la carte ailleurs que sur une station : on referme la fiche
-  map.on('click', e => { if (!e.defaultPrevented && (current === 'station' || current === 'bmplace')) closeAll(); });
+  map.on('click', e => {
+    if (Date.now() - pinT < 900) return;      // le doigt relevé après un appui long n'est pas un « toucher ailleurs »
+    if (!e.defaultPrevented && (current === 'station' || current === 'bmplace' || current === 'pin')) closeAll();
+  });
   $('#btnNav').addEventListener('click', () => {
     if (!selected) return;
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lon}&travelmode=driving`, '_blank', 'noopener');
@@ -1117,7 +1148,7 @@ svg.i.sm { width: 18px; height: 18px; }
 
   // ---------- Feuilles ----------
   const sheets = { home: $('#sheetHome'), options: $('#sheetOptions'), chargers: $('#sheetChargers'), filter: $('#sheetFilter'), station: $('#sheetStation'),
-    bookmarks: $('#sheetBookmarks'), bmplace: $('#sheetBmPlace') };
+    bookmarks: $('#sheetBookmarks'), bmplace: $('#sheetBmPlace'), pin: $('#sheetPin') };
   let current = 'home';
   const sheetH = () => sheets[current].offsetHeight || 0;
   // hauteur de la feuille visible (sert à placer le bouton « i » juste au-dessus)
@@ -1130,6 +1161,7 @@ svg.i.sm { width: 18px; height: 18px; }
     current = name;
     if (name !== 'station') clearSelection();
     if (name !== 'bmplace') clearBmSelection();
+    if (name !== 'pin') clearPin();
     closeShare();
     $('#scrim').classList.toggle('on', name === 'options');
     $('#btnChargers').classList.toggle('on', name === 'chargers');
@@ -1458,7 +1490,7 @@ svg.i.sm { width: 18px; height: 18px; }
   function openEditor(b, isNew = false) {
     if (!b) return;
     draft = { ...b, icon: iconOf(b), isNew };
-    if (current !== 'bookmarks' && current !== 'bmplace') openSheet('bookmarks');
+    if (!['bookmarks', 'bmplace', 'pin'].includes(current)) openSheet('bookmarks');
     renderEditor();
     $('#sheetBookmark').classList.remove('hidden');
     $('#scrim').classList.add('on', 'bm');
@@ -1538,7 +1570,7 @@ svg.i.sm { width: 18px; height: 18px; }
     if (dim) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(16, 24, 24, 0.62)'; g.fillRect(0, 0, n, n); }
     return { width: n, height: n, data: g.getImageData(0, 0, n, n).data };
   }
-  let selBm = null;
+  var selBm = null;
   function bmGeoJSON() {
     const show = store.get('bmShow', false);
     return { type: 'FeatureCollection', features: bookmarks().filter(b => show || (selBm && b.id === selBm.id))
@@ -1574,6 +1606,78 @@ svg.i.sm { width: 18px; height: 18px; }
   map.on('mouseleave', 'bookmarks', () => map.getCanvas().style.cursor = '');
   $('#btnBpNav').addEventListener('click', () => { if (selBm) window.open(`https://www.google.com/maps/dir/?api=1&destination=${selBm.lat},${selBm.lon}&travelmode=driving`, '_blank', 'noopener'); });
   $('#btnBpEdit').addEventListener('click', () => { if (selBm) openEditor(selBm); });
+
+  // ---------- Point posé sur la carte : clic droit (ordinateur) ou appui long (tactile) ----------
+  // Repère noir, fiche en bas : nom du lieu (Photon, s'il y a un lieu nommé tout près), adresse
+  // (Base Adresse Nationale, sinon Photon), coordonnées copiables, Itinéraire, Favori, Partager.
+  var pin = null, pinMarker = null, pinT = 0;   // var : utilisés par openSheet avant cette ligne
+  const PIN_SVG = '<svg viewBox="0 0 26 34"><path d="M13 33s11-11.2 11-20A11 11 0 0 0 2 13c0 8.8 11 20 11 20z" fill="#1d1f1f" stroke="#fff" stroke-width="1.6"/><circle cx="13" cy="13" r="4" fill="#fff"/></svg>';
+  async function dropPin(lngLat) {
+    if (Date.now() - pinT < 700) return;               // appui long + menu contextuel : une seule fois
+    pinT = Date.now();
+    const { lng: lon, lat } = lngLat, id = pinT;
+    pin = { id, lon, lat, name: '', label: '' };
+    if (!pinMarker) { const el = document.createElement('div'); el.className = 'pin-marker'; el.innerHTML = PIN_SVG; pinMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }); }
+    pinMarker.setLngLat([lon, lat]).addTo(map);
+    $('#pinTitle').textContent = 'Point sur la carte';
+    $('#pinAddr').textContent = 'Recherche de l\'adresse…';
+    $('#pinCoords').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    openSheet('pin');
+    requestAnimationFrame(() => map.easeTo({ center: [lon, lat], padding: { top: 80, bottom: sheetH(), left: 0, right: 0 }, duration: 400 }));
+    const dist = (a, b) => Math.hypot((a[0] - lon) * 111320 * Math.cos(lat * Math.PI / 180), (a[1] - lat) * 110570);
+    const [ban, ph] = await Promise.allSettled([
+      fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`).then(r => r.json()),
+      fetch(`https://photon.komoot.io/reverse?lon=${lon}&lat=${lat}&lang=fr&limit=1`).then(r => r.json()),
+    ]);
+    if (!pin || pin.id !== id) return;                 // un autre point a été posé entre-temps
+    const b = ban.value?.features?.[0], p = ph.value?.features?.[0];
+    const bOk = b && dist(b.geometry.coordinates) < 300;
+    const pp = p?.properties || {};
+    // adresse : BAN si une adresse est à moins de 300 m, sinon ce que Photon trouve
+    const bp = bOk ? b.properties : {};
+    const addr = bOk ? [bp.name, [bp.postcode, bp.city].filter(Boolean).join(' '), 'France'].filter(Boolean).join(', ')
+      : p ? [[pp.housenumber, pp.street].filter(Boolean).join(' '), [pp.postcode, pp.city].filter(Boolean).join(' '), pp.country].filter(Boolean).join(', ') : '';
+    // titre : lieu nommé tout près (Photon), sinon la rue, sinon la commune
+    const named = p && pp.name && dist(p.geometry.coordinates) < 80 && pp.name !== pp.street ? pp.name : '';
+    pin.name = named || (bOk ? b.properties.name : '') || pp.street || pp.city || 'Point sur la carte';
+    pin.label = addr || `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    $('#pinTitle').textContent = pin.name;
+    $('#pinAddr').textContent = addr || 'Adresse inconnue';
+  }
+  function clearPin() { pin = null; pinMarker?.remove(); }
+  map.on('contextmenu', e => { e.preventDefault(); dropPin(e.lngLat); });
+  map.getCanvasContainer().addEventListener('contextmenu', e => e.preventDefault());
+  // appui long au doigt (certains navigateurs mobiles n'envoient pas de menu contextuel)
+  {
+    let t = null, start = null;
+    const cancel = () => { clearTimeout(t); t = null; };
+    map.on('touchstart', e => {
+      cancel(); if (e.originalEvent.touches.length !== 1) return;
+      start = e.point; const ll = e.lngLat;
+      t = setTimeout(() => { t = null; dropPin(ll); }, 550);
+    });
+    map.on('touchmove', e => { if (t && (Math.abs(e.point.x - start.x) > 8 || Math.abs(e.point.y - start.y) > 8)) cancel(); });
+    map.on('touchend', cancel); map.on('touchcancel', cancel); map.on('movestart', e => { if (e.originalEvent) cancel(); });
+  }
+  $('#btnPinNav').addEventListener('click', () => { if (pin) window.open(`https://www.google.com/maps/dir/?api=1&destination=${pin.lat},${pin.lon}&travelmode=driving`, '_blank', 'noopener'); });
+  $('#sheetPin').addEventListener('click', async e => {
+    const b = e.target.closest('[data-pcopy]'); if (!b || !pin) return;
+    const txt = b.dataset.pcopy === 'addr' ? $('#pinAddr').textContent : $('#pinCoords').textContent;
+    try { await navigator.clipboard.writeText(txt); toast(b.dataset.pcopy === 'addr' ? 'Adresse copiée' : 'Coordonnées copiées'); } catch { toast('Copie impossible'); }
+  });
+  $('#btnPinBm').addEventListener('click', () => {
+    if (!pin) return;
+    openEditor({ id: 'b' + Date.now().toString(36), kind: 'other', icon: 'heart', name: pin.name, label: pin.label, lon: pin.lon, lat: pin.lat }, true);
+  });
+  $('#btnPinShare').addEventListener('click', async () => {
+    if (!pin) return;
+    const url = `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lon}`;
+    const text = [pin.name, pin.label].filter(Boolean).join(' · ');
+    try {
+      if (navigator.share) await navigator.share({ title: pin.name, text, url });
+      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Lien copié'); }
+    } catch {}
+  });
   renderBookmarks();
 })();
 </script>
