@@ -160,6 +160,7 @@ ALIASES = {
     "leclerc": "E.Leclerc", "eleclerc": "E.Leclerc", "auchan": "Auchan", "systemeu": "Système U",
     "carrefourenergies": "Carrefour Energies", "zunder": "Zunder", "eborn": "eborn",
     "lesmousquetaires": "Les Mousquetaires", "intermarche": "Intermarché",
+    "reveo": "Révéo", "reveo2025": "Révéo", "modulo": "Modulo", "moduloenergiesmodulo": "Modulo",
 }
 SPLIT = re.compile(r"\s+[-–—|/]\s+|\s*\|\s*")
 
@@ -173,7 +174,7 @@ def norm(name):
 def clean_net(part):
     """Un morceau de nom -> nom de réseau plausible, ou '' s'il est inutilisable."""
     p = re.sub(r"\s+", " ", part or "").strip(" .,;:-_*\"'")
-    if re.match(r"^FR[\*\s]?[A-Z0-9]{3}[\*\s]?[EPS]", p.upper()):     # identifiant d'itinérance
+    if re.match(r"^FR[\*\s]?[A-Z0-9]{3}([\*\s]?[EPS]|\W*$)", p.upper()):     # identifiant d'itinérance / code opérateur
         return ""
     p = re.sub(r"^(r[ée]seau( de recharge)?( de| du| des)?|cpo)\s+", "", p, flags=re.I)
     # coupe au premier identifiant (« 50five-S FR 19B91427 » -> « 50five-S »)
@@ -184,7 +185,7 @@ def clean_net(part):
             or re.match(r"^FR[\*\s]?[A-Z0-9]{3}", p) or re.search(r"\b\d{5}\b", p)
             or p.lower() in ("non concerné", "non concerne", "sans enseigne", "na", "n/a", "inconnu")):
         return ""
-    return p[:40]
+    return p[:40].strip()
 
 
 def parts(name):
