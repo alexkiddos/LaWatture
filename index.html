@@ -1053,7 +1053,17 @@ svg.i.sm { width: 18px; height: 18px; }
     }
   }
   map.on('style.load', addChargerLayers);
-  for (const id of CH_LAYERS) {
+  // trajet planifié : bornes le long du tracé choisi, toujours en icône pleine (pas de tri par case),
+  // par-dessus les autres bornes qui, elles, s'assombrissent (comme ABRP)
+  function addRouteChargerLayer() {
+    if (!map.getSource('rt-ch')) map.addSource('rt-ch', { type: 'geojson', data: rtChData });
+    if (!map.getLayer('rt-ch')) map.addLayer({ id: 'rt-ch', type: 'symbol', source: 'rt-ch',
+      layout: { 'icon-image': fullImg(selected || selBm ? 'chd' : 'ch'), 'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.85, 8, 0.95, 13, 1],
+        'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'sc'] } });
+  }
+  let rtChData = { type: 'FeatureCollection', features: [] };
+  map.on('style.load', addRouteChargerLayer);
+  for (const id of [...CH_LAYERS, 'rt-ch']) {
     map.on('click', id, e => {
       e.preventDefault();             // pas de désélection par le clic « carte vide » ci-dessous
       const st = byId.get(e.features[0].properties.id);
@@ -1241,6 +1251,7 @@ svg.i.sm { width: 18px; height: 18px; }
   function refresh() {
     store.set('filters', filters);
     if (map.getSource('chargers')) map.getSource('chargers').setData(toGeoJSON(filtered()));
+    if (rt?.plan) updateRouteChargers();
     if (current === 'chargers') renderCards();
     if (selected) renderStation();
     if (!sheets.filter.classList.contains('hidden')) renderFilters();
@@ -1296,7 +1307,8 @@ svg.i.sm { width: 18px; height: 18px; }
       properties: { a: avail(selected), k: isFast(selected) ? 'fast' : 'ac' } }] : [] };
   }
   function dimOthers() {
-    const pre = selected || selBm ? 'chd' : 'ch';      // station ou favori sélectionné : le reste s'assombrit
+    const pre = selected || selBm || rtChData.features.length ? 'chd' : 'ch';   // station, favori sélectionné ou trajet planifié : le reste s'assombrit
+    map.getLayer('rt-ch') && map.setLayoutProperty('rt-ch', 'icon-image', fullImg(selected || selBm ? 'chd' : 'ch'));
     map.getLayer('bookmarks') && map.setLayoutProperty('bookmarks', 'icon-image', ['concat', selected || selBm ? 'bmd-' : 'bm-', ['get', 'k']]);
     if (dimOthers.pre === pre) return;
     dimOthers.pre = pre;
@@ -2041,6 +2053,7 @@ svg.i.sm { width: 18px; height: 18px; }
     const P = rt?.plan, alts = P && !P.busy && !rtDrag && !oldLegs && mainLegs ? P.vars.map((v, k) => k !== P.sel && line(geom(v.legs), 'alt', k)).filter(Boolean) : [];
     rtData = FC([...alts, oldLegs && line(geom(oldLegs), 'old'), mainLegs && line(geom(mainLegs), 'main')].filter(Boolean));
     map.getSource('rt')?.setData(rtData);
+    lineStyle();
     placeLabel(mainLegs && !oldLegs ? geom(mainLegs) : null);
     placeAltTags(alts.length ? mainLegs : null);
   }
@@ -2058,7 +2071,22 @@ svg.i.sm { width: 18px; height: 18px; }
     lay('rt-casing', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(5, 8), 'line-opacity': .9 });
     lay('rt-line', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#7fb2ff' : '#5b9cf2', 'line-width': w(3, 5) });
     lay('rt-hit', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
+    lineStyle.on = null; lineStyle();
   });
+  // tracé estimé : fin et bleu clair ; trajet planifié : tracé choisi épais et bleu soutenu, variantes plus visibles (comme ABRP)
+  function lineStyle() {
+    const on = !!rt?.plan, night = mode() === 'night';
+    if (lineStyle.on === on || !map.getLayer('rt-line')) return;
+    lineStyle.on = on;
+    const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 13, b], P = (id, k, v) => map.setPaintProperty(id, k, v);
+    P('rt-line', 'line-color', on ? (night ? '#5f9dff' : '#1f6fe5') : (night ? '#7fb2ff' : '#5b9cf2'));
+    P('rt-line', 'line-width', on ? w(4.5, 8) : w(3, 5));
+    P('rt-casing', 'line-width', on ? w(7.5, 11.5) : w(5, 8));
+    P('rt-casing', 'line-opacity', on ? 1 : .9);
+    P('rt-alt', 'line-color', night ? '#5479ad' : '#8db3ef');
+    P('rt-alt', 'line-width', on ? w(3.5, 6) : w(2.5, 4.5));
+    P('rt-alt-casing', 'line-width', on ? w(6, 9) : w(4.5, 7));
+  }
 
   // ----- Marqueurs : départ, étapes, arrivée, points de passage ; étiquette « Tracé estimé » -----
   function mk(cls) { const el = document.createElement('div'); el.className = 'rt-mk ' + cls; return el; }
@@ -2194,7 +2222,7 @@ svg.i.sm { width: 18px; height: 18px; }
   function endRoute(goHome = true) {
     clearMarkers(); showRecenter(false); placeAltTags(null); closeOv();
     sheets.route.classList.remove('planned', 'expanded'); $('#rtTitle').textContent = 'Destinations';
-    rt = null; rtDrag = null; setLines(null); hideTip();
+    rt = null; rtDrag = null; setLines(null); hideTip(); updateRouteChargers();
     if (goHome) openSheet('home');
   }
   $('#btnRtBack').addEventListener('click', () => rt?.plan ? leavePlanned() : endRoute());
@@ -2560,7 +2588,7 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   function leavePlanned() {
     if (!rt) return;
-    rt.plan = null; rt.seq++; closeOv();
+    rt.plan = null; rt.seq++; closeOv(); updateRouteChargers();
     sheets.route.classList.remove('planned', 'expanded', 'collapsed'); $('#rtTitle').textContent = 'Destinations';
     setLines(rt.legs); placePoints(); renderRoute(); fitRoute();
   }
@@ -2574,7 +2602,7 @@ svg.i.sm { width: 18px; height: 18px; }
   function applyVar(k, { fit = false, scroll = true } = {}) {
     const P = rt?.plan; if (!P || !P.vars[k]) return;
     P.sel = k; rt.legs = P.vars[k].legs.slice();
-    setLines(rt.legs); placePoints(); renderPlan({ scroll });
+    setLines(rt.legs); placePoints(); renderPlan({ scroll }); updateRouteChargers();
     if (fit) fitRoute(); else if (!sheets.route.classList.contains('expanded') && !routeVisible()) fitRoute();
     if (current === 'chargers' && chMode?.route) renderCards();
   }
@@ -2785,6 +2813,13 @@ svg.i.sm { width: 18px; height: 18px; }
     const b = e.target.closest('[data-var]'); if (!b) return;
     navigator.vibrate?.(15); applyVar(+b.dataset.var); renderVars(); setTimeout(closeOv, 250);
   });
+
+  // bornes le long du tracé choisi sur la carte (vide hors trajet planifié)
+  function updateRouteChargers() {
+    const on = !!(rt?.plan?.vars?.length && !rt.plan.busy && stations.length);
+    rtChData = on ? toGeoJSON(alongRoute().map(x => x.s)) : { type: 'FeatureCollection', features: [] };
+    map.getSource('rt-ch')?.setData(rtChData); dimOthers();
+  }
 
   // ----- Bornes sur le trajet -----
   $('#btnPlChargers').addEventListener('click', () => { if (!rt?.plan?.vars.length) return; chMode = { route: true }; openSheet('chargers'); });

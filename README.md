@@ -115,6 +115,9 @@ Pas encore de véhicule : ni consommation ni % de batterie.
   passer par une autoroute à péage ; il est alors marqué « Péages » et la variante choisie par défaut
   est la plus rapide qui respecte les options.
 - **À la souris** : glisser le carrousel, la molette ou les points du pager changent de variante.
+- **Sur la carte** : tracé choisi épais et bleu soutenu, variantes en bleu clair plus large ; les bornes
+  rapides à moins de 5 km du tracé choisi sont toutes affichées en icône pleine (couche `rt-ch`),
+  les autres s'assombrissent.
 - **Fiche repliée** : une carte par variante (durée, distance, arrivée, route principale) ;
   glisser la carte = changer de variante. Sur la carte, la variante choisie en bleu, les autres en
   bleu clair avec une bulle d'écart relative à la variante choisie (« −8 min · Le plus rapide »,
