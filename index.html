@@ -1155,8 +1155,12 @@ svg.i.sm { width: 18px; height: 18px; }
       searchCtl?.abort(); searchCtl = new AbortController();
       const c = me ? { lat: me.lat, lng: me.lng } : map.getCenter();
       const km = x => Math.hypot((x.lon - c.lng) * 111 * Math.cos(c.lat * Math.PI / 180), (x.lat - c.lat) * 111);
-      // numéro de rue tapé (« 12 », « 12 bis »), hors code postal à 5 chiffres
-      const num = (text.match(/(?:^|\s)(\d{1,4})(?:\s?(?:bis|ter|quater|[a-d]))?(?=\s|,|$)/i) || [])[1];
+      // numéro de rue tapé avec son suffixe (« 12 », « 2a », « 12 bis »), hors code postal à 5 chiffres
+      const numTok = (text.match(/(?:^|\s)(\d{1,4}\s?(?:bis|ter|quater|[a-z])?)(?=\s|,|$)/i) || [])[1];
+      const hnKey = h => String(h || '').toLowerCase().replace(/\s+/g, '');
+      const num = numTok && hnKey(numTok);
+      // autres mots significatifs (rue, commune…) qui doivent tous se retrouver dans le résultat
+      const words = fold(numTok ? text.replace(numTok, ' ') : text).split(/[\s,'’-]+/).filter(w => w.length > 2 && !/^\d{5}$/.test(w));
       let photon = [];
       try {
         const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lang=fr&limit=15&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
@@ -1178,7 +1182,10 @@ svg.i.sm { width: 18px; height: 18px; }
       let items = near.length >= 3 ? near : match;
       // Repli sur la Base Adresse Nationale (Géoplateforme IGN) quand Photon n'a pas l'adresse exacte :
       // un numéro tapé qu'aucun résultat Photon ne porte, aucun résultat, ou Photon injoignable.
-      const exact = num ? photon.some(x => parseInt(x.hn, 10) === +num) : match.length > 0 && match !== photon;
+      // adresse trouvée = même numéro (suffixe compris) ET tous les mots tapés présents dans le libellé
+      // (« 2a Rue des Jardins » à Schnersheim ne vaut pas pour « … Mittelhausbergen »)
+      const exact = num ? photon.some(x => hnKey(x.hn) === num && words.every(w => fold(x.label).includes(w)))
+        : match.length > 0 && match !== photon;
       if (!exact && text.length >= 3) {
         try {
           const r = await fetch(`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(text)}&limit=5&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
