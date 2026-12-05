@@ -940,6 +940,18 @@ svg.i.sm { width: 18px; height: 18px; }
   const TIERS = { 1: { d: 7, bolts: 0 }, 2: { d: 9, bolts: 0 }, 3: { d: 19, bolts: 1 }, 4: { d: 21, bolts: 1 } };
   const DOT = { d: 9, bolts: 0 };           // station rapide affichée en simple point
   const BOLT = new Path2D('M13 2 4 14h7l-1 8 9-12h-7z');   // viewBox 24×24
+  // icônes atténuées (une station ou un favori est sélectionné) : on les fond dans le fond de carte affiché
+  // (couleur du calque « background » du style en cours : jour / nuit, Standard / Carto) au lieu de les noircir
+  function mapBg() {
+    let c = null;
+    try { c = map.getStyle().layers.find(l => l.type === 'background')?.paint?.['background-color']; } catch (e) {}
+    return typeof c === 'string' ? c : mode() === 'night' ? '#296868' : '#d7e7c4';
+  }
+  function veil(g, n) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-atop';      // seulement sur l'icône : elle reste opaque
+    g.globalAlpha = 0.68; g.fillStyle = mapBg(); g.fillRect(0, 0, n, n); g.globalAlpha = 1;
+  }
   function chargerIcon({ d, bolts }, bg, ring, dim = false) {
     const s = 2, n = d * s, c = document.createElement('canvas'); c.width = c.height = n;
     const g = c.getContext('2d'), rw = (bolts ? 1.3 : 1) * s;      // liseré fin
@@ -951,11 +963,7 @@ svg.i.sm { width: 18px; height: 18px; }
       g.fillStyle = 'rgba(8, 22, 16, 0.82)';
       g.translate(n/2 - 11.5*k, n/2 - 12*k); g.scale(k, k); g.fill(BOLT);
     }
-    if (dim) {   // variante assombrie (station non sélectionnée) : voile sombre opaque, pas de transparence
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalCompositeOperation = 'source-atop';
-      g.fillStyle = 'rgba(16, 24, 24, 0.62)'; g.fillRect(0, 0, n, n);
-    }
+    if (dim) veil(g, n);   // variante atténuée (station non sélectionnée) : voile couleur du fond de carte, pas de transparence
     return { width: n, height: n, data: g.getImageData(0, 0, n, n).data };
   }
 
@@ -1833,7 +1841,7 @@ svg.i.sm { width: 18px; height: 18px; }
     const k = (n - 2 * ring) / 24 * 0.62;
     g.save(); g.translate(n/2 - 12*k, n/2 - 12*k); g.scale(k, k);
     g.strokeStyle = '#ffffff'; g.lineWidth = 2.6; g.lineJoin = g.lineCap = 'round'; g.stroke(new Path2D(BM_ICONS[key][1])); g.restore();
-    if (dim) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(16, 24, 24, 0.62)'; g.fillRect(0, 0, n, n); }
+    if (dim) veil(g, n);
     return { width: n, height: n, data: g.getImageData(0, 0, n, n).data };
   }
   var selBm = null;
