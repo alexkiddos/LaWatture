@@ -35,6 +35,7 @@
   --free: #45b449;
   --busy: #e5484d;
   --grey-dot: #9aa3a5;
+  --bm: #4a4ee0;          /* bleu des favoris */
 }
 [data-theme="night"] {
   --sheet: #1d1f1f;
@@ -55,6 +56,7 @@
   --map-shadow: 0 2px 12px rgba(0,0,0,.45);
   --scrim: rgba(0,0,0,.35);
   --grey-dot: #7b8485;
+  --bm: #6d70ff;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -293,6 +295,20 @@ svg.i.sm { width: 18px; height: 18px; }
 .wide-btn.primary { background: var(--accent); color: var(--accent-text); }
 .wide-btn.danger { color: var(--busy); }
 .bm-empty { color: var(--text-2); text-align: center; padding: 18px 8px; font-size: 15px; }
+/* fiche d'un favori touché sur la carte */
+#sheetBmPlace .bp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+#sheetBmPlace .bp-head .bp-ic { flex: none; width: 26px; height: 26px; color: var(--bm); }
+#sheetBmPlace .bp-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-btn.secondary { background: var(--btn); color: var(--text); }
+.bp-label { font-size: 15px; color: var(--text-2); margin: 18px 2px 4px; }
+.bp-addr { font-size: 17px; line-height: 1.35; margin: 0 2px; }
+.link-btn { display: block; margin: 16px auto 0; padding: 10px 16px; font-size: 17px; font-weight: 500; color: var(--text); }
+.link-btn.danger { color: var(--busy); }
+/* confirmation de suppression */
+#sheetBmDelete { z-index: 15; }
+#sheetBmDelete .sheet-head { grid-template-columns: 52px 1fr 52px; }
+#scrim.on.bmdel { z-index: 14; }
+.danger-btn { width: 100%; height: 54px; border-radius: 27px; background: #ff3b4e; color: #fff; font-size: 17px; font-weight: 500; }
 /* éditeur d'un favori : feuille posée par-dessus la liste, qui reste visible assombrie */
 #sheetBookmark { z-index: 13; max-height: 88dvh; }
 #scrim.on.bm { z-index: 12; }
@@ -503,7 +519,7 @@ svg.i.sm { width: 18px; height: 18px; }
 <section class="sheet hidden" id="sheetBookmark">
   <div class="handle-zone"><div class="handle"></div></div>
   <div class="sheet-head">
-    <button class="sq-btn" id="btnBmCancel" aria-label="Annuler"><svg class="i"><use href="#i-x"/></svg></button>
+    <span></span>
     <h2 id="bmTitle">Nouveau favori</h2>
     <button class="sq-btn ok" id="btnBmSave" aria-label="Enregistrer"><svg class="i"><use href="#i-check"/></svg></button>
   </div>
@@ -513,11 +529,34 @@ svg.i.sm { width: 18px; height: 18px; }
     <input class="bm-input" id="bmName" type="text" maxlength="60" autocomplete="off" enterkeyhint="done">
     <div class="bm-label">Adresse</div>
     <button class="bm-input" id="bmAddr" type="button"></button>
-    <div class="bm-actions" id="bmActions">
-      <button class="wide-btn primary" id="btnBmGo">Y aller</button>
-      <button class="wide-btn danger" id="btnBmDel">Supprimer</button>
-    </div>
+    <button class="link-btn danger" id="btnBmDel">Supprimer le favori</button>
   </div>
+</section>
+
+<!-- Favori touché sur la carte -->
+<section class="sheet hidden" id="sheetBmPlace">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="bp-head">
+    <svg class="i bp-ic" id="bpIcon"><use href="#i-bm-heart"/></svg>
+    <h2 id="bpName"></h2>
+    <button class="sq-btn" data-close aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <button class="nav-btn secondary" id="btnBpNav"><svg class="i"><use href="#i-nav"/></svg>Itinéraire</button>
+  <div class="bp-label">Adresse</div>
+  <div class="bp-addr" id="bpAddr"></div>
+  <button class="link-btn" id="btnBpEdit">Modifier le favori</button>
+</section>
+
+<!-- Confirmation : supprimer un favori -->
+<section class="sheet hidden" id="sheetBmDelete">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head">
+    <button class="sq-btn" id="btnBdClose" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
+    <h2>Supprimer le favori ?</h2>
+    <span></span>
+  </div>
+  <button class="danger-btn" id="btnBdYes">Supprimer le favori</button>
+  <button class="link-btn" id="btnBdNo">Annuler</button>
 </section>
 
 <!-- Filtres -->
@@ -758,7 +797,7 @@ svg.i.sm { width: 18px; height: 18px; }
       map.addLayer({
         id, type: 'symbol', source: 'chargers', minzoom: z, ...(last ? {} : { maxzoom: z + 1, filter: ['any', icon, dot] }),
         layout: {
-          'icon-image': layerImage(z, selected ? 'chd' : 'ch'),
+          'icon-image': layerImage(z, selected || selBm ? 'chd' : 'ch'),
           'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.85, 8, 0.95, 13, 1],
           'icon-allow-overlap': true, 'icon-ignore-placement': true,
           'symbol-sort-key': ['get', 'sc'],      // la mieux classée dessinée au-dessus
@@ -998,7 +1037,8 @@ svg.i.sm { width: 18px; height: 18px; }
       properties: { a: avail(selected), k: isFast(selected) ? 'fast' : 'ac' } }] : [] };
   }
   function dimOthers() {
-    const pre = selected ? 'chd' : 'ch';
+    const pre = selected || selBm ? 'chd' : 'ch';      // station ou favori sélectionné : le reste s'assombrit
+    map.getLayer('bookmarks') && map.setLayoutProperty('bookmarks', 'icon-image', ['concat', selected || selBm ? 'bmd-' : 'bm-', ['get', 'k']]);
     if (dimOthers.pre === pre) return;
     dimOthers.pre = pre;
     CH_LAYERS.forEach((id, z) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'icon-image', layerImage(z, pre)); });
@@ -1026,7 +1066,7 @@ svg.i.sm { width: 18px; height: 18px; }
     map.getSource(SEL_SRC)?.setData(selGeoJSON());
   }
   // toucher la carte ailleurs que sur une station : on referme la fiche
-  map.on('click', e => { if (!e.defaultPrevented && current === 'station') closeAll(); });
+  map.on('click', e => { if (!e.defaultPrevented && (current === 'station' || current === 'bmplace')) closeAll(); });
   $('#btnNav').addEventListener('click', () => {
     if (!selected) return;
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lon}&travelmode=driving`, '_blank', 'noopener');
@@ -1077,7 +1117,7 @@ svg.i.sm { width: 18px; height: 18px; }
 
   // ---------- Feuilles ----------
   const sheets = { home: $('#sheetHome'), options: $('#sheetOptions'), chargers: $('#sheetChargers'), filter: $('#sheetFilter'), station: $('#sheetStation'),
-    bookmarks: $('#sheetBookmarks'), bookmark: $('#sheetBookmark') };
+    bookmarks: $('#sheetBookmarks'), bmplace: $('#sheetBmPlace') };
   let current = 'home';
   const sheetH = () => sheets[current].offsetHeight || 0;
   // hauteur de la feuille visible (sert à placer le bouton « i » juste au-dessus)
@@ -1089,6 +1129,7 @@ svg.i.sm { width: 18px; height: 18px; }
     for (const [k, el] of Object.entries(sheets)) el.classList.toggle('hidden', k !== name);
     current = name;
     if (name !== 'station') clearSelection();
+    if (name !== 'bmplace') clearBmSelection();
     closeShare();
     $('#scrim').classList.toggle('on', name === 'options');
     $('#btnChargers').classList.toggle('on', name === 'chargers');
@@ -1417,7 +1458,7 @@ svg.i.sm { width: 18px; height: 18px; }
   function openEditor(b, isNew = false) {
     if (!b) return;
     draft = { ...b, icon: iconOf(b), isNew };
-    if (current !== 'bookmarks') openSheet('bookmarks');
+    if (current !== 'bookmarks' && current !== 'bmplace') openSheet('bookmarks');
     renderEditor();
     $('#sheetBookmark').classList.remove('hidden');
     $('#scrim').classList.add('on', 'bm');
@@ -1434,17 +1475,17 @@ svg.i.sm { width: 18px; height: 18px; }
       `<button class="${k === draft.icon ? 'on' : ''}" data-icon="${k}" aria-label="${t}" title="${t}"><svg class="i"><use href="#i-bm-${k}"/></svg></button>`).join('');
     $('#bmName').value = fixed ? bmName(draft) : draft.name; $('#bmName').disabled = fixed;
     $('#bmAddr').textContent = draft.label;
-    $('#bmActions').hidden = draft.isNew;
+    $('#btnBmDel').hidden = draft.isNew;
   }
   $('#bmIcons').addEventListener('click', e => { const b = e.target.closest('[data-icon]'); if (b) { draft.icon = b.dataset.icon; renderEditor(); } });
   $('#bmName').addEventListener('input', e => { if (draft) draft.name = e.target.value; });
   $('#bmName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
-  $('#btnBmCancel').addEventListener('click', closeEditor);
   $('#scrim').addEventListener('click', e => { if ($('#scrim').classList.contains('bm')) { e.stopImmediatePropagation(); closeEditor(); } }, true);
   $('#btnBmSave').addEventListener('click', () => {
     const d = draft; if (!d) return;
     const { isNew, ...b } = d; b.name = (b.name || '').trim() || b.label.split(',')[0];
     upsertBookmark(b); closeEditor(); toast(isNew ? 'Favori ajouté' : 'Favori enregistré');
+    if (current === 'bmplace' && selBm && selBm.id === b.id) selectBookmark(b);
   });
   // adresse : on repasse par la recherche, puis on revient dans l'éditeur avec le brouillon
   $('#bmAddr').addEventListener('click', () => {
@@ -1452,9 +1493,20 @@ svg.i.sm { width: 18px; height: 18px; }
     pickAddress(`Adresse : ${d.kind !== 'other' ? bmName(d) : d.name || 'favori'}`,
       x => openEditor({ ...d, label: x.label, lon: x.lon, lat: x.lat, name: d.kind === 'other' && d.name ? d.name : x.label }, d.isNew), 'bookmarks');
   });
-  $('#btnBmGo').addEventListener('click', () => { const d = draft; closeEditor(); openSheet('home'); goTo(d); });
+  // « Supprimer le favori » : feuille de confirmation par-dessus l'éditeur
+  let delTarget = null;
+  function closeDelete() { delTarget = null; $('#sheetBmDelete').classList.add('hidden'); $('#scrim').classList.remove('bmdel'); }
   $('#btnBmDel').addEventListener('click', () => {
-    const d = draft; closeEditor(); saveBookmarks(bookmarks().filter(x => x.id !== d.id)); toast(`${bmName(d)} supprimé`);
+    delTarget = draft; $('#sheetBmDelete').classList.remove('hidden'); $('#scrim').classList.add('on', 'bmdel');
+  });
+  $('#btnBdClose').addEventListener('click', closeDelete);
+  $('#btnBdNo').addEventListener('click', closeDelete);
+  $('#scrim').addEventListener('click', e => { if ($('#scrim').classList.contains('bmdel')) { e.stopImmediatePropagation(); closeDelete(); } }, true);
+  $('#btnBdYes').addEventListener('click', () => {
+    const d = delTarget; if (!d) return;
+    closeDelete(); closeEditor();
+    saveBookmarks(bookmarks().filter(x => x.id !== d.id)); toast(`${bmName(d)} supprimé`);
+    if (current === 'bmplace') closeAll();
   });
   $('#btnBmAdd').addEventListener('click', () => pickAddress('Choisir l\'adresse du favori',
     x => openEditor({ id: 'b' + Date.now().toString(36), kind: 'other', icon: 'heart', name: x.label, label: x.label, lon: x.lon, lat: x.lat }, true), 'bookmarks'));
@@ -1471,31 +1523,57 @@ svg.i.sm { width: 18px; height: 18px; }
       x => { upsertBookmark({ id: k, kind: k, icon: k, ...x }); toast(`${BM_NAMES[k]} enregistré`); });
   }));
 
-  // Favoris sur la carte (si l'interrupteur est activé) : pastille blanche + pictogramme bleu
-  function bmIcon(key) {
-    const s = 2, n = 30 * s, c = document.createElement('canvas'); c.width = c.height = n;
-    const g = c.getContext('2d');
-    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.arc(n/2, n/2 + s, n/2 - s, 0, Math.PI*2); g.fill();
-    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(n/2, n/2, n/2 - s, 0, Math.PI*2); g.fill();
-    g.strokeStyle = '#1a73e8'; g.lineWidth = 2; g.lineJoin = g.lineCap = 'round';
-    const k = 0.72 * s; g.translate(n/2 - 12*k, n/2 - 12*k); g.scale(k, k); g.stroke(new Path2D(BM_ICONS[key][1]));
+  // Favoris sur la carte (si l'interrupteur est activé) : petite pastille bleue, pictogramme blanc.
+  // Touché : la pastille grossit avec un anneau blanc, le reste de la carte s'assombrit, fiche en bas.
+  const BM_BLUE = '#4a4ee0';
+  function bmIcon(key, { d = 20, sel = false, dim = false } = {}) {
+    const s = 2, n = d * s, c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d'), ring = sel ? 3.5 * s : 1.2 * s;
+    if (sel) { g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(n/2, n/2 + s, n/2 - s, 0, Math.PI*2); g.fill(); }
+    g.fillStyle = sel ? '#ffffff' : 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(n/2, n/2, n/2 - (sel ? s : 0), 0, Math.PI*2); g.fill();
+    g.fillStyle = BM_BLUE; g.beginPath(); g.arc(n/2, n/2, n/2 - ring - (sel ? s : 0), 0, Math.PI*2); g.fill();
+    const k = (n - 2 * ring) / 24 * 0.62;
+    g.save(); g.translate(n/2 - 12*k, n/2 - 12*k); g.scale(k, k);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2.6; g.lineJoin = g.lineCap = 'round'; g.stroke(new Path2D(BM_ICONS[key][1])); g.restore();
+    if (dim) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(16, 24, 24, 0.62)'; g.fillRect(0, 0, n, n); }
     return { width: n, height: n, data: g.getImageData(0, 0, n, n).data };
   }
+  let selBm = null;
   function bmGeoJSON() {
     const show = store.get('bmShow', false);
-    return { type: 'FeatureCollection', features: show ? bookmarks().map(b => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [b.lon, b.lat] },
-      properties: { id: b.id, k: iconOf(b) } })) : [] };
+    return { type: 'FeatureCollection', features: bookmarks().filter(b => show || (selBm && b.id === selBm.id))
+      .filter(b => !(selBm && b.id === selBm.id))
+      .map(b => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [b.lon, b.lat] }, properties: { id: b.id, k: iconOf(b) } })) };
   }
-  function updateBookmarkLayer() { map.getSource('bookmarks')?.setData(bmGeoJSON()); }
+  const bmSelGeoJSON = () => ({ type: 'FeatureCollection', features: selBm ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: [selBm.lon, selBm.lat] }, properties: { k: iconOf(selBm) } }] : [] });
+  function updateBookmarkLayer() { map.getSource('bookmarks')?.setData(bmGeoJSON()); map.getSource('bm-sel')?.setData(bmSelGeoJSON()); }
   map.on('style.load', () => {
-    for (const k of Object.keys(BM_ICONS)) { if (map.hasImage('bm-' + k)) map.removeImage('bm-' + k); map.addImage('bm-' + k, bmIcon(k), { pixelRatio: 2 }); }
+    for (const k of Object.keys(BM_ICONS)) for (const [pre, o] of [['bm-', {}], ['bmd-', { dim: true }], ['bms-', { d: 34, sel: true }]]) {
+      if (map.hasImage(pre + k)) map.removeImage(pre + k); map.addImage(pre + k, bmIcon(k, o), { pixelRatio: 2 });
+    }
     if (!map.getSource('bookmarks')) map.addSource('bookmarks', { type: 'geojson', data: bmGeoJSON() });
     if (!map.getLayer('bookmarks')) map.addLayer({ id: 'bookmarks', type: 'symbol', source: 'bookmarks',
-      layout: { 'icon-image': ['concat', 'bm-', ['get', 'k']], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+      layout: { 'icon-image': ['concat', selected || selBm ? 'bmd-' : 'bm-', ['get', 'k']], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+    if (!map.getSource('bm-sel')) map.addSource('bm-sel', { type: 'geojson', data: bmSelGeoJSON() });
+    if (!map.getLayer('bm-sel')) map.addLayer({ id: 'bm-sel', type: 'symbol', source: 'bm-sel',
+      layout: { 'icon-image': ['concat', 'bms-', ['get', 'k']], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
   });
-  map.on('click', 'bookmarks', e => { e.preventDefault(); const b = bookmarks().find(x => x.id === e.features[0].properties.id); if (b) { openSheet('home'); goTo(b); } });
+  function selectBookmark(b) {
+    selBm = b;
+    openSheet('bmplace');
+    $('#bpIcon').innerHTML = `<use href="#i-bm-${iconOf(b)}"/>`;
+    $('#bpName').textContent = bmName(b);
+    $('#bpAddr').textContent = b.label;
+    updateBookmarkLayer(); dimOthers();
+    requestAnimationFrame(() => map.easeTo({ center: [b.lon, b.lat], padding: { top: 80, bottom: sheetH(), left: 0, right: 0 }, duration: 450 }));
+  }
+  function clearBmSelection() { if (!selBm) return; selBm = null; updateBookmarkLayer(); dimOthers(); }
+  map.on('click', 'bookmarks', e => { e.preventDefault(); const b = bookmarks().find(x => x.id === e.features[0].properties.id); if (b) selectBookmark(b); });
+  map.on('click', 'bm-sel', e => e.preventDefault());
   map.on('mouseenter', 'bookmarks', () => map.getCanvas().style.cursor = 'pointer');
   map.on('mouseleave', 'bookmarks', () => map.getCanvas().style.cursor = '');
+  $('#btnBpNav').addEventListener('click', () => { if (selBm) window.open(`https://www.google.com/maps/dir/?api=1&destination=${selBm.lat},${selBm.lon}&travelmode=driving`, '_blank', 'noopener'); });
+  $('#btnBpEdit').addEventListener('click', () => { if (selBm) openEditor(selBm); });
   renderBookmarks();
 })();
 </script>
