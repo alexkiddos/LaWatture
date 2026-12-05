@@ -482,6 +482,21 @@ svg.i.sm { width: 18px; height: 18px; }
   });
   map.touchZoomRotate.disableRotation();
   map.on('moveend', () => store.set('view', { center: map.getCenter().toArray(), zoom: map.getZoom() }));
+  // Perte du contexte graphique (WebGL) : sur mobile, le système le reprend quand on quitte
+  // le navigateur. MapLibre 4 restaure mal ses données déjà chargées (fond ou icônes qui
+  // disparaissent) : à la restauration, on reconstruit entièrement le style. Si le contexte
+  // n'est toujours pas revenu 2 s après le retour dans l'appli, on recharge la page
+  // (la vue est conservée dans le navigateur).
+  let glLost = false;
+  map.on('webglcontextlost', () => { glLost = true; });
+  map.on('webglcontextrestored', () => {
+    glLost = false;
+    currentStyle = styleUrl();
+    map.setStyle(currentStyle, { diff: false });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') setTimeout(() => { if (glLost && document.visibilityState === 'visible') location.reload(); }, 2000);
+  });
   applyTheme(false);
 
   // ---------- Icônes de bornes ----------
