@@ -1025,6 +1025,11 @@ svg.i.sm { width: 18px; height: 18px; }
     return z === Z_ALL ? fullImg(pre) : z < bz ? dotImg(pre) : ['case', icon, fullImg(pre), dotImg(pre)];
   }
   const CH_LAYERS = [];
+  // taille des bornes : plus petites hors du tracé quand un trajet est planifié (les bornes du tracé restent en grand)
+  const CH_SIZE = ['interpolate', ['linear'], ['zoom'], 4, 0.85, 8, 0.95, 13, 1];
+  const chSize = () => rtChIds.size ? ['interpolate', ['linear'], ['zoom'], 4, 0.5, 8, 0.58, 13, 0.7] : CH_SIZE;
+  let rtChIds = new Set();                 // bornes le long du tracé choisi : retirées du calque normal
+  const baseList = () => rtChIds.size ? filtered().filter(s => !rtChIds.has(s.id)) : filtered();
   for (let z = 0; z <= Z_ALL; z++) CH_LAYERS.push('chargers-z' + z);
   function addChargerLayers() {
     const night = mode() === 'night';
@@ -1036,7 +1041,7 @@ svg.i.sm { width: 18px; height: 18px; }
           if (map.hasImage(id)) map.removeImage(id);
           map.addImage(id, chargerIcon(spec, bg, ring, dim), { pixelRatio: 2 });
         }
-    if (!map.getSource('chargers')) map.addSource('chargers', { type: 'geojson', data: toGeoJSON(filtered()) });
+    if (!map.getSource('chargers')) map.addSource('chargers', { type: 'geojson', data: toGeoJSON(baseList()) });
     for (let z = 0; z <= Z_ALL; z++) {
       const id = 'chargers-z' + z;
       if (map.getLayer(id)) continue;
@@ -1046,7 +1051,7 @@ svg.i.sm { width: 18px; height: 18px; }
         id, type: 'symbol', source: 'chargers', minzoom: z, ...(last ? {} : { maxzoom: z + 1, filter: ['any', icon, dot] }),
         layout: {
           'icon-image': layerImage(z, selected || selBm ? 'chd' : 'ch'),
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.85, 8, 0.95, 13, 1],
+          'icon-size': chSize(),
           'icon-allow-overlap': true, 'icon-ignore-placement': true,
           'symbol-sort-key': ['get', 'sc'],      // la mieux classée dessinée au-dessus
         },
@@ -1260,8 +1265,8 @@ svg.i.sm { width: 18px; height: 18px; }
 
   function refresh() {
     store.set('filters', filters);
-    if (map.getSource('chargers')) map.getSource('chargers').setData(toGeoJSON(filtered()));
     if (rt?.plan) updateRouteChargers();
+    else if (map.getSource('chargers')) map.getSource('chargers').setData(toGeoJSON(baseList()));
     if (current === 'chargers') renderCards();
     if (selected) renderStation();
     if (!sheets.filter.classList.contains('hidden')) renderFilters();
@@ -1317,7 +1322,7 @@ svg.i.sm { width: 18px; height: 18px; }
       properties: { a: avail(selected), k: isFast(selected) ? 'fast' : 'ac' } }] : [] };
   }
   function dimOthers() {
-    const pre = selected || selBm || rtChData.features.length ? 'chd' : 'ch';   // station, favori sélectionné ou trajet planifié : le reste s'assombrit
+    const pre = selected || selBm ? 'chd' : 'ch';      // station ou favori sélectionné : le reste s'assombrit
     RT_CH_LAYERS.forEach((id, z) => map.getLayer(id) && map.setLayoutProperty(id, 'icon-image', layerImage(z, selected || selBm ? 'chd' : 'ch', RT_CH.boltZoom)));
     map.getLayer('bookmarks') && map.setLayoutProperty('bookmarks', 'icon-image', ['concat', selected || selBm ? 'bmd-' : 'bm-', ['get', 'k']]);
     if (dimOthers.pre === pre) return;
@@ -2827,8 +2832,12 @@ svg.i.sm { width: 18px; height: 18px; }
   // bornes le long du tracé choisi sur la carte (vide hors trajet planifié)
   function updateRouteChargers() {
     const on = !!(rt?.plan?.vars?.length && !rt.plan.busy && stations.length);
-    rtChData = on ? toGeoJSON(alongRoute().map(x => x.s), RT_CH) : { type: 'FeatureCollection', features: [] };
-    map.getSource('rt-ch')?.setData(rtChData); dimOthers();
+    const list = on ? alongRoute().map(x => x.s) : [];
+    const had = rtChIds.size > 0; rtChIds = new Set(list.map(s => s.id));
+    rtChData = on ? toGeoJSON(list, RT_CH) : { type: 'FeatureCollection', features: [] };
+    map.getSource('rt-ch')?.setData(rtChData);
+    map.getSource('chargers')?.setData(toGeoJSON(baseList()));
+    if (had !== rtChIds.size > 0) CH_LAYERS.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'icon-size', chSize()));
   }
 
   // ----- Bornes sur le trajet -----

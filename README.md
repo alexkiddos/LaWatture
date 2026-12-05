@@ -116,8 +116,8 @@ Pas encore de véhicule : ni consommation ni % de batterie.
   est la plus rapide qui respecte les options.
 - **À la souris** : glisser le carrousel, la molette ou les points du pager changent de variante.
 - **Sur la carte** : tracé choisi épais et bleu soutenu, variantes en bleu clair plus large ; les bornes
-  rapides à moins de 5 km du tracé choisi passent par-dessus (couches `rt-chargers-z*`), les autres
-  s'assombrissent. Même hiérarchie que la carte (une icône par case, quelques points, le reste masqué)
+  rapides à moins de 5 km du tracé choisi passent par-dessus (couches `rt-chargers-z*`) ; les autres gardent
+  leurs couleurs mais s'affichent plus petites. Même hiérarchie que la carte (une icône par case, quelques points, le reste masqué)
   avec des cases plus grandes (`RT_CH` : 80 px, 3 points) et des icônes dès le zoom 6, pour laisser
   voir le tracé ; elles se densifient en zoomant.
 - **Fiche repliée** : une carte par variante (durée, distance, arrivée, route principale) ;
