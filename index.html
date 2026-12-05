@@ -154,7 +154,12 @@ svg.i.sm { width: 18px; height: 18px; }
 .result .lbl { font-size: 17px; line-height: 1.35; }
 .saved-title { display: none; font-size: 17px; margin: 14px 2px 0; text-align: left; }
 #sheetHome.searching.q-empty .saved-title { display: block; }
-#sheetHome.searching .chips { padding-top: 10px; }
+/* seule la liste se réduit (et défile) quand le clavier réduit la page ; l'en-tête garde sa taille */
+#sheetHome.searching > *, #sheetHome.searching .collapsible > :not(.results-wrap) { flex: none; }
+/* les 3 puces se partagent la largeur au lieu de déborder */
+#sheetHome.searching .chips { padding: 10px 0 2px; margin: 0; overflow: visible; }
+#sheetHome.searching .chip { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 8px; }
+#sheetHome.searching .chip svg { flex: none; }
 #sheetHome.searching [data-place="saved"] { display: none; }
 .result b { display: block; font-weight: 500; }
 .result small { color: var(--text-2); }
@@ -1146,8 +1151,12 @@ svg.i.sm { width: 18px; height: 18px; }
           seen.add(fold(lbl));
           all.push({ name, label: lbl, icon: placeIcon(p), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] });
         }
-        const match = all.filter(x => fold(x.label).includes(fold(text)));
-        const items = (match.length ? match : all).slice(0, 7);
+        // lieux à plus de 800 km écartés quand il y a des résultats plus proches (« Carentan Drive, Austin »)
+        const km = x => Math.hypot((x.lon - c.lng) * 111 * Math.cos(c.lat * Math.PI / 180), (x.lat - c.lat) * 111);
+        let match = all.filter(x => fold(x.label).includes(fold(text)));
+        if (!match.length) match = all;
+        const near = match.filter(x => km(x) < 800);
+        const items = (near.length >= 3 ? near : match).slice(0, 7);
         $('#results').innerHTML = items.map((x, i) => row(x.icon, x.label, `data-i="${i}"`, text)).join('')
           || '<div class="empty">Aucun résultat.</div>';
         $('#results').onclick = ev => { const b = ev.target.closest('[data-i]'); if (b) goTo(items[+b.dataset.i]); };
