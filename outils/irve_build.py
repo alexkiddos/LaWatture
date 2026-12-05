@@ -128,11 +128,127 @@ def coords(row, f):
 
 
 def address(s):
-    """Adresse sans code postal ni « France » : « 1 Rue X, 72650, Saint-Saturnin » -> « 1 Rue X, Saint-Saturnin »."""
+    """Adresse sans code postal ni « France », communes en majuscules remises en casse normale :
+    « 1 Rue X, 72650, SAINT-SATURNIN » -> « 1 Rue X, Saint-Saturnin »."""
     s = re.sub(r"\s*,?\s*\b(?:F-)?\d{5}\b\s*,?\s*", ", ", s or "")
     s = re.sub(r"(,\s*)?\bFrance\s*$", "", s, flags=re.I)
     s = re.sub(r"\s*,(\s*,)+", ",", s)
-    return re.sub(r"^[\s,]+|[\s,]+$", "", s).replace(" ,", ",")
+    s = re.sub(r"^[\s,]+|[\s,]+$", "", s).replace(" ,", ",")
+    parts = [p.strip() for p in s.split(",")]
+    parts = [p.title() if len(p) > 3 and p.upper() == p and re.search(r"[A-Z]{3}", p) else p for p in parts]
+    return ", ".join(p for p in parts if p)
+
+
+# ------------------------------------------------------ noms de réseau ----
+# Le champ nom_enseigne est saisi librement : numéros (« 603 »), noms de station (« Périers »),
+# noms de site (« Avranches - Burger King »). On retient pour chaque station le premier nom
+# « connu » parmi : morceaux de l'enseigne, préfixe du nom de station (« IZIVIA FAST - McDonald's
+# - Noyon »), nom le plus fréquent du même code opérateur (préfixe FRxxx des identifiants),
+# opérateur, aménageur. « Connu » = porté par au moins KNOWN_MIN stations dans toute la base.
+KNOWN_MIN = 5
+LEGAL = r"\b(gmbh|sas|sasu|sarl|s\.a\.s\.?|sa|ltd|bv|b\.v\.|ag|spa|france|fr)\b\.?"
+# Orthographes à unifier (clé normalisée -> nom affiché). Les sous-marques restent distinctes
+# (IZIVIA FAST, IZIVIA MAX, Izivia Express… ne sont pas ramenées à « IZIVIA »).
+ALIASES = {
+    "ionity": "Ionity", "tesla": "Tesla", "teslasupercharger": "Tesla",
+    "totalenergieschargerapide": "TotalEnergies", "totalenergies": "TotalEnergies",
+    "lidl": "Lidl", "aldi": "Aldi", "fastned": "Fastned", "electra": "Electra",
+    "bppulse": "bp pulse", "engievianeo": "ENGIE Vianeo", "powerdot": "Power Dot",
+    "freshmile": "Freshmile", "allego": "Allego", "atlante": "Atlante", "driveco": "Driveco",
+    "50five": "50five", "50fives": "50five", "izivia": "IZIVIA", "iziviafast": "IZIVIA FAST",
+    "iziviamax": "IZIVIA MAX", "iziviaexpress": "Izivia Express", "iziviaimpact": "IZIVIA Impact",
+    "leclerc": "E.Leclerc", "eleclerc": "E.Leclerc", "auchan": "Auchan", "systemeu": "Système U",
+    "carrefourenergies": "Carrefour Energies", "zunder": "Zunder", "eborn": "eborn",
+    "lesmousquetaires": "Les Mousquetaires", "intermarche": "Intermarché",
+}
+SPLIT = re.compile(r"\s+[-–—|/]\s+|\s*\|\s*")
+
+
+def norm(name):
+    import unicodedata
+    n = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]", "", n)
+
+
+def clean_net(part):
+    """Un morceau de nom -> nom de réseau plausible, ou '' s'il est inutilisable."""
+    p = re.sub(r"\s+", " ", part or "").strip(" .,;:-_*\"'")
+    if re.match(r"^FR[\*\s]?[A-Z0-9]{3}[\*\s]?[EPS]", p.upper()):     # identifiant d'itinérance
+        return ""
+    p = re.sub(r"^(r[ée]seau( de recharge)?( de| du| des)?|cpo)\s+", "", p, flags=re.I)
+    # coupe au premier identifiant (« 50five-S FR 19B91427 » -> « 50five-S »)
+    p = re.split(r"\s(?=\S*\d\S*\d\S*\d)\S{5,}", p)[0]
+    p = re.sub(LEGAL, "", p, flags=re.I)
+    p = re.sub(r"\s+", " ", p).strip(" .,;:-_*")
+    if (len(p) < 2 or not re.search(r"[A-Za-zÀ-ÿ]", p) or re.fullmatch(r"[\d\s#°.-]+", p)
+            or re.match(r"^FR[\*\s]?[A-Z0-9]{3}", p) or re.search(r"\b\d{5}\b", p)
+            or p.lower() in ("non concerné", "non concerne", "sans enseigne", "na", "n/a", "inconnu")):
+        return ""
+    return p[:40]
+
+
+def parts(name):
+    return [c for c in (clean_net(x) for x in SPLIT.split(name or "")) if c]
+
+
+def op_code(*ids):
+    for i in ids:
+        m = re.match(r"^FR\*?([A-Z0-9]{3})", (i or "").upper())
+        if m:
+            return "FR" + m.group(1)
+    return ""
+
+
+def resolve_networks(stations):
+    """Fixe s['net'] (réseau) et s['site'] (nom du lieu) pour chaque station."""
+    count, spelling = {}, {}
+    for s in stations.values():
+        keys = {norm(c) for c in parts(s["_ens"]) + parts(s["_op"])}
+        for c in parts(s["_ens"]) + parts(s["_op"]):
+            spelling.setdefault(norm(c), {}).setdefault(c, 0)
+            spelling[norm(c)][c] += 1
+        for k in keys:
+            count[k] = count.get(k, 0) + 1
+    known = lambda c: count.get(norm(c), 0) >= KNOWN_MIN or norm(c) in ALIASES
+    display = lambda c: ALIASES.get(norm(c)) or max(spelling.get(norm(c), {c: 1}).items(), key=lambda kv: kv[1])[0]
+
+    # 1er passage : noms explicites (enseigne, puis préfixe du nom de station)
+    by_code = {}
+    for s in stations.values():
+        s["net"] = next((display(c) for c in parts(s["_ens"]) + parts(s["_name"])[:1] if known(c)), "")
+        if s["net"] and s["_code"]:
+            by_code.setdefault(s["_code"], {}).setdefault(s["net"], 0)
+            by_code[s["_code"]][s["net"]] += 1
+    # 2e passage : nom le plus fréquent du même code opérateur, puis opérateur, puis aménageur
+    stats = {"explicite": 0, "code": 0, "operateur": 0, "amenageur": 0, "inconnu": 0}
+    for s in stations.values():
+        if s["net"]:
+            stats["explicite"] += 1
+        elif s["_code"] in by_code:
+            s["net"] = max(by_code[s["_code"]].items(), key=lambda kv: kv[1])[0]; stats["code"] += 1
+        elif parts(s["_op"]):
+            s["net"] = display(parts(s["_op"])[0]); stats["operateur"] += 1
+        elif parts(s["_am"]):
+            s["net"] = display(parts(s["_am"])[0]); stats["amenageur"] += 1
+        else:
+            s["net"] = "Réseau inconnu"; stats["inconnu"] += 1
+        # nom du lieu : le nom de station sans le réseau en tête (« McDonald's - Noyon »)
+        segs = [x.strip() for x in SPLIT.split(s["_name"]) if x.strip()]
+        while segs and (norm(segs[0]) in (norm(s["net"]), "") or norm(s["net"]).startswith(norm(segs[0]))
+                        or norm(segs[0]).startswith(norm(s["net"]))):
+            segs.pop(0)
+        site = " - ".join(segs)
+        bad = (not re.search(r"[A-Za-zÀ-ÿ]{3}", site) or re.match(r"^FR[\*\s]?[A-Z0-9]{3}", site.upper())
+               or norm(site) == norm(s["net"]) or norm(site) in norm(s["addr"]))
+        s["site"] = "" if bad else site[:60]
+        for k in ("_ens", "_op", "_am", "_name", "_code"):
+            s.pop(k, None)
+    nets = {}
+    for s in stations.values():
+        nets[s["net"]] = nets.get(s["net"], 0) + 1
+    log(f"réseaux : {len(nets)} noms distincts ; origine {stats}")
+    log("réseaux les plus fréquents : " + ", ".join(f"{k} ({v})" for k, v in sorted(nets.items(), key=lambda kv: -kv[1])[:40]))
+    log("IZIVIA : " + ", ".join(f"{k} ({v})" for k, v in nets.items() if "iziv" in k.lower()))
 
 
 def clean(s, n=80):
@@ -173,13 +289,11 @@ def build_static(src):
             sid = "XY" + hashlib.md5(f"{xy[0]:.4f},{xy[1]:.4f}".encode()).hexdigest()[:10]
         s = stations.get(sid)
         if s is None:
-            ens = clean(row.get(f["ens"]) if f["ens"] else "", 40)
-            if ens.lower() in ("", "non concerné", "non concerne", "sans enseigne"):
-                ens = ""
-            net = ens or clean(row.get(f["op"]) if f["op"] else "", 40) or clean(row.get(f["am"]) if f["am"] else "", 40)
-            addr = clean(address(row.get(f["addr"]) if f["addr"] else ""))
-            s = stations[sid] = {"lon": xy[0], "lat": xy[1], "kw": 0.0, "n": 0, "net": net or "Réseau inconnu",
-                                 "name": clean(row.get(f["name"]) if f["name"] else ""), "addr": addr}
+            g = lambda k: clean(row.get(f[k]) if f[k] else "", 120)
+            s = stations[sid] = {"lon": xy[0], "lat": xy[1], "kw": 0.0, "n": 0,
+                                 "addr": clean(address(g("addr"))),
+                                 "_ens": g("ens"), "_op": g("op"), "_am": g("am"), "_name": g("name"),
+                                 "_code": op_code(sid, pdc)}
         s["kw"] = max(s["kw"], kw_of(row.get(f["kw"])))
         key = (sid, pdc or n_rows)
         if key not in seen:          # le consolidé peut contenir des doublons de PDC
@@ -189,6 +303,7 @@ def build_static(src):
             pdc_map[pdc] = sid
 
     n_ids = len(stations)
+    resolve_networks(stations)
     stations, pdc_map = merge_nearby(stations, pdc_map)
     log(f"statique : {n_rows} lignes, {n_bad} sans coordonnées, {n_ids} id_station "
         f"-> {len(stations)} stations après fusion à {MERGE_M} m, {len(pdc_map)} PDC")
@@ -196,8 +311,8 @@ def build_static(src):
     version = hashlib.md5("|".join(ids).encode()).hexdigest()[:12]
     out = {
         "v": version, "t": NOW.isoformat(timespec="seconds"),
-        "cols": ["id", "lon", "lat", "kw", "n", "nets", "name", "addr"],
-        "rows": [[i, s["lon"], s["lat"], round(s["kw"]), s["n"], s["nets"], s["name"], s["addr"]]
+        "cols": ["id", "lon", "lat", "kw", "n", "nets", "site", "addr"],
+        "rows": [[i, s["lon"], s["lat"], round(s["kw"]), s["n"], s["nets"], s["site"], s["addr"]]
                  for i in ids for s in [stations[i]]],
     }
     return out, pdc_map
@@ -236,7 +351,7 @@ def merge_nearby(stations, pdc_map):
             A["n"] += s["n"]
             if s["net"] not in A["nets"]:
                 A["nets"].append(s["net"])
-            A["name"] = A["name"] or s["name"]
+            A["site"] = A["site"] or s["site"]
             A["addr"] = A["addr"] or s["addr"]
             remap[sid] = best
     for A in anchors.values():

@@ -160,10 +160,17 @@ svg.i.sm { width: 18px; height: 18px; }
 .filters::-webkit-scrollbar { display: none; }
 .cards { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
 .ccard { background: var(--card); border-radius: 16px; padding: 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
-.ccard .net { display: flex; gap: 8px; align-items: center; font-size: 18px; font-weight: 500; }
+.ccard .net { font-size: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ccard .site { color: var(--text); opacity: .8; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ccard .badge { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 700; flex: none; }
 .ccard .addr { color: var(--text-2); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ccard .meta { display: flex; gap: 14px; align-items: center; margin-top: 8px; font-size: 16px; }
+.ccard .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 8px; font-size: 16px; }
+.ccard .meta > * { white-space: nowrap; }
+.ccard .pw { display: inline-flex; align-items: center; gap: 4px; }
+.ccard .pw svg { width: 16px; height: 18px; flex: none; }
+.ccard .pw .bolt { fill: var(--green); }
+.ccard .pw .plug { fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ccard .stale { opacity: .5; }
 .bolts { display: inline-flex; }
 .bolts svg { width: 15px; height: 18px; fill: currentColor; stroke: none; margin-right: -3px; }
 .ccard .bolts { color: var(--green); }
@@ -172,8 +179,9 @@ svg.i.sm { width: 18px; height: 18px; }
 .ccard .stalls.free::before { background: var(--free); }
 .ccard .stalls.busy::before { background: var(--busy); }
 .ccard .age { color: var(--text-3); font-size: 13px; }
-.ccard .go { grid-row: 1 / span 3; grid-column: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.ccard .go small { font-size: 12px; color: var(--text-2); }
+.ccard .go { grid-row: 1 / span 4; grid-column: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ccard .go small { font-size: 12px; color: var(--text-2); text-align: center; line-height: 1.25; }
+.ccard .go small i { display: block; font-style: normal; font-size: 11px; color: var(--text-3); }
 .ccard .go .sq-btn { width: 52px; height: 52px; border-radius: 16px; }
 [data-theme="day"] .ccard .go .sq-btn { background: var(--btn); }
 .empty { padding: 26px 10px; text-align: center; color: var(--text-2); }
@@ -528,9 +536,9 @@ svg.i.sm { width: 18px; height: 18px; }
       const j = await getJSON('stations.json');
       version = j.v;
       // nets : réseaux présents (plusieurs si des stations voisines ont été fusionnées)
-      stations = j.rows.map(([id, lon, lat, kw, n, nets, name, addr]) => {
+      stations = j.rows.map(([id, lon, lat, kw, n, nets, site, addr]) => {
         nets = Array.isArray(nets) ? nets : [nets];
-        return { id, lon, lat, kw, stalls: n, nets, net: nets.join(' · '), name, addr };
+        return { id, lon, lat, kw, stalls: n, nets, net: nets.join(' · '), site, addr };
       });
       byId = new Map(stations.map(s => [s.id, s]));
     } catch (err) {
@@ -590,9 +598,17 @@ svg.i.sm { width: 18px; height: 18px; }
     const a = avail(s), x = status[s.id];
     if (a === 'none') return `<span class="stalls" title="Disponibilité inconnue">${s.stalls ? `${s.stalls} pt${s.stalls > 1 ? 's' : ''}` : '—'}</span>`;
     const tot = Math.max(s.stalls, x[1]);
-    return `<span class="stalls ${a}" title="${x[0]} libre(s) sur ${x[1]} point(s) renseigné(s)">${x[0]}/${tot}</span><span class="age">${ago(x[2])}</span>`;
+    // statut de plus de 24 h : affiché atténué, ce n'est plus du temps réel
+    const stale = Date.now() / 60000 - x[2] > 24 * 60 ? ' stale' : '';
+    return `<span class="stalls ${a}${stale}" title="${x[0]} libre(s) sur ${x[1]} point(s) renseigné(s)">${x[0]}/${tot}</span><span class="age${stale}">${ago(x[2])}</span>`;
   }
 
+  // même pictogramme que la carte : un éclair pour la charge rapide, une prise pour l'AC
+  function powerHtml(s) {
+    const icon = isFast(s) ? '<svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>'
+      : '<svg viewBox="0 0 24 24" class="plug"><path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></svg>';
+    return `<span class="pw">${icon}${s.kw ? s.kw + ' kW' : 'Puissance n. c.'}</span>`;
+  }
   function renderCards(focusId) {
     const vis = inView();
     let list = filtered().filter(s => vis(s) || s.id === focusId).map(s => ({ ...s, d: dist(s) }));
@@ -602,10 +618,11 @@ svg.i.sm { width: 18px; height: 18px; }
     list = list.slice(0, 80);
     $('#cards').innerHTML = list.length ? list.map(s => `
       <article class="ccard">
-        <div class="net">${esc(s.net)}</div>
-        <div class="go"><button class="sq-btn" data-go="${s.id}" aria-label="Voir sur la carte"><svg class="i"><use href="#i-nav"/></svg></button><small>${s.d.toLocaleString('fr-FR', { maximumFractionDigits: s.d < 10 ? 1 : 0 })} km</small></div>
-        <div class="addr">${esc(s.addr || s.name || '—')}</div>
-        <div class="meta">${boltsHtml(Math.max(1, speedClass(s.kw) - 1))}<span>${s.kw ? s.kw + ' kW' : 'Puissance n. c.'}</span>${availHtml(s)}</div>
+        <div class="net" title="${esc(s.net)}">${esc(s.net)}</div>
+        <div class="go"><button class="sq-btn" data-go="${s.id}" aria-label="Voir sur la carte"><svg class="i"><use href="#i-nav"/></svg></button><small>${s.d.toLocaleString('fr-FR', { maximumFractionDigits: s.d < 10 ? 1 : 0 })} km${me ? '' : '<i>du centre</i>'}</small></div>
+        ${s.site ? `<div class="site">${esc(s.site)}</div>` : ''}
+        <div class="addr">${esc(s.addr || '—')}</div>
+        <div class="meta">${powerHtml(s)}${availHtml(s)}</div>
       </article>`).join('') : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres dans cette zone.' : 'Aucune borne chargée.'}</div>`;
   }
   $('#cards').addEventListener('click', e => {
@@ -619,9 +636,12 @@ svg.i.sm { width: 18px; height: 18px; }
     setSeg($('#segMinStalls'), filters.minStalls);
     $('#speedLbl').textContent = ['Toutes puissances', 'Lentes uniquement (AC, moins de 22 kW)', '22 kW et plus', '50 kW et plus', '150 kW et plus'][filters.speed];
     const vis = inView();
-    const nets = [...new Set(stations.filter(vis).flatMap(s => s.nets))].sort((a, b) => a.localeCompare(b, 'fr'));
+    // réseaux de la zone, du plus présent au moins présent
+    const cnt = new Map();
+    for (const s of stations) if (vis(s)) for (const n of s.nets) cnt.set(n, (cnt.get(n) || 0) + 1);
+    const nets = [...cnt.keys()].sort((a, b) => cnt.get(b) - cnt.get(a) || a.localeCompare(b, 'fr'));
     for (const n of filters.nets) if (!nets.includes(n)) nets.unshift(n);
-    $('#netChips').innerHTML = nets.length ? nets.map(n => `<button class="chip ${filters.nets.includes(n) ? 'on' : ''}" data-net="${esc(n)}">${esc(n)}</button>`).join('')
+    $('#netChips').innerHTML = nets.length ? nets.map(n => `<button class="chip ${filters.nets.includes(n) ? 'on' : ''}" data-net="${esc(n)}">${esc(n)}${cnt.get(n) ? ` <span style="opacity:.55">${cnt.get(n)}</span>` : ''}</button>`).join('')
       : '<div class="muted-box" style="width:100%">Ouvrez la liste des bornes pour charger les réseaux de la zone.</div>';
     $('#chipSpeed').classList.toggle('on', !!filters.speed);
     $('#chipStalls').classList.toggle('on', !!filters.minStalls);
