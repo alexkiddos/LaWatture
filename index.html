@@ -356,6 +356,11 @@ svg.i.sm { width: 18px; height: 18px; }
 
 /* ---------- Itinéraire : fiche « Destinations », tracé estimé, points de passage ---------- */
 #sheetRoute .sheet-head { grid-template-columns: 52px 1fr 52px; margin-bottom: 12px; }
+/* fiche Destinations repliable (comme ABRP) : glisser la poignée ou l'en-tête vers le bas / le haut */
+#sheetRoute.collapsed .sheet-head { margin-bottom: 0; }
+#rtGrip, #rtHead { touch-action: none; }
+#rtGrip { cursor: grab; }
+#sheetRoute.dragging { transition: none; }
 .rt-list { background: var(--card); border-radius: 16px; overflow: hidden; }
 .rt-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 6px 0 14px; font-size: 16px; color: var(--text); }
 .rt-row + .rt-row { border-top: 1px solid var(--line); }
@@ -658,12 +663,13 @@ svg.i.sm { width: 18px; height: 18px; }
 
 <!-- Itinéraire : fiche « Destinations » (aperçu du trajet, GraphHopper via js/routage.js) -->
 <section class="sheet hidden" id="sheetRoute">
-  <div class="handle-zone"><div class="handle"></div></div>
-  <div class="sheet-head">
+  <div class="handle-zone" id="rtGrip"><div class="handle"></div></div>
+  <div class="sheet-head" id="rtHead">
     <button class="sq-btn" id="btnRtBack" aria-label="Retour"><svg class="i"><use href="#i-back"/></svg></button>
     <h2>Destinations</h2>
     <button class="sq-btn" id="btnRtOptions" aria-label="Options du trajet"><svg class="i"><use href="#i-sliders"/></svg></button>
   </div>
+  <div class="collapsible">
   <div class="rt-list" id="rtList"></div>
   <div class="rt-tools">
     <button id="btnRtAdd"><svg class="i sm"><use href="#i-plus"/></svg>Ajouter une étape</button>
@@ -672,6 +678,7 @@ svg.i.sm { width: 18px; height: 18px; }
   <div class="rt-need" id="rtNeed" hidden></div>
   <div class="rt-err" id="rtErr" hidden></div>
   <button class="nav-btn" id="btnRtPlan">Planifier</button>
+  </div>
 </section>
 <div class="rt-tip hidden" id="rtTip"></div>
 <button class="recenter hidden" id="btnRecenter">Recentrer</button>
@@ -1985,7 +1992,7 @@ svg.i.sm { width: 18px; height: 18px; }
     const a = start || defaultStart();
     rt = { pts: [a || { missing: true, name: '', lon: 0, lat: 0 }, { name: dest.name, label: dest.label, lon: dest.lon, lat: dest.lat, icon: dest.icon }],
       legs: null, err: '', seq: 0, ask: null, nReq: 0 };
-    openSheet('route'); renderRoute();
+    sheets.route.classList.remove('collapsed'); openSheet('route'); renderRoute();
     if (a) return computeAll({ fit: true });
     placePoints();                                            // arrivée seule sur la carte
     requestAnimationFrame(() => map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 })
@@ -2226,6 +2233,37 @@ svg.i.sm { width: 18px; height: 18px; }
   map.on('mousemove', 'rt-hit', e => { if (!rtDrag && rt && !rt.lock && !e.originalEvent.target.closest?.('.rt-mk, .rt-stop')) {
     map.getCanvas().style.cursor = 'grab'; showTip('Faire glisser pour changer d\'itinéraire', e.originalEvent.clientX, e.originalEvent.clientY); } });
   map.on('mouseleave', 'rt-hit', () => { if (!rtDrag) { map.getCanvas().style.cursor = ''; hideTip(); } });
+
+  // ----- Fiche Destinations repliable -----
+  // Glisser la poignée ou l'en-tête vers le bas replie la fiche (il ne reste que l'en-tête, la carte se
+  // libère) ; vers le haut, elle se déplie. Un simple toucher sur la poignée bascule.
+  {
+    const sheet = sheets.route; let drag = null;
+    const setCollapsed = on => { sheet.classList.toggle('collapsed', on); syncPad(); };
+    const down = e => {
+      if (e.button > 0 || e.target.closest('button')) return;
+      drag = { y: e.clientY, dy: 0, id: e.pointerId };
+      sheet.classList.add('dragging'); e.currentTarget.setPointerCapture?.(e.pointerId);
+    };
+    const move = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.dy = e.clientY - drag.y;
+      const max = sheet.offsetHeight - 90;                       // la fiche suit le doigt (vers le bas surtout)
+      sheet.style.transform = `translateY(${Math.max(-24, Math.min(max, sheet.classList.contains('collapsed') ? drag.dy / 4 : drag.dy))}px)`;
+    };
+    const up = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dy = drag.dy; drag = null;
+      sheet.classList.remove('dragging'); sheet.style.transform = '';
+      if (dy > 40) setCollapsed(true);
+      else if (dy < -30) setCollapsed(false);
+      else if (Math.abs(dy) < 6 && e.currentTarget.id === 'rtGrip') setCollapsed(!sheet.classList.contains('collapsed'));
+    };
+    for (const z of [$('#rtGrip'), $('#rtHead')]) {
+      z.addEventListener('pointerdown', down); z.addEventListener('pointermove', move);
+      z.addEventListener('pointerup', up); z.addEventListener('pointercancel', up);
+    }
+  }
 
   // ----- Repère posé sur la carte : « Ajouter au trajet » quand un trajet est ouvert -----
   function syncPinBtn() {

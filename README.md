@@ -94,6 +94,8 @@ servent qu'au calcul complet de « Planifier ».
 - **Tactile** : pour ajouter ou déplacer un point de passage ou une étape, rester appuyé sur le tracé
   ou le repère jusqu'à la vibration (~0,45 s ; le repère se soulève), glisser sans lever le doigt,
   relâcher à l'endroit voulu. Un doigt qui bouge avant la vibration fait défiler la carte.
+- **Fiche repliable** : glisser la poignée ou l'en-tête « Destinations » vers le bas ne laisse que
+  l'en-tête (comme ABRP) ; vers le haut, ou un toucher sur la poignée, la déplie.
 - **Recentrer** : affiché quand on a bougé la carte et que le trajet n'est plus entièrement visible.
 
 Peu de requêtes : le trajet est gardé en tronçons ; un changement ne recalcule que le tronçon
