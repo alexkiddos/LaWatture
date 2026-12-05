@@ -322,7 +322,7 @@ svg.i.sm { width: 18px; height: 18px; }
     <div>Données : <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© contributeurs OSM</a></div>
     <div>Bornes : <a href="https://www.data.gouv.fr/datasets/685965d0ab901919e14a4a1b" target="_blank" rel="noopener">Base nationale IRVE</a> (Licence Ouverte)</div>
     <div id="irveAge"></div>
-    <div>Recherche : <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a></div>
+    <div>Recherche : <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a>, repli sur la <a href="https://adresse.data.gouv.fr" target="_blank" rel="noopener">Base Adresse Nationale</a> (IGN)</div>
   </div>
 </div>
 
@@ -1154,32 +1154,50 @@ svg.i.sm { width: 18px; height: 18px; }
     searchT = setTimeout(async () => {
       searchCtl?.abort(); searchCtl = new AbortController();
       const c = me ? { lat: me.lat, lng: me.lng } : map.getCenter();
+      const km = x => Math.hypot((x.lon - c.lng) * 111 * Math.cos(c.lat * Math.PI / 180), (x.lat - c.lat) * 111);
+      // numéro de rue tapé (« 12 », « 12 bis »), hors code postal à 5 chiffres
+      const num = (text.match(/(?:^|\s)(\d{1,4})(?:\s?(?:bis|ter|quater|[a-d]))?(?=\s|,|$)/i) || [])[1];
+      let photon = [];
       try {
         const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lang=fr&limit=15&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
         const j = await r.json();
-        // Libellé « Nom, (n° rue,) commune, pays » ; dédoublonnage (commune / arrondissement…) ;
-        // on ne garde que les lieux qui contiennent le texte tapé, sauf s'il n'y en a aucun.
-        const seen = new Set(), all = [];
+        // Libellé « Nom, (n° rue,) commune, pays » ; dédoublonnage (commune / arrondissement…)
         for (const f of j.features) {
           const p = f.properties, name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ');
           if (!name) continue;
           const street = p.street && p.name ? [p.housenumber, p.street].filter(Boolean).join(' ') : '';
-          const parts = [name, street !== name ? street : '', p.city && p.city !== name ? p.city : '', p.country];
-          const lbl = parts.filter(Boolean).join(', ');
-          if (seen.has(fold(lbl))) continue;
-          seen.add(fold(lbl));
-          all.push({ name, label: lbl, icon: placeIcon(p), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] });
+          const label = [name, street !== name ? street : '', p.city && p.city !== name ? p.city : '', p.country].filter(Boolean).join(', ');
+          photon.push({ name, label, hn: p.housenumber, icon: placeIcon(p), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] });
         }
-        // lieux à plus de 800 km écartés quand il y a des résultats plus proches (« Carentan Drive, Austin »)
-        const km = x => Math.hypot((x.lon - c.lng) * 111 * Math.cos(c.lat * Math.PI / 180), (x.lat - c.lat) * 111);
-        let match = all.filter(x => fold(x.label).includes(fold(text)));
-        if (!match.length) match = all;
-        const near = match.filter(x => km(x) < 800);
-        const items = (near.length >= 3 ? near : match).slice(0, 7);
-        $('#results').innerHTML = items.map((x, i) => row(x.icon, x.label, `data-i="${i}"`, text)).join('')
-          || '<div class="empty">Aucun résultat.</div>';
-        $('#results').onclick = ev => { const b = ev.target.closest('[data-i]'); if (b) goTo(items[+b.dataset.i]); };
-      } catch {}
+      } catch (e) { if (e.name === 'AbortError') return; }
+      // on ne garde que les lieux qui contiennent le texte tapé, sauf s'il n'y en a aucun ;
+      // lieux à plus de 800 km écartés quand il y a des résultats plus proches (« Carentan Drive, Austin »)
+      let match = photon.filter(x => fold(x.label).includes(fold(text)));
+      if (!match.length) match = photon;
+      const near = match.filter(x => km(x) < 800);
+      let items = near.length >= 3 ? near : match;
+      // Repli sur la Base Adresse Nationale (Géoplateforme IGN) quand Photon n'a pas l'adresse exacte :
+      // un numéro tapé qu'aucun résultat Photon ne porte, aucun résultat, ou Photon injoignable.
+      const exact = num ? photon.some(x => String(x.hn || '').toLowerCase().startsWith(num)) : match.length > 0 && match !== photon;
+      if (!exact && text.length >= 3) {
+        try {
+          const r = await fetch(`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(text)}&limit=5&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
+          const j = await r.json();
+          const ban = (j.features || []).filter(f => (f.properties.score ?? 1) >= 0.4).map(f => {
+            const p = f.properties;
+            const name = p.type === 'municipality' ? p.city || p.name : p.name;
+            return { name, label: [name, p.type !== 'municipality' ? p.city : '', 'France'].filter(Boolean).join(', '),
+              icon: /housenumber|street/.test(p.type) ? 'road' : 'pin', lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] };
+          });
+          // adresses BAN en tête, puis Photon, sans doublon
+          const seen = new Set();
+          items = [...ban, ...items].filter(x => !seen.has(fold(x.label)) && seen.add(fold(x.label)));
+        } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      { const seen = new Set(); items = items.filter(x => !seen.has(fold(x.label)) && seen.add(fold(x.label))).slice(0, 7); }
+      $('#results').innerHTML = items.map((x, i) => row(x.icon, x.label, `data-i="${i}"`, text)).join('')
+        || '<div class="empty">Aucun résultat.</div>';
+      $('#results').onclick = ev => { const b = ev.target.closest('[data-i]'); if (b) goTo(items[+b.dataset.i]); };
     }, 280);
   });
   q.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('#results [data-i]'); if (b) b.click(); } });
