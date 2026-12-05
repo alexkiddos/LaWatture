@@ -430,7 +430,8 @@ svg.i.sm { width: 18px; height: 18px; }
 .pl-car .pl-card:only-child { flex-basis: 100%; }
 .pager { display: flex; justify-content: center; gap: 6px; margin: 10px 0 12px; min-height: 6px; }
 .pager i { width: 6px; height: 6px; border-radius: 3px; background: var(--text-3); opacity: .5; transition: width .2s; }
-#plPager i { cursor: pointer; box-sizing: content-box; padding: 6px 4px; margin: -6px -4px; background-clip: content-box; }
+#plPager i { cursor: pointer; position: relative; }
+#plPager i::after { content: ''; position: absolute; inset: -8px -4px; }   /* zone de clic agrandie, invisible */
 @media (hover: hover) { .pl-car { cursor: grab; } }
 .pager i.on { width: 18px; background: var(--text); opacity: 1; }
 .pl-load { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; background: var(--card); margin-bottom: 12px; }
