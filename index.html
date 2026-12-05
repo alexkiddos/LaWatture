@@ -368,6 +368,9 @@ svg.i.sm { width: 18px; height: 18px; }
 .rt-tools button { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500; color: var(--text); padding: 4px 6px; }
 .rt-err { color: var(--busy); font-size: 14px; text-align: center; margin: -4px 0 10px; }
 #btnRtPlan { margin-top: 0; }
+#btnRtPlan[disabled], .rt-tools button[disabled] { opacity: .4; pointer-events: none; }
+.rt-need { color: var(--text-2); font-size: 14px; text-align: center; margin: -4px 0 12px; }
+.rt-row .lbl.muted { color: var(--blue); font-weight: 500; }
 /* marqueurs sur la carte */
 .rt-mk { width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .rt-mk.a { background: #1a73e8; border: 3px solid #fff; }
@@ -675,6 +678,7 @@ svg.i.sm { width: 18px; height: 18px; }
     <button id="btnRtAdd"><svg class="i sm"><use href="#i-plus"/></svg>Ajouter une étape</button>
     <button id="btnRtSwap"><svg class="i sm"><use href="#i-swap"/></svg>Inverser</button>
   </div>
+  <div class="rt-need" id="rtNeed" hidden>Choisissez le point de départ pour calculer le tracé.</div>
   <div class="rt-err" id="rtErr" hidden></div>
   <button class="nav-btn" id="btnRtPlan">Planifier</button>
 </section>
@@ -1884,6 +1888,7 @@ svg.i.sm { width: 18px; height: 18px; }
   function placePoints(pts = rt.pts, { pending = -1, gone = -1 } = {}) {
     rtMk.pts.forEach(m => m.remove()); rtMk.pts = [];
     pts.forEach((p, i) => {
+      if (p.missing) return;
       if (!p.via && (i === 0 || i === pts.length - 1)) {
         rtMk.pts.push(new maplibregl.Marker({ element: mk(i === 0 ? 'a' : 'b') }).setLngLat(xy(p)).addTo(map));
         return;
@@ -1920,10 +1925,14 @@ svg.i.sm { width: 18px; height: 18px; }
   function renderRoute() {
     const stops = stopsOf(), canDel = stops.length > 2;
     $('#rtList').innerHTML = stops.map(({ p, i }, n) => `<div class="rt-row">
-        <svg class="i"><use href="#i-${p.icon || 'pin'}"/></svg>
+        <svg class="i"><use href="#i-${p.missing ? 'search' : p.icon || 'pin'}"/></svg>
         <button class="lbl${p.missing ? ' muted' : ''}" data-rt-end="${n === 0 ? 'a' : n === stops.length - 1 ? 'b' : ''}">${esc(p.missing ? 'Choisir le départ' : p.name || p.label)}</button>
         ${canDel ? `<button class="x" data-rt-del="${i}" aria-label="Retirer l'étape"><svg class="i sm"><use href="#i-x"/></svg></button>` : ''}</div>`).join('');
     $('#rtErr').hidden = !rt.err; $('#rtErr').textContent = rt.err || '';
+    // sans départ : pas de calcul, on attend que l'utilisateur le choisisse
+    const missing = !!rt.pts[0].missing;
+    $('#rtNeed').hidden = !missing;
+    ['#btnRtAdd', '#btnRtSwap', '#btnRtPlan'].forEach(id => { $(id).disabled = !rt.legs; });
     syncPad();
   }
   function routeBounds() { const c = geom(rt.legs), b = new maplibregl.LngLatBounds(c[0], c[0]); c.forEach(p => b.extend(p)); return b; }
@@ -1951,12 +1960,12 @@ svg.i.sm { width: 18px; height: 18px; }
     showRecenter(!!rt.moved && !routeVisible());
   });
   recenterBtn.addEventListener('click', fitRoute);
-  // départ par défaut : ma position si elle est en France, sinon le domicile enregistré
+  // départ par défaut : ma position si elle est connue et en France ; sinon aucun départ,
+  // et aucun calcul tant que l'utilisateur ne l'a pas choisi (ligne « Choisir le départ »)
   function defaultStart() {
     if (me && IN_FRANCE(me)) return { name: 'Ma position', lon: me.lng, lat: me.lat, icon: 'locate' };
-    const h = bookmarks().find(b => b.kind === 'home');
-    if (me && !IN_FRANCE(me)) toast(h ? 'Position hors de France : départ depuis le domicile' : 'Position hors de France : choisissez le départ');
-    return h ? { name: 'Domicile', label: h.label, lon: h.lon, lat: h.lat, icon: 'home' } : null;
+    if (me) toast('Position hors de France : choisissez le départ');
+    return null;
   }
   // point d'entrée : bouton Itinéraire, résultat de recherche, favori…
   function startRoute(dest, start) {
@@ -1965,7 +1974,10 @@ svg.i.sm { width: 18px; height: 18px; }
     rt = { pts: [a || { missing: true, name: '', lon: 0, lat: 0 }, { name: dest.name, label: dest.label, lon: dest.lon, lat: dest.lat, icon: dest.icon }],
       legs: null, err: '', seq: 0, ask: null, nReq: 0 };
     openSheet('route'); renderRoute();
-    if (a) computeAll({ fit: true }); else rtMk.pts.forEach(m => m.remove());
+    if (a) return computeAll({ fit: true });
+    placePoints();                                            // arrivée seule sur la carte
+    requestAnimationFrame(() => map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 })
+      .flyTo({ center: [dest.lon, dest.lat], zoom: Math.max(map.getZoom(), 9), padding: { top: 80, bottom: sheetH(), left: 0, right: 0 } }));
   }
   // calcul de tout le trajet : ouverture, inversion, options, « Planifier »
   async function computeAll({ fit = false } = {}) {
