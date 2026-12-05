@@ -198,6 +198,64 @@ svg.i.sm { width: 18px; height: 18px; }
 .section-title .link { font-size: 15px; font-weight: 500; padding: 4px 8px; border-radius: 999px; }
 .section-title .link:hover { background: var(--btn); }
 .section-title .val { font-weight: 500; }
+/* --- Filtres : réseaux (recherche, sélection épinglée, zone, Mes réseaux, liste complète) --- */
+.n-mode { margin: 2px 0 12px; }
+.n-mode button { height: 38px; font-size: 15px; }
+.n-note { display: flex; gap: 10px; align-items: flex-start; background: #fde8e7; color: #9b2c2c; border-radius: 14px; padding: 11px 13px; font-size: 14px; line-height: 1.4; margin-bottom: 12px; }
+[data-theme="night"] .n-note { background: #3a2626; color: #ffc9c5; }
+.n-note.hidden { display: none; }
+.n-note svg.i { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.n-search { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 14px; border-radius: 999px; background: var(--card); margin: 12px 0 4px; flex: none; }
+[data-theme="night"] .n-search { background: #3a3c3c; }
+.n-search svg.i { color: var(--text-2); width: 20px; height: 20px; flex: none; }
+.n-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 16px; color: var(--text); }
+.n-search input::placeholder { color: var(--text-3); }
+.n-search .clear { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); }
+.n-sub { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 16px 2px 8px; }
+.n-sub .r { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-3); }
+#netSelBox .n-sub { margin-top: 4px; }
+.wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip .c { opacity: .55; font-variant-numeric: tabular-nums; }
+.chip .x { width: 16px; height: 16px; margin-right: -3px; }
+.chip.ex { background: #fde8e7; color: #b42318; }
+[data-theme="night"] .chip.ex { background: #5a2a2a; color: #ffb4b0; }
+.chip.ex .nm { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.chip.preset { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
+[data-theme="night"] .chip.preset { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16); }
+.chip.preset.on { background: var(--accent); color: var(--accent-text); box-shadow: none; }
+.chip.preset svg { width: 15px; height: 15px; }
+.chip.add { background: transparent; color: var(--text-2); box-shadow: inset 0 0 0 1.5px var(--line); }
+[data-theme="night"] .chip.add { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16); }
+.allbtn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border-radius: 23px; background: var(--btn); font-size: 15.5px; font-weight: 500; margin-top: 16px; }
+.allbtn svg.i { width: 18px; height: 18px; }
+.res { display: flex; flex-direction: column; gap: 2px; }
+.n-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center; padding: 10px 6px; border-radius: 12px; font-size: 16px; text-align: left; width: 100%; }
+.n-row:hover { background: var(--btn); }
+.n-row .cb { width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 2px var(--text-3); display: grid; place-items: center; }
+.n-row .cb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.n-row.on .cb { background: var(--accent); box-shadow: none; color: var(--accent-text); }
+.n-row.ex .cb { background: #e5484d; box-shadow: none; color: #fff; }
+.n-row.on .cb svg, .n-row.ex .cb svg { opacity: 1; }
+.n-row .nm { min-width: 0; overflow-wrap: anywhere; }
+.n-row .cnt { color: var(--text-3); font-size: 14px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.n-row .cnt b { color: var(--text-2); font-weight: 500; }
+.n-row .sub { display: block; color: var(--text-3); font-size: 13px; margin-top: 1px; }
+.n-row .tog { color: var(--text-2); font-size: 13px; margin-top: 2px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 0; }
+.n-kids { padding: 0 0 6px 44px; color: var(--text-2); font-size: 14px; display: flex; flex-direction: column; gap: 5px; }
+.n-kids span { display: flex; justify-content: space-between; gap: 10px; }
+.n-kids i { font-style: normal; color: var(--text-3); white-space: nowrap; }
+.res mark { background: none; color: #1f8f4e; font-weight: 600; }
+[data-theme="night"] .res mark { color: #7fd4a0; }
+.n-letter { font-size: 13px; font-weight: 700; color: var(--text-3); padding: 12px 6px 2px; }
+#sheetNets .scroll { padding-right: 30px; }
+.az { position: absolute; right: 6px; top: 190px; bottom: 100px; display: flex; flex-direction: column; justify-content: center; font-size: 11px; font-weight: 600; color: var(--text-3); z-index: 2; touch-action: none; user-select: none; }
+.az button { padding: 1px 6px; color: inherit; font: inherit; }
+.n-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 18px calc(18px + env(safe-area-inset-bottom)); background: var(--sheet); box-shadow: 0 -12px 18px var(--sheet); z-index: 3; }
+.n-foot .wide-btn { margin: 0; }
+.n-lbl { color: var(--text-2); font-size: 14px; margin: 2px 2px 0; }
+.n-field { width: 100%; height: 50px; border-radius: 14px; border: 0; outline: 0; background: var(--card); color: var(--text); font: inherit; font-size: 17px; padding: 0 14px; margin: 8px 0 8px; }
+[data-theme="night"] .n-field { background: #3a3c3c; }
+#presetEdit .wide-btn { margin-top: 10px; }
 .muted-box { padding: 14px; border-radius: 14px; background: var(--card); color: var(--text-2); text-align: center; font-size: 15px; }
 
 /* Contrôle segmenté */
@@ -805,10 +863,59 @@ svg.i.sm { width: 18px; height: 18px; }
     <div class="seg" id="segMinStalls">
       <button data-v="0">Tous</button><button data-v="4">4+</button><button data-v="8">8+</button><button data-v="12">12+</button><button data-v="20">20+</button>
     </div>
+    <!-- Réseaux : les variantes d'un même réseau sont regroupées (50five-S <site>, Electra A7…), sauf IZIVIA -->
     <div class="section-title">Réseaux de recharge</div>
-    <div class="chips" id="netChips" style="flex-wrap:wrap;padding-top:0;overflow:visible"></div>
+    <div class="seg n-mode" id="segNetMode"><button data-v="only">Uniquement</button><button data-v="exclude">Exclure</button></div>
+    <div class="n-note hidden" id="netNote"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg><span>Les bornes de ces réseaux sont masquées sur la carte, dans la liste et sur le trajet.</span></div>
+    <div id="netSelBox" hidden>
+      <div class="n-sub"><span id="netSelT">Sélectionnés</span><span class="r" id="netSelN"></span></div>
+      <div class="wrap" id="netSel"></div>
+    </div>
+    <label class="n-search"><svg class="i"><use href="#i-search"/></svg><input id="netQ" type="text" placeholder="Rechercher un réseau…" autocomplete="off" enterkeyhint="search"><button type="button" class="clear" id="netQClear" aria-label="Effacer la recherche" hidden><svg class="i sm"><use href="#i-x"/></svg></button></label>
+    <div class="res" id="netResults" hidden></div>
+    <div id="netBrowse">
+      <div id="netPresetBox">
+        <div class="n-sub">Mes réseaux</div>
+        <div class="wrap" id="netPresets"></div>
+      </div>
+      <div class="n-sub">Dans la zone affichée<span class="r" id="netZoneN"></span></div>
+      <div class="wrap" id="netChips"></div>
+      <button class="allbtn" id="btnAllNets"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg><span>Tous les réseaux</span></button>
+    </div>
+    <div style="height:24px"></div>
   </div>
 </section>
+
+<!-- Tous les réseaux : liste complète A→Z (réseaux regroupés), par-dessus les filtres -->
+<section class="sheet hidden full" id="sheetNets" style="z-index:13">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head">
+    <button class="sq-btn" id="btnNetsBack" aria-label="Retour aux filtres"><svg class="i"><use href="#i-back"/></svg></button>
+    <h2>Tous les réseaux</h2><span></span>
+  </div>
+  <label class="n-search"><svg class="i"><use href="#i-search"/></svg><input id="netAllQ" type="text" placeholder="Rechercher un réseau…" autocomplete="off" enterkeyhint="search"><button type="button" class="clear" id="netAllQClear" aria-label="Effacer la recherche" hidden><svg class="i sm"><use href="#i-x"/></svg></button></label>
+  <div class="scroll" id="netAllScroll"><div class="res" id="netAll"></div><div style="height:90px"></div></div>
+  <div class="az" id="netAz"></div>
+  <div class="n-foot"><button class="wide-btn primary" id="btnNetsOk">Valider</button></div>
+</section>
+
+<!-- Mes réseaux : enregistrer / renommer / supprimer une sélection de réseaux -->
+<section class="sheet hidden" id="sheetNetPreset" style="z-index:14">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head">
+    <button class="sq-btn" id="btnPresetX" aria-label="Annuler"><svg class="i"><use href="#i-x"/></svg></button>
+    <h2>Mes réseaux</h2>
+    <button class="sq-btn ok" id="btnPresetOk" aria-label="Enregistrer"><svg class="i"><use href="#i-check"/></svg></button>
+  </div>
+  <div class="n-lbl">Nom de la sélection</div>
+  <input class="n-field" id="presetName" type="text" maxlength="30" placeholder="Mes badges" autocomplete="off" enterkeyhint="done">
+  <div class="n-lbl" id="presetSum"></div>
+  <div id="presetEdit" hidden>
+    <button class="wide-btn" id="btnPresetUpd">Remplacer par la sélection actuelle</button>
+    <button class="wide-btn danger" id="btnPresetDel">Supprimer</button>
+  </div>
+</section>
+<div class="scrim" id="netScrim" style="z-index:13"></div>
 
 <!-- Itinéraire : fiche « Destinations » (aperçu du trajet, GraphHopper via js/routage.js) -->
 <section class="sheet hidden" id="sheetRoute">
@@ -1156,7 +1263,46 @@ svg.i.sm { width: 18px; height: 18px; }
   const STATUS_EVERY = 2 * 60 * 1000;
   let stations = [], byId = new Map(), status = {}, statusAt = null, version = null, reloaded = false;
   let details = null, lastStatusT = null;
-  const filters = Object.assign({ speed: 0, minStalls: 0, nets: [], sort: 'distance' }, store.get('filters', {}));
+  const filters = Object.assign({ speed: 0, minStalls: 0, nets: [], netMode: 'only', sort: 'distance' }, store.get('filters', {}));
+
+  // ---------- Réseaux regroupés ----------
+  // La base IRVE nomme souvent un même réseau de plusieurs façons : « 50five-S Agen, … » (un nom par site),
+  // « Electra A7 », « TotalEnergies Marketing »… Une variante est rattachée au réseau dont le nom est le début
+  // du sien (suivi d'une espace, d'un tiret, d'une virgule ou d'une parenthèse) : 704 noms → ~490 réseaux.
+  // Pas de regroupement pour IZIVIA (IZIVIA FAST est un réseau à part) ni sous des mots génériques.
+  // Les filtres portent sur ces réseaux regroupés (filters.nets = noms de réseau de base).
+  const NO_GROUP = new Set(['izivia', 'hotel', 'parking', 'camping', 'garage', 'mairie', 'commune', 'ville', 'groupe', 'borne', 'station']);
+  const nfold = t => [...String(t)].map(c => { const f = c.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); return f.length === 1 ? f : c.toLowerCase(); }).join('');
+  let netGroup = new Map(), netMembers = new Map(), netTotal = new Map(), netSorted = [];
+  const grp = n => netGroup.get(n) || n;
+  function buildNetGroups() {
+    const names = new Set(); for (const s of stations) for (const n of s.nets) names.add(n);
+    const key = n => nfold(n).replace(/\s+/g, ' ').trim();
+    const byKey = new Map(); for (const n of [...names].sort()) if (!byKey.has(key(n))) byKey.set(key(n), n);
+    const bases = [...byKey.keys()].filter(k => k.length >= 3 && !NO_GROUP.has(k) && !k.startsWith('izivia')).sort((a, b) => a.length - b.length);
+    netGroup = new Map(); netMembers = new Map();
+    for (const n of names) {
+      const k = key(n);
+      const b = k.startsWith('izivia') ? null : bases.find(b => b !== k && k.startsWith(b) && ' -,('.includes(k[b.length]));
+      const g = b ? byKey.get(b) : byKey.get(k);        // même nom à la casse / aux accents près : un seul réseau
+      netGroup.set(n, g);
+      if (!netMembers.has(g)) netMembers.set(g, []);
+      netMembers.get(g).push(n);
+    }
+    for (const m of netMembers.values()) m.sort((a, b) => a.localeCompare(b, 'fr'));
+    netTotal = new Map();
+    for (const s of stations) for (const g of new Set(s.nets.map(grp))) netTotal.set(g, (netTotal.get(g) || 0) + 1);
+    netSorted = [...netMembers.keys()].sort((a, b) => nfold(a).localeCompare(nfold(b), 'fr'));
+    // filtres enregistrés avec les anciens noms exacts : ramenés au réseau regroupé
+    const migrated = [...new Set(filters.nets.map(grp))];
+    if (migrated.join('|') !== filters.nets.join('|')) { filters.nets = migrated; store.set('filters', filters); }
+  }
+  // station retenue par le filtre réseaux (« Uniquement » ces réseaux, ou « Exclure »)
+  function netOk(s) {
+    if (!filters.nets.length) return true;
+    const hit = s.nets.some(n => filters.nets.includes(grp(n)));
+    return filters.netMode === 'exclude' ? !hit : hit;
+  }
   let me = null;
   // liste des bornes : null = autour de la carte ; { route: true } = sur le trajet planifié ; { near: lieu } = autour d'une étape
   let chMode = null;
@@ -1188,6 +1334,7 @@ svg.i.sm { width: 18px; height: 18px; }
           });
       if (j.f !== 2) details = Promise.resolve();
       byId = new Map(stations.map(s => [s.id, s]));
+      buildNetGroups();
     } catch (err) {
       $('#cards').innerHTML = '<div class="empty">Impossible de charger la base IRVE. Réessayez dans un instant.</div>';
       toast('Bornes indisponibles');
@@ -1241,7 +1388,7 @@ svg.i.sm { width: 18px; height: 18px; }
     return stations.filter(s =>
       (!filters.speed || (filters.speed === 1 ? speedClass(s.kw) === 1 : speedClass(s.kw) >= filters.speed)) &&
       (!filters.minStalls || s.stalls >= filters.minStalls) &&
-      (!filters.nets.length || s.nets.some(n => filters.nets.includes(n))));
+      netOk(s));
   }
   function toGeoJSON(list, o) {
     return { type: 'FeatureCollection', features: rankByZoom(list, o).map(({ s, sc, iz, dm }) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
@@ -1307,19 +1454,13 @@ svg.i.sm { width: 18px; height: 18px; }
     setSeg($('#segSpeed'), filters.speed);
     setSeg($('#segMinStalls'), filters.minStalls);
     $('#speedLbl').textContent = ['Toutes puissances', 'Lentes uniquement (AC, moins de 22 kW)', '22 kW et plus', '50 kW et plus', '150 kW et plus'][filters.speed];
-    const vis = inView();
-    // réseaux de la zone, du plus présent au moins présent
-    const cnt = new Map();
-    for (const s of stations) if (vis(s)) for (const n of s.nets) cnt.set(n, (cnt.get(n) || 0) + 1);
-    const nets = [...cnt.keys()].sort((a, b) => cnt.get(b) - cnt.get(a) || a.localeCompare(b, 'fr'));
-    for (const n of filters.nets) if (!nets.includes(n)) nets.unshift(n);
-    $('#netChips').innerHTML = nets.length ? nets.map(n => `<button class="chip ${filters.nets.includes(n) ? 'on' : ''}" data-net="${esc(n)}">${esc(n)}${cnt.get(n) ? ` <span style="opacity:.55">${cnt.get(n)}</span>` : ''}</button>`).join('')
-      : '<div class="muted-box" style="width:100%">Ouvrez la liste des bornes pour charger les réseaux de la zone.</div>';
+    renderNets();
     $('#chipSpeed').classList.toggle('on', !!filters.speed);
     $('#chipStalls').classList.toggle('on', !!filters.minStalls);
     $('#chipNets').classList.toggle('on', filters.nets.length > 0);
+    $('#chipNets').firstChild.textContent = filters.nets.length ? (filters.netMode === 'exclude' ? `Réseaux exclus (${filters.nets.length}) ` : `Réseaux (${filters.nets.length}) `) : 'Réseaux ';
     $('#chipSort').firstChild.textContent = 'Tri : ' + { distance: 'distance', power: 'puissance', stalls: 'points' }[filters.sort] + ' ';
-    $('#prefNets').textContent = filters.nets.length ? filters.nets.join(', ') : 'Aucun réseau préféré.';
+    $('#prefNets').textContent = filters.nets.length ? (filters.netMode === 'exclude' ? 'Exclus : ' : '') + filters.nets.join(', ') : 'Aucun réseau préféré.';
     $('#btnClear').disabled = !(filters.speed || filters.minStalls || filters.nets.length);
   }
   // Icônes éclair dans le segmenté de puissance
@@ -1337,11 +1478,166 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   $('#segSpeed').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filters.speed = +b.dataset.v; refresh(); } });
   $('#segMinStalls').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filters.minStalls = +b.dataset.v; refresh(); } });
-  $('#netChips').addEventListener('click', e => {
-    const b = e.target.closest('[data-net]'); if (!b) return; const n = b.dataset.net;
-    filters.nets = filters.nets.includes(n) ? filters.nets.filter(x => x !== n) : [...filters.nets, n]; refresh();
-  });
   $('#btnClear').addEventListener('click', () => { Object.assign(filters, { speed: 0, minStalls: 0, nets: [] }); refresh(); });
+
+  // ---------- Filtres : section Réseaux ----------
+  // mode Uniquement / Exclure, sélection épinglée, recherche (toute la France), « Mes réseaux » enregistrés,
+  // réseaux de la zone affichée (comptés avec les autres filtres), liste complète A→Z (#sheetNets)
+  const STAR = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" fill="currentColor" stroke="none"/></svg>';
+  const XS = '<svg class="i x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const CB = '<span class="cb"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
+  let presets = store.get('netPresets', []);
+  const isOn = g => filters.nets.includes(g);
+  function toggleNet(g) { filters.nets = isOn(g) ? filters.nets.filter(x => x !== g) : [...filters.nets, g]; refresh(); }
+  // stations passant les autres filtres (puissance, points de charge), sans le filtre réseaux
+  const passOthers = s => (!filters.speed || (filters.speed === 1 ? speedClass(s.kw) === 1 : speedClass(s.kw) >= filters.speed)) && (!filters.minStalls || s.stalls >= filters.minStalls);
+  function zoneCounts() {
+    const vis = inView(), cnt = new Map();
+    for (const s of stations) if (vis(s) && passOthers(s)) for (const g of new Set(s.nets.map(grp))) cnt.set(g, (cnt.get(g) || 0) + 1);
+    return cnt;
+  }
+  // texte avec les lettres trouvées surlignées (nfold garde un caractère par caractère : positions identiques)
+  function hl(name, q) {
+    if (!q) return esc(name);
+    const i = nfold(name).indexOf(q); if (i < 0) return esc(name);
+    return esc(name.slice(0, i)) + '<mark>' + esc(name.slice(i, i + q.length)) + '</mark>' + esc(name.slice(i + q.length));
+  }
+  const variantsTxt = g => { const o = (netMembers.get(g) || []).filter(n => n !== g); return o.length ? o.length === 1 ? '+ ' + o[0] : `+ ${o.length} variantes` : ''; };
+  function netRow(g, q, here) {
+    const ex = filters.netMode === 'exclude', on = isOn(g);
+    let sub = variantsTxt(g);
+    if (q && !nfold(g).includes(q)) { const v = (netMembers.get(g) || []).find(n => nfold(n).includes(q)); if (v) sub = hl(v, q); } else sub = esc(sub);
+    return `<button class="n-row${on ? ex ? ' ex' : ' on' : ''}" data-net="${esc(g)}">${CB}<span class="nm">${hl(g, q)}${sub ? `<span class="sub">${sub}</span>` : ''}</span>`
+      + `<span class="cnt">${here != null ? `<b>${here} ici</b><br>` : ''}${(netTotal.get(g) || 0).toLocaleString('fr-FR')} en France</span></button>`;
+  }
+  function renderNets() {
+    const ex = filters.netMode === 'exclude';
+    setSeg($('#segNetMode'), filters.netMode);
+    $('#netNote').classList.toggle('hidden', !(ex && filters.nets.length));
+    // sélection épinglée
+    $('#netSelBox').hidden = !filters.nets.length;
+    $('#netSelT').textContent = ex ? 'Exclus' : 'Sélectionnés';
+    $('#netSelN').textContent = filters.nets.length || '';
+    $('#netSel').innerHTML = filters.nets.map(g => `<button class="chip ${ex ? 'ex' : 'on'}" data-net="${esc(g)}"><span class="nm">${esc(g)}</span>${XS}</button>`).join('');
+    const q = nfold($('#netQ').value.trim());
+    $('#netQClear').hidden = !q;
+    $('#netResults').hidden = !q; $('#netBrowse').hidden = !!q;
+    if (!stations.length) { $('#netChips').innerHTML = '<div class="muted-box" style="width:100%">Chargement des bornes…</div>'; return; }
+    const cnt = zoneCounts();
+    if (q) {
+      const hits = netSorted.filter(g => nfold(g).includes(q) || (netMembers.get(g) || []).some(n => nfold(n).includes(q)))
+        .sort((a, b) => (nfold(b).startsWith(q) - nfold(a).startsWith(q)) || ((cnt.get(b) || 0) - (cnt.get(a) || 0)) || ((netTotal.get(b) || 0) - (netTotal.get(a) || 0)))
+        .slice(0, 40);
+      $('#netResults').innerHTML = hits.length ? hits.map(g => netRow(g, q, cnt.get(g) || 0)).join('') : '<div class="muted-box">Aucun réseau ne correspond.</div>';
+      return;
+    }
+    // Mes réseaux : une puce par sélection enregistrée (allumée si c'est la sélection en cours)
+    const same = p => p.mode === filters.netMode && p.nets.length === filters.nets.length && p.nets.every(isOn);
+    $('#netPresetBox').hidden = !presets.length && !filters.nets.length;
+    $('#netPresets').innerHTML = presets.map((p, i) => `<button class="chip preset${same(p) ? ' on' : ''}" data-preset="${i}" title="Appui long : modifier">${STAR}${esc(p.name)} <span class="c">${p.nets.length}</span></button>`).join('')
+      + (filters.nets.length && !presets.some(same) ? `<button class="chip add" id="btnPresetAdd"><svg class="i x" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Enregistrer</button>` : '');
+    // réseaux de la zone affichée (hors sélection, déjà épinglée)
+    const zone = [...cnt.keys()].filter(g => !isOn(g)).sort((a, b) => cnt.get(b) - cnt.get(a) || a.localeCompare(b, 'fr'));
+    $('#netZoneN').textContent = cnt.size ? `${cnt.size} réseau${cnt.size > 1 ? 'x' : ''}` : '';
+    $('#netChips').innerHTML = zone.length ? zone.map(g => `<button class="chip" data-net="${esc(g)}"><span class="nm">${esc(g)}</span><span class="c">${cnt.get(g)}</span></button>`).join('')
+      : `<div class="muted-box" style="width:100%">${cnt.size ? 'Tous les réseaux de la zone sont sélectionnés.' : 'Aucune borne dans la zone affichée avec ces filtres.'}</div>`;
+    $('#btnAllNets span').textContent = `Tous les réseaux (${netSorted.length})`;
+  }
+  $('#segNetMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filters.netMode = b.dataset.v; refresh(); } });
+  $('#sheetFilter').addEventListener('click', e => {
+    const b = e.target.closest('[data-net]'); if (b) { toggleNet(b.dataset.net); return; }
+  });
+  $('#netQ').addEventListener('input', () => renderNets());
+  $('#netQClear').addEventListener('click', () => { $('#netQ').value = ''; renderNets(); $('#netQ').focus(); });
+
+  // Mes réseaux : appui = appliquer (ou retirer si déjà appliquée) ; appui long / clic droit = modifier
+  let pressT = null, pressed = false;
+  const netPresetsEl = $('#netPresets');
+  netPresetsEl.addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-preset]'); if (!b) return; pressed = false;
+    pressT = setTimeout(() => { pressed = true; openPreset(+b.dataset.preset); }, 550);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => netPresetsEl.addEventListener(t, () => clearTimeout(pressT)));
+  netPresetsEl.addEventListener('contextmenu', e => { const b = e.target.closest('[data-preset]'); if (b) { e.preventDefault(); clearTimeout(pressT); pressed = true; openPreset(+b.dataset.preset); } });
+  netPresetsEl.addEventListener('click', e => {
+    if (e.target.closest('#btnPresetAdd')) return openPreset(null);
+    const b = e.target.closest('[data-preset]'); if (!b || pressed) return;
+    const p = presets[+b.dataset.preset];
+    const on = b.classList.contains('on');
+    filters.nets = on ? [] : p.nets.slice(); filters.netMode = on ? filters.netMode : p.mode; refresh();
+  });
+  let presetIdx = null;
+  const presetDesc = (nets, mode) => (mode === 'exclude' ? 'Exclure : ' : 'Uniquement : ') + nets.join(', ');
+  function openPreset(i) {
+    presetIdx = i; const p = i == null ? null : presets[i];
+    $('#presetName').value = p ? p.name : '';
+    $('#presetSum').textContent = p ? presetDesc(p.nets, p.mode) : presetDesc(filters.nets, filters.netMode);
+    $('#presetEdit').hidden = !p;
+    $('#btnPresetUpd').hidden = !p || !filters.nets.length;
+    $('#sheetNetPreset').classList.remove('hidden'); $('#netScrim').classList.add('on');
+    setTimeout(() => $('#presetName').focus(), 250);
+  }
+  function closePreset() { $('#sheetNetPreset').classList.add('hidden'); $('#netScrim').classList.remove('on'); $('#presetName').blur(); }
+  const savePresets = () => { store.set('netPresets', presets); renderNets(); };
+  $('#btnPresetX').addEventListener('click', closePreset);
+  $('#netScrim').addEventListener('click', closePreset);
+  $('#btnPresetOk').addEventListener('click', () => {
+    const name = $('#presetName').value.trim() || `Sélection ${presets.length + 1}`;
+    if (presetIdx == null) { if (!filters.nets.length) return closePreset(); presets.push({ name, nets: filters.nets.slice(), mode: filters.netMode }); toast(`« ${name} » enregistrée`); }
+    else presets[presetIdx].name = name;
+    savePresets(); closePreset();
+  });
+  $('#presetName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnPresetOk').click(); });
+  $('#btnPresetUpd').addEventListener('click', () => {
+    Object.assign(presets[presetIdx], { nets: filters.nets.slice(), mode: filters.netMode });
+    $('#presetSum').textContent = presetDesc(filters.nets, filters.netMode); savePresets(); toast('Sélection mise à jour');
+  });
+  $('#btnPresetDel').addEventListener('click', () => { presets.splice(presetIdx, 1); savePresets(); closePreset(); toast('Sélection supprimée'); });
+
+  // ---------- Tous les réseaux (A→Z) ----------
+  const openKids = new Set();
+  function renderAllNets() {
+    const q = nfold($('#netAllQ').value.trim()), ex = filters.netMode === 'exclude';
+    $('#netAllQClear').hidden = !q;
+    const list = q ? netSorted.filter(g => nfold(g).includes(q) || (netMembers.get(g) || []).some(n => nfold(n).includes(q))) : netSorted;
+    const letter = g => { const c = nfold(g)[0] || '#'; return /[a-z]/.test(c) ? c.toUpperCase() : '#'; };
+    let html = '', last = '';
+    const letters = [];
+    for (const g of list) {
+      const L = letter(g);
+      if (L !== last) { html += `<div class="n-letter" id="netL-${L === '#' ? 'num' : L}">${L}</div>`; letters.push(L); last = L; }
+      const m = (netMembers.get(g) || []).filter(n => n !== g), open = openKids.has(g) || (q && m.some(n => nfold(n).includes(q)) && !nfold(g).includes(q));
+      const tog = m.length > 1 ? `<span class="tog" data-kids="${esc(g)}">${m.length} variantes ${open ? '▴' : '▾'}</span>` : m.length ? `<span class="sub">+ ${hl(m[0], q)}</span>` : '';
+      html += `<div><button class="n-row${isOn(g) ? ex ? ' ex' : ' on' : ''}" data-net="${esc(g)}">${CB}<span class="nm">${hl(g, q)}${tog ? `<br>${tog}` : ''}</span><span class="cnt">${(netTotal.get(g) || 0).toLocaleString('fr-FR')}</span></button>`;
+      if (open && m.length > 1) {
+        const c = new Map(); for (const s of stations) for (const n of s.nets) if (m.includes(n)) c.set(n, (c.get(n) || 0) + 1);
+        html += `<div class="n-kids">${m.map(n => `<span>${hl(n, q)}<i>${c.get(n) || 0}</i></span>`).join('')}</div>`;
+      }
+      html += '</div>';
+    }
+    $('#netAll').innerHTML = html || '<div class="muted-box">Aucun réseau ne correspond.</div>';
+    $('#netAz').innerHTML = letters.length > 6 ? letters.map(L => `<button data-l="${L === '#' ? 'num' : L}">${L}</button>`).join('') : '';
+    const n = filters.nets.length;
+    $('#btnNetsOk').textContent = n ? `Valider · ${n} réseau${n > 1 ? 'x' : ''}${ex ? ' exclu' + (n > 1 ? 's' : '') : ''}` : 'Valider';
+  }
+  function openAllNets() { $('#netAllQ').value = $('#netQ').value; renderAllNets(); $('#sheetNets').classList.remove('hidden'); $('#netAllScroll').scrollTop = 0; }
+  function closeAllNets() { $('#sheetNets').classList.add('hidden'); $('#netAllQ').blur(); renderFilters(); }
+  $('#btnAllNets').addEventListener('click', openAllNets);
+  $('#btnNetsBack').addEventListener('click', closeAllNets);
+  $('#btnNetsOk').addEventListener('click', closeAllNets);
+  $('#netAllQ').addEventListener('input', renderAllNets);
+  $('#netAllQClear').addEventListener('click', () => { $('#netAllQ').value = ''; renderAllNets(); $('#netAllQ').focus(); });
+  $('#netAll').addEventListener('click', e => {
+    const t = e.target.closest('[data-kids]');
+    if (t) { e.stopPropagation(); const g = t.dataset.kids; openKids.has(g) ? openKids.delete(g) : openKids.add(g); renderAllNets(); return; }
+    const b = e.target.closest('[data-net]'); if (!b) return;
+    const g = b.dataset.net; filters.nets = isOn(g) ? filters.nets.filter(x => x !== g) : [...filters.nets, g];
+    store.set('filters', filters); renderAllNets(); refresh();
+  });
+  // index de lettres : toucher ou glisser le long de l'index
+  const azGo = e => { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-l]'); if (el) $('#netL-' + el.dataset.l)?.scrollIntoView({ block: 'start' }); };
+  $('#netAz').addEventListener('pointerdown', e => { e.preventDefault(); $('#netAz').setPointerCapture(e.pointerId); azGo(e); });
+  $('#netAz').addEventListener('pointermove', e => { if (e.buttons) azGo(e); });
   $('#chipSort').addEventListener('click', () => { const o = ['distance', 'power', 'stalls']; filters.sort = o[(o.indexOf(filters.sort) + 1) % 3]; refresh(); });
   map.on('moveend', () => { if (current === 'chargers') renderCards(); });
   // Téléchargement lancé tout de suite (en parallèle des tuiles), mais le décodage et le

@@ -203,3 +203,20 @@ l'application » ; iPhone/iPad : Partager → « Sur l'écran d'accueil »). Ell
   L'index des tuiles OpenFreeMap est préchargé dès le début de la page. Refus ou pas de GPS : le logo
   s'efface dès que la dernière vue est dessinée ; au plus 10 s en tout (invite d'autorisation sans réponse).
 - Changer la structure des caches (noms, stratégies) : incrémenter `V` dans `sw.js` pour purger les anciens.
+
+## Filtres : réseaux de recharge
+
+- **Réseaux regroupés** : la base IRVE nomme souvent un même réseau de plusieurs façons (« 50five-S <site> »
+  pour chaque site, « Electra A7 », « TotalEnergies Marketing »…). Une variante est rattachée au réseau dont
+  le nom est le début du sien (suivi d'une espace, d'un tiret, d'une virgule ou d'une parenthèse) : ~700 noms
+  → ~510 réseaux. **Jamais pour IZIVIA** (IZIVIA, IZIVIA FAST, IZIVIA MAX… restent séparés) ni sous un mot
+  générique (`NO_GROUP` : hotel, parking, camping…). Les filtres enregistrés avec d'anciens noms exacts sont
+  ramenés au réseau regroupé.
+- **Uniquement / Exclure** : n'afficher que ces réseaux, ou les masquer (carte, liste, trajet planifié).
+- **Recherche** (sans accents ni majuscules) dans toute la France, variantes comprises : bornes « ici » et
+  « en France » pour chaque réseau. La sélection reste épinglée en haut (✕ pour retirer).
+- **Dans la zone affichée** : réseaux présents sur la carte, triés par nombre de bornes, comptés avec les
+  autres filtres (puissance, points de charge).
+- **Mes réseaux** : sélections enregistrées (`ve:netPresets`) ; appui = appliquer / retirer, appui long ou
+  clic droit = renommer, remplacer par la sélection actuelle, supprimer.
+- **Tous les réseaux** : liste complète A→Z avec index de lettres, variantes dépliables.
