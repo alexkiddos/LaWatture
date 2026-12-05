@@ -16,8 +16,10 @@ publiée par le Point d'accès national (transport.data.gouv.fr), Licence Ouvert
 - `.github/workflows/irve.yml` le lance **toutes les 10 min** (statique refait toutes les 20 h)
   et publie le résultat sur la branche **`data`** (un seul commit réécrit à chaque passage).
   Lancement manuel : onglet *Actions* → *Données IRVE* → *Run workflow*.
-- L'appli lit `https://raw.githubusercontent.com/alexkiddos/test/data/stations.json` au démarrage
-  et `status.json` toutes les 2 min. En local : `index.html?data=out/` après
+- L'appli lit sur `https://raw.githubusercontent.com/alexkiddos/test/data/` :
+  `stations.json` au démarrage (~350 Ko compressé : position, puissance, points, réseaux),
+  `details.json` à la première ouverture de la liste (nom du lieu, adresse) et
+  `status.json` toutes les 2 min (~120 Ko ; recalcul de la carte seulement s'il a changé). En local : `index.html?data=out/` après
   `python3 outils/irve_build.py --out out`.
 
 Sur la carte :

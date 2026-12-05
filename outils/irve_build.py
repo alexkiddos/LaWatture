@@ -8,8 +8,9 @@ Licence Ouverte. Deux ressources CSV :
   - dynamique (schéma etalab/schema-irve-dynamique)  : état / occupation de chaque PDC
 
 Fichiers produits dans --out :
-  stations.json   stations agrégées (lues une fois par l'appli)
-  status.json     disponibilité par station (relue toutes les 2 min par l'appli)
+  stations.json   stations pour la carte : position, puissance, points, réseaux (lu au démarrage)
+  details.json    nom du lieu et adresse, même ordre (lu à l'ouverture de la liste)
+  status.json     disponibilité par indice de station (relue toutes les 2 min par l'appli)
   pdc.json.gz     correspondance PDC -> station (sert au calcul de status.json)
   meta.json       dates de génération, compteurs, URL sources
 
@@ -316,13 +317,21 @@ def build_static(src):
         f"-> {len(stations)} stations après fusion à {MERGE_M} m, {len(pdc_map)} PDC")
     ids = sorted(stations)
     version = hashlib.md5("|".join(ids).encode()).hexdigest()[:12]
+    # stations.json ne garde que ce qu'il faut pour la carte (chargé au démarrage) ;
+    # nom du lieu et adresse vont dans details.json, chargé à l'ouverture de la liste.
+    # Les réseaux sont des indices dans un dictionnaire (« nets »).
+    net_names = sorted({n for s in stations.values() for n in s["nets"]})
+    net_idx = {n: k for k, n in enumerate(net_names)}
     out = {
-        "v": version, "t": NOW.isoformat(timespec="seconds"),
-        "cols": ["id", "lon", "lat", "kw", "n", "nets", "site", "addr"],
-        "rows": [[i, s["lon"], s["lat"], round(s["kw"]), s["n"], s["nets"], s["site"], s["addr"]]
+        "v": version, "t": NOW.isoformat(timespec="seconds"), "f": 2, "nets": net_names,
+        # pas d'identifiant : la position dans la liste sert de clé (status.json, details.json)
+        "cols": ["lon", "lat", "kw", "n", "nets"],
+        "rows": [[s["lon"], s["lat"], round(s["kw"]), s["n"], [net_idx[n] for n in s["nets"]]]
                  for i in ids for s in [stations[i]]],
     }
-    return out, pdc_map
+    details = {"v": version, "cols": ["site", "addr"], "rows": [[stations[i]["site"], stations[i]["addr"]] for i in ids]}
+    pos = {i: k for k, i in enumerate(ids)}
+    return out, details, {p: pos[sid] for p, sid in pdc_map.items()}
 
 
 def merge_nearby(stations, pdc_map):
@@ -420,7 +429,10 @@ def build_dynamic(src, pdc_map, version):
         s[2] = max(s[2], int(ts.timestamp() // 60))   # minutes epoch, compact
     log(f"dynamique : {n_rows} lignes, {n_unknown_pdc} PDC absents du statique, "
         f"{len(latest)} PDC avec statut valable, {len(st)} stations")
-    return {"v": version, "t": NOW.isoformat(timespec="seconds"), "s": st}
+    # [indice de la station dans stations.json, libres, renseignés, âge du statut en minutes]
+    now_min = int(NOW.timestamp() // 60)
+    return {"v": version, "t": NOW.isoformat(timespec="seconds"), "f": 2,
+            "s": [[k, a, b, max(0, now_min - ts)] for k in sorted(st) for a, b, ts in [st[k]]]}
 
 
 # ------------------------------------------------------------------ main ---
@@ -452,14 +464,19 @@ def main():
     dyn_src = a.dynamic_csv or srcs["dynamique"]
 
     last = parse_ts(meta.get("static_at"))
-    redo = (a.static or a.static_csv or not os.path.exists(P("pdc.json.gz"))
+    pm_ok = False
+    if os.path.exists(P("pdc.json.gz")):
+        with gzip.open(P("pdc.json.gz")) as fh:
+            pm_ok = json.load(fh).get("f") == 2       # format courant (indices de stations)
+    redo = (a.static or a.static_csv or not pm_ok or not os.path.exists(P("details.json"))
             or not os.path.exists(P("stations.json")) or not last or NOW - last > STATIC_MAX_AGE)
     if redo:
-        stations, pdc_map = build_static(static_src)
+        stations, details, pdc_map = build_static(static_src)
         if len(stations["rows"]) < 10 and not a.static_csv:
             raise SystemExit("Moins de 10 stations : fichier statique suspect, on ne publie pas.")
         write_json(P("stations.json"), stations)
-        write_json(P("pdc.json.gz"), {"v": stations["v"], "m": pdc_map}, gz=True)
+        write_json(P("details.json"), details)
+        write_json(P("pdc.json.gz"), {"v": stations["v"], "f": 2, "m": pdc_map}, gz=True)
         meta.update(static_at=NOW.isoformat(timespec="seconds"), static_src=static_src,
                     stations=len(stations["rows"]), pdc=len(pdc_map), version=stations["v"])
     with gzip.open(P("pdc.json.gz")) as fh:
@@ -467,9 +484,8 @@ def main():
 
     status = build_dynamic(dyn_src, pm["m"], pm["v"])
     write_json(P("status.json"), status)
-    s = status["s"].values()
     meta.update(dyn_at=status["t"], dyn_src=dyn_src, stations_with_status=len(status["s"]),
-                stations_free=sum(1 for x in s if x[0] > 0))
+                stations_free=sum(1 for x in status["s"] if x[1] > 0))
     write_json(P("meta.json"), meta)
 
 

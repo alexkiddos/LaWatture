@@ -439,6 +439,7 @@ svg.i.sm { width: 18px; height: 18px; }
   // Classement : rapides d'abord, puis dispo live libre > occupée > sans donnée,
   // puis puissance, puis nombre de points.
   const CELL = 56, DOTS = 2, BOLT_ZOOM = 8, Z_ALL = 12;
+  const Z_MIN = 4;         // en dessous, même sélection qu'au zoom 4
   const ICON_CLEAR = 20;   // px : un point plus proche que ça d'une icône est masqué
   const isFast = s => s.kw >= 50;
   const score = s => (isFast(s) ? 1e6 : 0) + { free: 3e5, busy: 2e5, none: 0 }[avail(s)] + Math.min(s.kw, 999) * 100 + Math.min(s.stalls, 99);
@@ -446,22 +447,30 @@ svg.i.sm { width: 18px; height: 18px; }
     const y = Math.log(Math.tan(Math.PI / 4 + s.lat * Math.PI / 360));
     return [(s.lon + 180) / 360 * 512, (1 - y / Math.PI) / 2 * 512];
   }
-  // v[z] pour chaque zoom entier < 12 : 2 = icône, 1 = point, 0 = masquée.
+  // Résultat par station, en deux entiers (moins de données à envoyer au moteur de carte) :
+  //   iz = premier zoom entier où elle est en icône (99 = jamais avant le zoom 12)
+  //   dm = masque des zooms où elle est en point (bit z)
   // Les cases sont emboîtées d'un zoom à l'autre : une station en icône le reste en zoomant.
   function rankByZoom(list) {
-    const ranked = list.map(s => ({ s, sc: score(s), xy: s._xy || (s._xy = mercator(s)), v: new Array(Z_ALL).fill(0) }))
-      .sort((a, b) => b.sc - a.sc);
-    for (let z = 0; z < Z_ALL; z++) {
-      const wide = z < BOLT_ZOOM, cell = CELL / 2 ** z, used = new Map(), icons = new Map(), dots = [];
-      const near = ICON_CLEAR / 2 ** z, key = (x, y, c) => Math.floor(x / c) * 1e7 + Math.floor(y / c);
+    // case de grille au zoom le plus fin (11), en entiers : au zoom z, la case est (gx >> (11 - z), gy >> (11 - z))
+    const fine = CELL / 2 ** (Z_ALL - 1);
+    const ranked = list.map(s => {
+      const xy = s._xy || (s._xy = mercator(s));
+      return { s, sc: score(s), xy, fast: isFast(s), gx: Math.floor(xy[0] / fine), gy: Math.floor(xy[1] / fine), iz: 99, dm: 0 };
+    }).sort((a, b) => b.sc - a.sc);
+    for (let z = Z_MIN; z < Z_ALL; z++) {
+      const wide = z < BOLT_ZOOM, sh = Z_ALL - 1 - z, used = new Map(), icons = new Map(), dots = [];
+      const near = ICON_CLEAR / 2 ** z;
       for (const r of ranked) {          // trié par score : le premier vu dans une case est le meilleur
-        if (wide && !isFast(r.s)) continue;
-        const k = key(r.xy[0], r.xy[1], cell), n = used.get(k) || 0;
+        if (wide && !r.fast) continue;
+        const k = (r.gx >> sh) * 65536 + (r.gy >> sh), n = used.get(k) || 0;
         used.set(k, n + 1);
         if (n === 0) {
-          r.v[z] = 2;
-          const h = key(r.xy[0], r.xy[1], near);
-          (icons.get(h) || icons.set(h, []).get(h)).push(r.xy);
+          if (r.iz > z) r.iz = z;
+          if (!wide) {
+            const h = Math.floor(r.xy[0] / near) * 1e7 + Math.floor(r.xy[1] / near);
+            const a = icons.get(h); a ? a.push(r.xy) : icons.set(h, [r.xy]);
+          }
         } else if (!wide && n <= DOTS) dots.push(r);
       }
       for (const r of dots) {            // pas de point collé contre une icône
@@ -469,13 +478,13 @@ svg.i.sm { width: 18px; height: 18px; }
         let hit = false;
         for (let dx = -1; dx <= 1 && !hit; dx++) for (let dy = -1; dy <= 1 && !hit; dy++)
           hit = (icons.get((cx + dx) * 1e7 + cy + dy) || []).some(p => Math.hypot(p[0] - r.xy[0], p[1] - r.xy[1]) < near);
-        if (!hit) r.v[z] = 1;
+        if (!hit) r.dm |= 1 << z;
       }
     }
     return ranked;
   }
 
-  // Calques : un par zoom entier jusqu'à 11 (filtre sur la propriété v<z>), puis un pour z ≥ 12.
+  // Calques : un par zoom entier jusqu'à 11 (filtre sur iz / dm), puis un pour z ≥ 12.
   const img = kind => ['concat', 'ch-', ['get', 'a'], '-', kind];
   const fullImg = img(['to-string', ['get', 't']]);                                     // éclair si rapide, point de palier sinon
   const dotImg = ['case', ['>=', ['get', 't'], 3], img('dot'), img(['to-string', ['get', 't']])];   // rapide réduite en point
@@ -494,11 +503,12 @@ svg.i.sm { width: 18px; height: 18px; }
     for (let z = 0; z <= Z_ALL; z++) {
       const id = 'chargers-z' + z;
       if (map.getLayer(id)) continue;
-      const last = z === Z_ALL, v = ['get', 'v' + z];
+      const zf = Math.max(z, Z_MIN), last = z === Z_ALL, icon = ['<=', ['get', 'iz'], zf];
+      const dot = ['==', ['%', ['floor', ['/', ['get', 'dm'], 2 ** zf]], 2], 1];
       map.addLayer({
-        id, type: 'symbol', source: 'chargers', minzoom: z, ...(last ? {} : { maxzoom: z + 1, filter: ['>', v, 0] }),
+        id, type: 'symbol', source: 'chargers', minzoom: z, ...(last ? {} : { maxzoom: z + 1, filter: ['any', icon, dot] }),
         layout: {
-          'icon-image': last ? fullImg : z < BOLT_ZOOM ? dotImg : ['case', ['==', v, 2], fullImg, dotImg],
+          'icon-image': last ? fullImg : z < BOLT_ZOOM ? dotImg : ['case', icon, fullImg, dotImg],
           'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.7, 8, 0.85, 13, 1],
           'icon-allow-overlap': true, 'icon-ignore-placement': true,
           'symbol-sort-key': ['get', 'sc'],      // la mieux classée dessinée au-dessus
@@ -522,6 +532,7 @@ svg.i.sm { width: 18px; height: 18px; }
   const DATA = new URLSearchParams(location.search).get('data') || 'https://raw.githubusercontent.com/alexkiddos/test/data/';
   const STATUS_EVERY = 2 * 60 * 1000;
   let stations = [], byId = new Map(), status = {}, statusAt = null, version = null, reloaded = false;
+  let details = null, lastStatusT = null;
   const filters = Object.assign({ speed: 0, minStalls: 0, nets: [], sort: 'distance' }, store.get('filters', {}));
   let me = null;
 
@@ -533,13 +544,23 @@ svg.i.sm { width: 18px; height: 18px; }
   async function loadStations() {
     $('#cards').innerHTML = '<div class="empty">Chargement des bornes…</div>';
     try {
-      const j = await getJSON('stations.json');
-      version = j.v;
+      const pending = getJSON('stations.json');
+      await mapReady;
+      const j = await pending;
+      version = j.v; details = null; lastStatusT = null;
+      // format compact : la position dans la liste sert d'identifiant, réseaux en indices,
+      // nom du lieu et adresse dans details.json (chargé à l'ouverture de la liste)
       // nets : réseaux présents (plusieurs si des stations voisines ont été fusionnées)
-      stations = j.rows.map(([id, lon, lat, kw, n, nets, site, addr]) => {
-        nets = Array.isArray(nets) ? nets : [nets];
-        return { id, lon, lat, kw, stalls: n, nets, net: nets.join(' · '), site, addr };
-      });
+      stations = j.f === 2
+        ? j.rows.map(([lon, lat, kw, n, nets], id) => {
+            nets = nets.map(k => j.nets[k]);
+            return { id, lon, lat, kw, stalls: n, nets, net: nets.join(' · '), site: '', addr: '' };
+          })
+        : j.rows.map(([id, lon, lat, kw, n, nets, site, addr]) => {
+            nets = Array.isArray(nets) ? nets : [nets];
+            return { id, lon, lat, kw, stalls: n, nets, net: nets.join(' · '), site, addr };
+          });
+      if (j.f !== 2) details = Promise.resolve();
       byId = new Map(stations.map(s => [s.id, s]));
     } catch (err) {
       $('#cards').innerHTML = '<div class="empty">Impossible de charger la base IRVE. Réessayez dans un instant.</div>';
@@ -553,9 +574,24 @@ svg.i.sm { width: 18px; height: 18px; }
       const j = await getJSON('status.json');
       // stations reconstruites entre-temps : on recharge la liste une fois
       if (j.v !== version && !reloaded) { reloaded = true; return loadStations(); }
-      status = j.s || {}; statusAt = new Date(j.t);
+      // le statut n'est republié que toutes les 10 min : inutile de tout recalculer avant
+      if (j.t === lastStatusT) return;
+      lastStatusT = j.t; statusAt = new Date(j.t);
+      if (j.f === 2) {       // [indice, libres, renseignés, âge en minutes] -> [libres, renseignés, minute du statut]
+        const t0 = Math.floor(statusAt / 60000);
+        status = {}; for (const [k, a, b, age] of j.s) status[k] = [a, b, t0 - age];
+      } else status = j.s || {};
     } catch { /* on garde le dernier statut connu */ }
     refresh();
+  }
+  // nom du lieu et adresse : chargés une seule fois, à la première ouverture de la liste
+  function loadDetails() {
+    if (!details) details = getJSON('details.json').then(j => {
+      if (j.v !== version) return;
+      j.rows.forEach(([site, addr], k) => { const s = stations[k]; if (s) { s.site = site; s.addr = addr; } });
+      if (current === 'chargers') renderCards();
+    }).catch(() => { details = null; });
+    return details;
   }
   setInterval(() => { if (document.visibilityState === 'visible' && stations.length) loadStatus(); }, STATUS_EVERY);
   document.addEventListener('visibilitychange', () => {
@@ -582,8 +618,8 @@ svg.i.sm { width: 18px; height: 18px; }
       (!filters.nets.length || s.nets.some(n => filters.nets.includes(n))));
   }
   function toGeoJSON(list) {
-    return { type: 'FeatureCollection', features: rankByZoom(list).map(({ s, sc, v }) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-      properties: { id: s.id, t: speedClass(s.kw), a: avail(s), sc, ...Object.fromEntries(v.map((x, z) => ['v' + z, x])) } })) };
+    return { type: 'FeatureCollection', features: rankByZoom(list).map(({ s, sc, iz, dm }) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+      properties: { id: s.id, t: speedClass(s.kw), a: avail(s), sc, iz, dm } })) };
   }
   // stations de la zone affichée (+ marge) : la base couvre toute la France
   function inView() {
@@ -627,7 +663,7 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   $('#cards').addEventListener('click', e => {
     const b = e.target.closest('[data-go]'); if (!b) return;
-    const s = stations.find(x => x.id === b.dataset.go);
+    const s = stations.find(x => String(x.id) === b.dataset.go);
     closeAll(); map.flyTo({ center: [s.lon, s.lat], zoom: 15, padding: { bottom: sheetH() } });
   });
 
@@ -657,7 +693,7 @@ svg.i.sm { width: 18px; height: 18px; }
     store.set('filters', filters);
     if (map.getSource('chargers')) map.getSource('chargers').setData(toGeoJSON(filtered()));
     if (current === 'chargers') renderCards();
-    renderFilters();
+    if (!sheets.filter.classList.contains('hidden')) renderFilters();
     const n = Object.keys(status).length;
     $('#irveAge').textContent = statusAt ? `Disponibilité : ${n.toLocaleString('fr-FR')} stations, mise à jour ${ago(statusAt / 60000)}` : '';
   }
@@ -670,6 +706,9 @@ svg.i.sm { width: 18px; height: 18px; }
   $('#btnClear').addEventListener('click', () => { Object.assign(filters, { speed: 0, minStalls: 0, nets: [] }); refresh(); });
   $('#chipSort').addEventListener('click', () => { const o = ['distance', 'power', 'stalls']; filters.sort = o[(o.indexOf(filters.sort) + 1) % 3]; refresh(); });
   map.on('moveend', () => { if (current === 'chargers') renderCards(); });
+  // Téléchargement lancé tout de suite (en parallèle des tuiles), mais le décodage et le
+  // calcul des icônes attendent que le fond de carte soit affiché (ou 2,5 s au plus).
+  const mapReady = new Promise(res => { map.once('load', res); setTimeout(res, 2500); });
   loadStations();
 
   // ---------- Feuilles ----------
@@ -683,7 +722,7 @@ svg.i.sm { width: 18px; height: 18px; }
     current = name;
     $('#scrim').classList.toggle('on', name === 'options');
     $('#btnChargers').classList.toggle('on', name === 'chargers');
-    if (name === 'chargers') { if (!stations.length) loadStations(); else renderCards(); }
+    if (name === 'chargers') { if (!stations.length) loadStations(); else { loadDetails(); renderCards(); } }
     syncPad();
   }
   function closeAll() { openSheet('home'); }
@@ -727,18 +766,29 @@ svg.i.sm { width: 18px; height: 18px; }
   renderPlan();
 
   // ---------- Position ----------
+  // À l'ouverture : on centre la carte sur l'utilisateur (le navigateur demande l'autorisation
+  // la première fois ; en cas de refus on reste sur la dernière vue, sans message).
   let meMarker;
-  $('#btnLocate').addEventListener('click', () => {
-    if (!navigator.geolocation) return toast('Géolocalisation indisponible');
+  function locate({ quiet = false, startup = false } = {}) {
+    if (!navigator.geolocation) { if (!quiet) toast('Géolocalisation indisponible'); return; }
     $('#btnLocate').classList.add('on');
     navigator.geolocation.getCurrentPosition(p => {
       me = { lat: p.coords.latitude, lng: p.coords.longitude };
       if (!meMarker) { const el = document.createElement('div'); el.className = 'me'; meMarker = new maplibregl.Marker({ element: el }); }
       meMarker.setLngLat([me.lng, me.lat]).addTo(map);
-      map.flyTo({ center: [me.lng, me.lat], zoom: Math.max(map.getZoom(), 12), padding: { bottom: sheetH() } });
+      const opts = { center: [me.lng, me.lat], zoom: startup ? 11 : Math.max(map.getZoom(), 12), padding: { bottom: sheetH() } };
+      startup ? map.jumpTo(opts) : map.flyTo(opts);
+      if (current === 'chargers') renderCards();
       setTimeout(() => $('#btnLocate').classList.remove('on'), 600);
-    }, () => { $('#btnLocate').classList.remove('on'); toast('Position refusée ou introuvable'); }, { enableHighAccuracy: true, timeout: 10000 });
-  });
+    }, () => { $('#btnLocate').classList.remove('on'); if (!quiet) toast('Position refusée ou introuvable'); },
+    // au démarrage : une position récente (≤ 5 min) suffit, réponse plus rapide
+    { enableHighAccuracy: !startup, timeout: 10000, maximumAge: startup ? 300000 : 0 });
+  }
+  $('#btnLocate').addEventListener('click', () => locate());
+  (async () => {
+    try { if ((await navigator.permissions?.query({ name: 'geolocation' }))?.state === 'denied') return; } catch {}
+    locate({ quiet: true, startup: true });
+  })();
 
   // ---------- Recherche (Photon / OSM) ----------
   let searchT, searchCtl, destMarker;
