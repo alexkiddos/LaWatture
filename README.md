@@ -85,7 +85,7 @@ Variante « rapide » avec les options du trajet (péages, autoroutes, ferries).
   doigt et le tracé se redessine à travers lui ; appliqué au lâcher. Un point de passage se déplace
   de la même façon. **Cliquer un point de passage** le retire.
 - **Repère sur la carte** (clic droit, appui long) : « + Ajouter au trajet » insère une étape au
-  meilleur endroit. L'étape (repère noir) se **déplace** en la faisant glisser, comme un point de
+  meilleur endroit. L'étape (goutte blanche à pictogramme noir, comme ABRP) se **déplace** en la faisant glisser, comme un point de
   passage : le tracé la suit, appliqué au lâcher, et la liste affiche sa nouvelle adresse.
 - **Recentrer** : affiché quand on a bougé la carte et que le trajet n'est plus entièrement visible.
 
