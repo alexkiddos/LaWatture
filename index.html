@@ -407,9 +407,9 @@ svg.i.sm { width: 18px; height: 18px; }
   //   palier 1 (< 22 kW)    petit point sans pictogramme
   //   palier 2 (22–49 kW)   petit rond + éclair
   //   palier 3 (50–149 kW)  rond moyen + éclair
-  //   palier 4 (≥ 150 kW)   grand rond + double éclair
+  //   palier 4 (≥ 150 kW)   grand rond + éclair
   const AVAIL_COLORS = night => ({ free: '#45b449', busy: '#e5484d', none: night ? '#7b8485' : '#9aa3a5' });
-  const TIERS = { 1: { d: 12, bolts: 0, minzoom: 9 }, 2: { d: 20, bolts: 1, minzoom: 7 }, 3: { d: 26, bolts: 1, minzoom: 0 }, 4: { d: 32, bolts: 2, minzoom: 0 } };
+  const TIERS = { 1: { d: 12, bolts: 0, minzoom: 9 }, 2: { d: 20, bolts: 1, minzoom: 7 }, 3: { d: 26, bolts: 1, minzoom: 0 }, 4: { d: 32, bolts: 1, minzoom: 0 } };
   const CH_LAYERS = Object.keys(TIERS).map(t => 'chargers-' + t);
   const BOLT = new Path2D('M13 2 4 14h7l-1 8 9-12h-7z');   // viewBox 24×24
   function chargerIcon({ d, bolts }, bg, ring) {

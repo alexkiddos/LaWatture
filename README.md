@@ -33,7 +33,7 @@ Sur la carte :
 | < 22 kW | petit point, visible à partir du zoom 9 |
 | 22–49 kW | petit rond + éclair, à partir du zoom 7 |
 | 50–149 kW | rond moyen + éclair |
-| ≥ 150 kW | grand rond + double éclair |
+| ≥ 150 kW | grand rond + éclair |
 
 En vue large, les icônes qui se chevauchent sont éclaircies (priorité aux bornes rapides et libres) ;
 à partir du zoom 10, toutes les stations s'affichent. Les données dynamiques sont du quasi temps réel :
