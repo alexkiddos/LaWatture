@@ -296,8 +296,8 @@ svg.i.sm { width: 18px; height: 18px; }
 .wide-btn.danger { color: var(--busy); }
 .bm-empty { color: var(--text-2); text-align: center; padding: 18px 8px; font-size: 15px; }
 /* point posé sur la carte (clic droit / appui long) */
-.pin-marker { width: 26px; height: 34px; pointer-events: none; }
-.pin-marker svg { width: 26px; height: 34px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.pin-marker { width: 24px; height: 28px; pointer-events: none; }
+.pin-marker svg { display: block; width: 24px; height: 28px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
 #sheetPin .pin-head { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; margin-bottom: 14px; }
 #sheetPin .pin-head h2 { margin: 0; text-align: center; font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sheetPin .pin-head .sq-btn { grid-column: 3; justify-self: end; }
@@ -1675,7 +1675,9 @@ svg.i.sm { width: 18px; height: 18px; }
   // Repère noir, fiche en bas : nom du lieu (Photon, s'il y a un lieu nommé tout près), adresse
   // (Base Adresse Nationale, sinon Photon), coordonnées copiables, Itinéraire, Favori, Partager.
   var pin = null, pinMarker = null, pinT = 0;   // var : utilisés par openSheet avant cette ligne
-  const PIN_SVG = '<svg viewBox="0 0 26 34"><path d="M13 33s11-11.2 11-20A11 11 0 0 0 2 13c0 8.8 11 20 11 20z" fill="#1d1f1f" stroke="#fff" stroke-width="1.6"/><circle cx="13" cy="13" r="4" fill="#fff"/></svg>';
+  // même icône que les étapes de l'itinéraire (bulle blanche, repère noir) : un seul design de repère
+  const PIN_SVG = '<svg viewBox="0 0 24 28"><path d="M12 27.2C10.8 25 6 22.2 3.4 19A11 11 0 1 1 20.6 19C18 22.2 13.2 25 12 27.2Z" fill="#fff"/>'
+    + '<path transform="translate(4.2 4.7) scale(.65)" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="#1d1f1f"/></svg>';
   async function dropPin(lngLat) {
     if (Date.now() - pinT < 700) return;               // appui long + menu contextuel : une seule fois
     pinT = Date.now();
