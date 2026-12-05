@@ -125,6 +125,11 @@ svg.i.sm { width: 18px; height: 18px; }
 .sq-btn:hover { background: var(--btn-hover); }
 .sq-btn:active { transform: scale(.94); }
 .sq-btn.ghost { color: var(--text-3); }
+/* bouton texte en pilule (« Effacer » des filtres) : pas d'ellipse, grisé et inactif quand il n'y a rien à effacer */
+.pill-btn { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--btn); font-size: 16px; font-weight: 500; color: var(--text); white-space: nowrap; transition: background .15s, color .15s, transform .12s; }
+.pill-btn:hover:not(:disabled) { background: var(--btn-hover); }
+.pill-btn:active:not(:disabled) { transform: scale(.96); }
+.pill-btn:disabled { color: var(--text-3); background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); cursor: default; }
 .sq-btn.ready { background: var(--accent); color: var(--accent-text); }
 
 /* Accueil */
@@ -782,7 +787,7 @@ svg.i.sm { width: 18px; height: 18px; }
 <section class="sheet hidden full" id="sheetFilter" style="z-index:12">
   <div class="handle-zone"><div class="handle"></div></div>
   <div class="sheet-head">
-    <button class="sq-btn ghost" id="btnClear" style="width:auto;padding:0 14px;font-weight:500">Effacer</button>
+    <button class="pill-btn" id="btnClear" disabled>Effacer</button>
     <h2>Filtres</h2>
     <button class="sq-btn" data-close aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button>
   </div>
@@ -1315,7 +1320,7 @@ svg.i.sm { width: 18px; height: 18px; }
     $('#chipNets').classList.toggle('on', filters.nets.length > 0);
     $('#chipSort').firstChild.textContent = 'Tri : ' + { distance: 'distance', power: 'puissance', stalls: 'points' }[filters.sort] + ' ';
     $('#prefNets').textContent = filters.nets.length ? filters.nets.join(', ') : 'Aucun réseau préféré.';
-    $('#btnClear').classList.toggle('ghost', !(filters.speed || filters.minStalls || filters.nets.length));
+    $('#btnClear').disabled = !(filters.speed || filters.minStalls || filters.nets.length);
   }
   // Icônes éclair dans le segmenté de puissance
   [1, 2, 3].forEach(n => { const el = $('.b' + n); el.innerHTML = boltsHtml(n); el.querySelector('.bolts').style.color = 'currentColor'; });
