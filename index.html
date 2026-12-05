@@ -156,6 +156,9 @@ svg.i.sm { width: 18px; height: 18px; }
 .result .pin { width: 38px; height: 38px; border-radius: 50%; background: var(--btn); display: grid; place-items: center; flex: none; }
 .result .hl { color: var(--blue); }
 .search .si { color: var(--text-2); flex: none; }
+/* logo de l'appli dans le champ, à gauche (comme ABRP) ; remplacé par la loupe pendant la saisie */
+.search .qlogo { width: 44px; height: 44px; border-radius: 50%; flex: none; margin-left: -14px; display: block; }
+.search .qlogo[hidden] { display: none; }
 .search .clear { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); flex: none; margin-right: -6px; }
 .search-row .sq-btn.round { border-radius: 50%; background: var(--btn); }
 /* Recherche en cours : la feuille d'accueil remonte jusqu'en haut de la page */
@@ -593,6 +596,7 @@ svg.i.sm { width: 18px; height: 18px; }
   <div class="handle-zone" data-toggle><div class="handle"></div></div>
   <div class="search-row">
     <label class="search">
+      <img class="qlogo" id="qLogo" src="assets/search-logo.png" alt="" width="44" height="44">
       <svg class="i si" hidden id="qIcon"><use href="#i-search"/></svg>
       <input id="q" type="text" role="searchbox" placeholder="Où voulez-vous aller ?" autocomplete="off" autocapitalize="sentences" enterkeyhint="done">
       <button type="button" class="clear" id="btnQClear" aria-label="Effacer" hidden><svg class="i sm"><use href="#i-x"/></svg></button>
@@ -1594,14 +1598,14 @@ svg.i.sm { width: 18px; height: 18px; }
     home.classList.toggle('picking', !!pick);
     $('#pickTitle').hidden = !pick; $('#pickTitle').textContent = pick ? pick.title : '';
     if (pick) { q.value = ''; $('#btnQClear').hidden = true; $('#results').innerHTML = ''; setTimeout(() => q.focus(), 50); }
-    $('#btnOptions').hidden = true; $('#btnSearchClose').hidden = false; $('#qIcon').removeAttribute('hidden');
+    $('#btnOptions').hidden = true; $('#btnSearchClose').hidden = false; $('#qIcon').removeAttribute('hidden'); $('#qLogo').hidden = true;
     renderExtra(); syncPad();
   }
   function exitSearch({ keep = false } = {}) {
     const wasPick = pick; pick = null;
     home.classList.remove('searching', 'picking'); $('#pickTitle').hidden = true;
     if (wasPick && !keep) { q.value = ''; if (wasPick.back) setTimeout(() => { if (current === 'home') openSheet(wasPick.back); }, 0); }
-    $('#btnOptions').hidden = false; $('#btnSearchClose').hidden = true; $('#qIcon').setAttribute('hidden', '');
+    $('#btnOptions').hidden = false; $('#btnSearchClose').hidden = true; $('#qIcon').setAttribute('hidden', ''); $('#qLogo').hidden = false;
     if (!keep) q.value = '';
     $('#btnQClear').hidden = !q.value;
     $('#results').innerHTML = ''; q.blur(); syncPad();

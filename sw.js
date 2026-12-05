@@ -20,7 +20,7 @@ const APP_TIMEOUT = 2500, DATA_TIMEOUT = 4000;
 
 const SHELL = ['./', 'index.html', 'js/routage.js', 'manifest.webmanifest',
   'styles/day.json', 'styles/night.json', 'styles/shields.json', 'styles/shields.png', 'styles/shields@2x.json', 'styles/shields@2x.png',
-  'assets/icon-192.png', 'assets/splash-logo.png', 'assets/logo-compact-32.png', 'assets/logo-compact-64.png', 'assets/logo-compact-192.png'];
+  'assets/icon-192.png', 'assets/splash-logo.png', 'assets/search-logo.png', 'assets/logo-compact-32.png', 'assets/logo-compact-64.png', 'assets/logo-compact-192.png'];
 const LIBS = ['https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js',
   'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css'];
 
