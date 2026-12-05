@@ -387,21 +387,8 @@ svg.i.sm { width: 18px; height: 18px; }
   padding: 5px 9px; border-radius: 6px; white-space: nowrap; transform: translate(12px, -140%); box-shadow: var(--map-shadow); }
 .rt-tip.hidden { display: none; }
 /* bulle de confirmation sur la carte (ajout / retrait d'un point de passage) */
-.rt-ask { display: flex; align-items: center; gap: 8px; background: var(--card); color: var(--text); border-radius: 22px; padding: 5px 5px 5px 14px;
-  box-shadow: var(--shadow); font-size: 14px; white-space: nowrap; margin-bottom: 14px; }
-.rt-ask::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; background: var(--card); transform: translateX(-50%) rotate(45deg); }
-.rt-ask .t { display: flex; flex-direction: column; line-height: 1.2; }
-.rt-ask .t small { color: var(--text-2); font-size: 12px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
-.rt-ask button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; position: relative; z-index: 1; }
-.rt-ask .no { background: var(--btn); color: var(--text); }
-.rt-ask .yes { background: var(--accent); color: var(--accent-text); }
-.rt-ask .yes.danger { background: #ff3b4e; color: #fff; }
-.rt-ask .yes[disabled] { opacity: .35; }
-.rt-ask svg.i { width: 18px; height: 18px; }
-/* étape : même repère noir que le point posé sur la carte, déplaçable */
 .rt-stop { width: 26px; height: 34px; cursor: grab; }
 .rt-stop svg { width: 26px; height: 34px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
-.rt-stop.pending svg path { fill: #f29900; }
 /* « Recentrer » : en bas à gauche, au-dessus de la feuille, quand la carte ne montre plus tout le trajet */
 .recenter { position: fixed; left: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); z-index: 5; height: 40px; padding: 0 16px; border-radius: 20px;
   background: var(--map-btn); color: var(--text); font-size: 15px; font-weight: 500; box-shadow: var(--map-shadow); transition: opacity .2s, transform .2s; }
@@ -1767,7 +1754,8 @@ svg.i.sm { width: 18px; height: 18px; }
   //     relancé en pass_through seulement si le tracé fait demi-tour au point de passage.
   //   - cliquer un point de passage : retiré tout de suite, tronçon d'avant repris du cache (0 requête).
   //   - repère sur la carte : « Ajouter au trajet » insère une étape au meilleur endroit (1 requête courte).
-  //   - étape (repère noir) déplaçable : au lâcher, bulle « Déplacer l'étape ici ? », 1 requête courte.
+  //   - étape (repère noir) déplaçable comme un point de passage : le tracé la suit, appliqué au lâcher,
+  //     adresse retrouvée par la Base Adresse Nationale.
   //   - « Recentrer » apparaît quand l'utilisateur a bougé la carte et ne voit plus tout le trajet.
   //   - « Planifier » : seul calcul du trajet complet.
   // Les points de passage orientent le tracé ; seules les étapes figurent dans la liste.
@@ -1889,8 +1877,7 @@ svg.i.sm { width: 18px; height: 18px; }
       .find(c => { const q = map.project(c); return marks.every(m => !(m.x > q.x - 25 && m.x < q.x + 125 && Math.abs(m.y - q.y) < 45)); })   // étiquette à droite du point || coords[Math.floor(coords.length * 0.4)];
     rtMk.label.setLngLat(at).addTo(map);
   }
-  // pts : points à montrer ; opt.pending / opt.gone : indice d'un point de passage en attente d'ajout / de retrait
-  function placePoints(pts = rt.pts, { pending = -1, gone = -1 } = {}) {
+  function placePoints(pts = rt.pts) {
     rtMk.pts.forEach(m => m.remove()); rtMk.pts = [];
     pts.forEach((p, i) => {
       if (p.missing) return;
@@ -1899,30 +1886,32 @@ svg.i.sm { width: 18px; height: 18px; }
         return;
       }
       if (!p.via) {                       // étape : repère noir, déplaçable
-        const el = document.createElement('div'); el.className = 'rt-stop' + (i === pending ? ' pending' : ''); el.innerHTML = PIN_SVG;
-        const m = new maplibregl.Marker({ element: el, anchor: 'bottom', draggable: !rt.ask }).setLngLat(xy(p)).addTo(map);
-        m.on('dragstart', hideTip);
-        m.on('dragend', () => proposeStopMove(i, m.getLngLat()));
-        el.addEventListener('mouseenter', e => { if (!rt.ask && !rtDrag) showTip('Glisser pour déplacer l\'étape', e.clientX, e.clientY); });
+        const el = document.createElement('div'); el.className = 'rt-stop'; el.innerHTML = PIN_SVG;
+        const m = new maplibregl.Marker({ element: el, anchor: 'bottom', draggable: !rt.lock }).setLngLat(xy(p)).addTo(map);
+        // comme ABRP : le tracé suit l'étape pendant le glissé, appliqué au lâcher, adresse mise à jour
+        m.on('dragstart', () => { hideTip(); rtDrag = viaDrag('move', i, true); rtMk.label?.remove(); });
+        m.on('drag', () => { if (rtDrag) { rtDrag.ll = m.getLngLat(); viaLive(rtDrag); } });
+        m.on('dragend', () => { const d = rtDrag; rtDrag = null; if (!d) return; d.ll = m.getLngLat(); viaDrop(d); });
+        el.addEventListener('mouseenter', e => { if (!rtDrag) showTip('Glisser pour déplacer l\'étape', e.clientX, e.clientY); });
         el.addEventListener('mouseleave', hideTip);
         rtMk.pts.push(m);
         return;
       }
       const el = mk('v');
-      const m = new maplibregl.Marker({ element: el, draggable: !rt.ask && !rt.lock }).setLngLat(xy(p)).addTo(map);
+      const m = new maplibregl.Marker({ element: el, draggable: !rt.lock }).setLngLat(xy(p)).addTo(map);
       let moved = false;
       // glisser un point de passage existant : le tracé le suit, appliqué au lâcher (comme ABRP)
       m.on('dragstart', () => { moved = true; hideTip(); rtDrag = viaDrag('move', i); rtMk.label?.remove(); });
       m.on('drag', () => { if (rtDrag) { rtDrag.ll = m.getLngLat(); viaLive(rtDrag); } });
       m.on('dragend', () => { const d = rtDrag; rtDrag = null; if (!d) return;
         d.ll = snapToRoad(map.project(m.getLngLat())).ll; viaDrop(d); });
-      el.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } if (!rt.ask && !rt.lock) removeVia(i); });
-      el.addEventListener('mouseenter', e => { if (!rt.ask && !rtDrag) showTip('Cliquer pour retirer', e.clientX, e.clientY); });
+      el.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } if (!rt.lock) removeVia(i); });
+      el.addEventListener('mouseenter', e => { if (!rtDrag) showTip('Cliquer pour retirer', e.clientX, e.clientY); });
       el.addEventListener('mouseleave', hideTip);
       rtMk.pts.push(m);
     });
   }
-  function clearMarkers() { rtMk.pts.forEach(m => m.remove()); rtMk.pts = []; rtMk.label?.remove(); closeAsk(false); }
+  function clearMarkers() { rtMk.pts.forEach(m => m.remove()); rtMk.pts = []; rtMk.label?.remove(); }
 
   const tipEl = $('#rtTip');
   function showTip(text, x, y) { tipEl.textContent = text; tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px'; tipEl.classList.remove('hidden'); }
@@ -1967,7 +1956,7 @@ svg.i.sm { width: 18px; height: 18px; }
   map.on('zoomstart', e => { if (e.originalEvent) userMoved(); });
   map.on('moveend', () => {
     if (!rt?.legs || current !== 'route') return showRecenter(false);
-    if (!rt.ask && !rtDrag) placeLabel(geom(rt.legs));     // l'étiquette se replace selon le zoom, loin des repères
+    if (!rt.lock && !rtDrag) placeLabel(geom(rt.legs));     // l'étiquette se replace selon le zoom, loin des repères
     showRecenter(!!rt.moved && !routeVisible());
   });
   recenterBtn.addEventListener('click', fitRoute);
@@ -2012,10 +2001,10 @@ svg.i.sm { width: 18px; height: 18px; }
   $('#btnRtBack').addEventListener('click', () => endRoute());
   $('#btnRtOptions').addEventListener('click', () => openSheet('options'));
   $('#btnOptOk').addEventListener('click', () => { if (rt) computeAll(); });     // options changées : nouveau calcul
-  $('#btnRtSwap').addEventListener('click', () => { if (!rt || rt.ask || rt.pts[0].missing) return; rt.pts.reverse(); computeAll({ fit: true }); });
+  $('#btnRtSwap').addEventListener('click', () => { if (!rt || rt.lock || rt.pts[0].missing) return; rt.pts.reverse(); computeAll({ fit: true }); });
   // « Planifier » : seul calcul du trajet complet (hors cache), pour la durée et la distance exactes
   $('#btnRtPlan').addEventListener('click', async () => {
-    if (!rt || !rt.legs || rt.ask) return;
+    if (!rt || !rt.legs || rt.lock) return;
     const seq = ++rt.seq;
     rt.busy = true; renderRoute();
     try {
@@ -2029,7 +2018,7 @@ svg.i.sm { width: 18px; height: 18px; }
   });
   $('#btnRtAdd').addEventListener('click', () => { if (rt && rt.legs) pickAddress('Ajouter une étape', x => { openSheet('route'); insertStop(x); }, 'route'); });
   $('#rtList').addEventListener('click', e => {
-    if (!rt || rt.ask) return;
+    if (!rt || rt.lock) return;
     const del = e.target.closest('[data-rt-del]');
     if (del) return removeStop(+del.dataset.rtDel);
     const end = e.target.closest('[data-rt-end]'); if (!end || !end.dataset.rtEnd) return;
@@ -2075,34 +2064,17 @@ svg.i.sm { width: 18px; height: 18px; }
     setLines(rt.legs); placePoints(); renderRoute();
   }
 
-  // ----- Bulle de confirmation sur la carte -----
-  function ask(at, { title, sub = '', danger = false }, onYes) {
-    rtMk.ask?.remove();
-    const el = document.createElement('div'); el.className = 'rt-ask';
-    el.innerHTML = `<span class="t">${esc(title)}<small>${esc(sub)}</small></span>
-      <button class="no" aria-label="Annuler"><svg class="i"><use href="#i-x"/></svg></button>
-      <button class="yes${danger ? ' danger' : ''}" aria-label="Confirmer" disabled><svg class="i"><use href="#i-check"/></svg></button>`;
-    el.querySelector('.no').addEventListener('click', e => { e.stopPropagation(); closeAsk(); });
-    el.querySelector('.yes').addEventListener('click', e => { e.stopPropagation(); const f = rt?.ask?.onYes; closeAsk(false); f && f(); });
-    rtMk.ask = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(at).addTo(map);
-    rt.ask = { el, onYes };
-  }
-  function askReady(sub) { if (!rt?.ask) return; rt.ask.el.querySelector('small').textContent = sub; rt.ask.el.querySelector('.yes').disabled = false; }
-  function closeAsk(restore = true) {
-    rtMk.ask?.remove(); rtMk.ask = null;
-    if (!rt) return;
-    rt.ask = null; rt.seq++;
-    if (restore && rt.legs) { setLines(rt.legs); placePoints(); }
-  }
   // ----- Points de passage : comme ABRP, sans bulle ni confirmation -----
   // Pendant le glissé, le point blanc suit le doigt et le tracé se redessine à travers lui :
   // une seule requête à la fois, sur le seul tronçon touché, relancée seulement si le point a bougé
   // d'au moins 30 px depuis le dernier calcul (la dernière position gagne). Au lâcher : appliqué.
   // kind 'add' : i = tronçon où l'on a attrapé le tracé ; 'move' : i = indice du point déplacé.
-  function viaDrag(kind, i) {
-    return { kind, i, a: kind === 'add' ? i : i - 1, b: i + 1, ll: null, busy: false, last: null, parts: null, partsAt: null };
+  // stop = true : étape (repère noir) déplacée, même comportement, adresse retrouvée au lâcher
+  function viaDrag(kind, i, stop = false) {
+    return { kind, i, stop, a: kind === 'add' ? i : i - 1, b: i + 1, ll: null, busy: false, last: null, parts: null, partsAt: null };
   }
   const viaPoint = ll => ({ lon: ll.lng, lat: ll.lat, via: true, kind: 'stop' });
+  const dragPoint = (d, ll) => d.stop ? { ...rt.pts[d.i], lon: ll.lng, lat: ll.lat, kind: 'stop' } : viaPoint(ll);
   function withVia(d, v) { const pts = [...rt.pts]; d.kind === 'add' ? pts.splice(d.i + 1, 0, v) : pts.splice(d.i, 1, v); return pts; }
   function withParts(d, parts) { const legs = [...rt.legs]; legs.splice(d.a, d.kind === 'add' ? 1 : 2, ...parts); return legs; }
   async function viaLive(d) {
@@ -2110,7 +2082,7 @@ svg.i.sm { width: 18px; height: 18px; }
     const p = map.project(d.ll);
     if (d.last && Math.hypot(p.x - d.last.x, p.y - d.last.y) < 30) return;
     d.busy = true; d.last = p;
-    const ll = d.ll, v = viaPoint(ll);
+    const ll = d.ll, v = dragPoint(d, ll);
     try {
       const parts = await legsFor([rt.pts[d.a], v, rt.pts[d.b]]);
       if (rt && rtDrag === d) { d.parts = parts; d.partsAt = ll; setLines(withParts(d, parts)); rtMk.label?.remove(); }
@@ -2120,8 +2092,9 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   async function viaDrop(d) {
     if (!rt || !rt.legs || !d.ll) return;
-    const v = viaPoint(d.ll), pts = withVia(d, v), seq = ++rt.seq;
+    const v = dragPoint(d, d.ll), pts = withVia(d, v), seq = ++rt.seq;
     rt.lock = true; rt.busy = true; renderRoute(); placePoints(pts);
+    const where = d.stop ? revGeo(v.lon, v.lat) : null;          // adresse de l'étape (BAN, pas le moteur)
     try {
       let parts;
       const leg = rt.legs[d.a], near = d.kind === 'add' && leg.reduce((m, c, k) => { const x = hav(c, xy(v)); return x < m.d ? { d: x, k } : m; }, { d: Infinity, k: 0 });
@@ -2130,9 +2103,10 @@ svg.i.sm { width: 18px; height: 18px; }
         parts = d.parts; v.lon = d.partsAt.lng; v.lat = d.partsAt.lat;                                                         // déjà calculé pendant le glissé
         if (uTurn(parts[0], parts[1])) parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
       } else parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
+      if (where) { const w = await where; v.name = w.name; v.label = w.label; v.icon = undefined; }
       if (!rt || seq !== rt.seq) return;
       rt.legs = withParts(d, parts); rt.pts = pts;
-    } catch (e) { if (rt) toast(errMsg(e, 'Impossible de passer par ce point')); }
+    } catch (e) { if (rt) toast(errMsg(e, d.stop ? 'Impossible de déplacer cette étape' : 'Impossible de passer par ce point')); }
     if (!rt) return;
     rt.lock = false; rt.busy = false; setLines(rt.legs); placePoints(); renderRoute();
   }
@@ -2153,32 +2127,13 @@ svg.i.sm { width: 18px; height: 18px; }
     } catch {}
     return { name: `${lat.toFixed(5)}, ${lon.toFixed(5)}`, label: `${lat.toFixed(5)}, ${lon.toFixed(5)}` };
   }
-  async function proposeStopMove(i, ll) {
-    if (!rt || !rt.legs) return;
-    const seq = ++rt.seq, old = rt.pts[i], p = { ...old, lon: ll.lng, lat: ll.lat, kind: 'stop' };
-    const pts = [...rt.pts]; pts.splice(i, 1, p);
-    let cand;
-    ask([p.lon, p.lat], { title: 'Déplacer l\'étape ici ?', sub: 'Calcul…' }, () => {
-      rt.pts = pts; rt.legs = cand; setLines(rt.legs); placePoints(); renderRoute(); toast('Étape déplacée');
-    });
-    rtMk.ask.setOffset([0, -36]);                          // bulle au-dessus du repère, pas dessus
-    placePoints(pts, { pending: i });
-    try {
-      const [legs, where] = await Promise.all([legsFor([rt.pts[i - 1], p, rt.pts[i + 1]]), revGeo(p.lon, p.lat)]);
-      if (!rt || seq !== rt.seq) return;
-      Object.assign(p, where);
-      cand = [...rt.legs]; cand.splice(i - 1, 2, ...legs);
-      setLines(cand, rt.legs); askReady(where.label);
-    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(errMsg(e, 'Impossible de déplacer cette étape')); } }
-  }
-
   function legAt(ll) {
     let best = Infinity, leg = 0;
     rt.legs.forEach((l, j) => l.forEach(c => { const d = (c[0] - ll.lng) ** 2 + (c[1] - ll.lat) ** 2; if (d < best) { best = d; leg = j; } }));
     return leg;
   }
   function beginDrag(e) {
-    if (!rt || !rt.legs || rt.ask || rt.lock) return;
+    if (!rt || !rt.legs || rt.lock) return;
     e.preventDefault();                       // pas de déplacement de la carte pendant le glissé
     rtDrag = Object.assign(viaDrag('add', legAt(e.lngLat)), { start: e.point, moved: false, ghost: null });
     hideTip();
@@ -2206,7 +2161,7 @@ svg.i.sm { width: 18px; height: 18px; }
   map.on('mousemove', moveDrag); map.on('touchmove', moveDrag);
   map.on('mouseup', endDrag); map.on('touchend', endDrag);
   addEventListener('mouseup', endDrag);
-  map.on('mousemove', 'rt-hit', e => { if (!rtDrag && rt && !rt.ask && !e.originalEvent.target.closest?.('.rt-mk, .rt-stop')) {
+  map.on('mousemove', 'rt-hit', e => { if (!rtDrag && rt && !rt.lock && !e.originalEvent.target.closest?.('.rt-mk, .rt-stop')) {
     map.getCanvas().style.cursor = 'grab'; showTip('Faire glisser pour changer d\'itinéraire', e.originalEvent.clientX, e.originalEvent.clientY); } });
   map.on('mouseleave', 'rt-hit', () => { if (!rtDrag) { map.getCanvas().style.cursor = ''; hideTip(); } });
 
