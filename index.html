@@ -31,6 +31,10 @@
   --shadow: 0 6px 24px rgba(20,40,40,.18);
   --map-shadow: 0 2px 10px rgba(20,40,40,.22);
   --scrim: rgba(0,0,0,.18);
+  /* disponibilité des bornes (mêmes teintes que les icônes de la carte) */
+  --free: #45b449;
+  --busy: #e5484d;
+  --grey-dot: #9aa3a5;
 }
 [data-theme="night"] {
   --sheet: #1d1f1f;
@@ -50,6 +54,7 @@
   --shadow: 0 6px 28px rgba(0,0,0,.5);
   --map-shadow: 0 2px 12px rgba(0,0,0,.45);
   --scrim: rgba(0,0,0,.35);
+  --grey-dot: #7b8485;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -89,7 +94,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .sheet.collapsed .collapsible { display: none; }
 .handle { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--text-3); opacity: .55; margin: 0 0 12px; cursor: grab; padding: 0; }
 .handle-zone { display: flex; justify-content: center; margin: -10px -18px 0; padding: 10px 0 2px; cursor: pointer; }
-.scroll { overflow-y: auto; margin: 0 -18px; padding: 0 18px; overscroll-behavior: contain; }
+.scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -18px; padding: 0 18px; overscroll-behavior: contain; }
 
 .sheet-head { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin-bottom: 14px; }
 .sheet-head > :first-child { justify-self: start; }
@@ -151,7 +156,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .soc input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; margin: 0; }
 
 /* Liste de bornes */
-.filters { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px 14px; padding: 0 18px; scrollbar-width: none; }
+.filters { display: flex; flex: none; gap: 8px; overflow-x: auto; margin: 0 -18px 14px; padding: 0 18px; scrollbar-width: none; }
 .filters::-webkit-scrollbar { display: none; }
 .cards { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
 .ccard { background: var(--card); border-radius: 16px; padding: 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
@@ -163,7 +168,10 @@ svg.i.sm { width: 18px; height: 18px; }
 .bolts svg { width: 15px; height: 18px; fill: currentColor; stroke: none; margin-right: -3px; }
 .ccard .bolts { color: var(--green); }
 .ccard .stalls { display: inline-flex; align-items: center; gap: 6px; }
-.ccard .stalls::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.ccard .stalls::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--grey-dot); }
+.ccard .stalls.free::before { background: var(--free); }
+.ccard .stalls.busy::before { background: var(--busy); }
+.ccard .age { color: var(--text-3); font-size: 13px; }
 .ccard .go { grid-row: 1 / span 3; grid-column: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .ccard .go small { font-size: 12px; color: var(--text-2); }
 .ccard .go .sq-btn { width: 52px; height: 52px; border-radius: 16px; }
@@ -226,7 +234,8 @@ svg.i.sm { width: 18px; height: 18px; }
   <div class="credits">
     <div>Fond : <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a></div>
     <div>Données : <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© contributeurs OSM</a></div>
-    <div>Bornes : OpenStreetMap (Overpass)</div>
+    <div>Bornes : <a href="https://www.data.gouv.fr/datasets/685965d0ab901919e14a4a1b" target="_blank" rel="noopener">Base nationale IRVE</a> (Licence Ouverte)</div>
+    <div id="irveAge"></div>
     <div>Recherche : <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a></div>
   </div>
 </div>
@@ -392,84 +401,121 @@ svg.i.sm { width: 18px; height: 18px; }
   map.on('moveend', () => store.set('view', { center: map.getCenter().toArray(), zoom: map.getZoom() }));
   applyTheme(false);
 
-  // Icône de borne : carré arrondi + éclair, dessinée sur canvas
-  function chargerIcon(bg, fg, ring) {
-    const s = 2, n = 30 * s, c = document.createElement('canvas'); c.width = c.height = n;
-    const g = c.getContext('2d');
+  // ---------- Icônes de bornes ----------
+  // Couleur = disponibilité : gris pas de données, vert au moins un point libre, rouge aucun libre.
+  // Taille et pictogramme = puissance max de la station :
+  //   palier 1 (< 22 kW)    petit point sans pictogramme
+  //   palier 2 (22–49 kW)   petit rond + éclair
+  //   palier 3 (50–149 kW)  rond moyen + éclair
+  //   palier 4 (≥ 150 kW)   grand rond + double éclair
+  const AVAIL_COLORS = night => ({ free: '#45b449', busy: '#e5484d', none: night ? '#7b8485' : '#9aa3a5' });
+  const TIERS = { 1: { d: 12, bolts: 0, minzoom: 9 }, 2: { d: 20, bolts: 1, minzoom: 7 }, 3: { d: 26, bolts: 1, minzoom: 0 }, 4: { d: 32, bolts: 2, minzoom: 0 } };
+  const CH_LAYERS = Object.keys(TIERS).map(t => 'chargers-' + t);
+  const BOLT = new Path2D('M13 2 4 14h7l-1 8 9-12h-7z');   // viewBox 24×24
+  function chargerIcon({ d, bolts }, bg, ring) {
+    const s = 2, n = d * s, c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d'), rw = (bolts ? 2.2 : 1.8) * s;
     g.fillStyle = ring; g.beginPath(); g.arc(n/2, n/2, n/2, 0, Math.PI*2); g.fill();
-    g.fillStyle = bg; g.beginPath(); g.arc(n/2, n/2, n/2 - 2.5*s, 0, Math.PI*2); g.fill();
-    g.fillStyle = fg; g.translate(n/2 - 12*s*0.62, n/2 - 12*s*0.62); g.scale(s*0.62, s*0.62);
-    g.fill(new Path2D('M13 2 4 14h7l-1 8 9-12h-7z'));
+    g.fillStyle = bg; g.beginPath(); g.arc(n/2, n/2, n/2 - rw, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#ffffff';
+    const k = (n - 2 * rw) * (bolts === 2 ? 0.034 : 0.03);    // échelle de l'éclair
+    for (let i = 0; i < bolts; i++) {
+      const dx = bolts === 2 ? (i ? 0.2 : -0.2) * n : 0;
+      g.save(); g.translate(n/2 + dx - 12*k, n/2 - 12*k); g.scale(k, k); g.fill(BOLT); g.restore();
+    }
     return { width: n, height: n, data: g.getImageData(0, 0, n, n).data };
   }
   function addChargerLayers() {
     const night = mode() === 'night';
     const ring = night ? '#1d1f1f' : '#ffffff';
-    for (const [id, bg] of [['ch-fast', '#45b449'], ['ch-mid', '#8bbf3f'], ['ch-slow', night ? '#6f7778' : '#9aa3a5']])
-      if (!map.hasImage(id)) map.addImage(id, chargerIcon(bg, '#ffffff', ring), { pixelRatio: 2 });
+    for (const [a, bg] of Object.entries(AVAIL_COLORS(night)))
+      for (const [t, spec] of Object.entries(TIERS)) {
+        const id = `ch-${a}-${t}`;
+        if (map.hasImage(id)) map.removeImage(id);
+        map.addImage(id, chargerIcon(spec, bg, ring), { pixelRatio: 2 });
+      }
     if (!map.getSource('chargers')) map.addSource('chargers', { type: 'geojson', data: toGeoJSON(filtered()) });
-    if (!map.getLayer('chargers')) map.addLayer({
-      id: 'chargers', type: 'symbol', source: 'chargers',
-      layout: {
-        'icon-image': ['step', ['get', 'kw'], 'ch-slow', 50, 'ch-mid', 150, 'ch-fast'],
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.75, 12, 1.05],
-        'icon-allow-overlap': true, 'symbol-sort-key': ['-', 0, ['get', 'kw']],
-      },
-    });
+    // un calque par palier, du plus lent (dessous) au plus rapide (dessus)
+    for (const [t, spec] of Object.entries(TIERS)) {
+      const id = 'chargers-' + t;
+      if (map.getLayer(id)) continue;
+      map.addLayer({
+        id, type: 'symbol', source: 'chargers', minzoom: spec.minzoom,
+        filter: ['==', ['get', 't'], +t],
+        layout: {
+          'icon-image': ['concat', 'ch-', ['get', 'a'], '-' + t],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.6, 9, 0.8, 13, 1],
+          // Vue large : les icônes qui se chevauchent sont éclaircies (sinon la France est un aplat).
+          // À partir de z10 tout s'affiche, en se chevauchant si besoin.
+          'icon-allow-overlap': ['step', ['zoom'], false, 10, true],
+          'icon-ignore-placement': ['step', ['zoom'], false, 10, true],
+          'icon-padding': 0,
+          // Priorité aux bornes libres, puis occupées, puis sans données : en vue large la clé
+          // la plus basse gagne la place, en vue rapprochée la plus haute est dessinée dessus.
+          'symbol-sort-key': ['step', ['zoom'],
+            ['match', ['get', 'a'], 'free', 0, 'busy', 1, 2], 10,
+            ['match', ['get', 'a'], 'free', 2, 'busy', 1, 0]],
+        },
+      });
+    }
   }
   map.on('style.load', addChargerLayers);
-  map.on('click', 'chargers', e => {
-    const f = e.features[0]; const st = stations.find(s => s.id === f.properties.id);
-    if (st) { openSheet('chargers'); renderCards(st.id); }
-  });
-  map.on('mouseenter', 'chargers', () => map.getCanvas().style.cursor = 'pointer');
-  map.on('mouseleave', 'chargers', () => map.getCanvas().style.cursor = '');
+  for (const id of CH_LAYERS) {
+    map.on('click', id, e => {
+      const st = byId.get(e.features[0].properties.id);
+      if (st) { openSheet('chargers'); renderCards(st.id); }
+    });
+    map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
+    map.on('mouseleave', id, () => map.getCanvas().style.cursor = '');
+  }
 
-  // ---------- Bornes (OpenStreetMap via Overpass) ----------
-  let stations = [];
-  let lastFetch = null;
+  // ---------- Bornes (Base nationale IRVE) ----------
+  // Fichiers construits toutes les 10 min par .github/workflows/irve.yml sur la branche `data`.
+  // ?data=<url/> permet de pointer ailleurs (ex. ?data=out/ en local).
+  const DATA = new URLSearchParams(location.search).get('data') || 'https://raw.githubusercontent.com/alexkiddos/test/data/';
+  const STATUS_EVERY = 2 * 60 * 1000;
+  let stations = [], byId = new Map(), status = {}, statusAt = null, version = null, reloaded = false;
   const filters = Object.assign({ speed: 0, minStalls: 0, nets: [], sort: 'distance' }, store.get('filters', {}));
   let me = null;
 
-  function parseKw(t) {
-    let best = 0;
-    for (const [k, v] of Object.entries(t)) {
-      if (!/(^socket:.*:output$)|(^charging_station:output$)|(^maxpower$)/.test(k)) continue;
-      for (const part of String(v).split(/[;,]/)) {
-        const m = part.match(/([\d.]+)\s*(kw|w|kva)?/i); if (!m) continue;
-        let n = parseFloat(m[1]); if (/^w$/i.test(m[2] || '') || n > 1000) n /= 1000;
-        best = Math.max(best, n);
-      }
-    }
-    if (!best) {
-      if (Object.keys(t).some(k => /socket:(ccs|chademo|type2_combo|tesla_supercharger)/.test(k))) best = 50;
-      else if (Object.keys(t).some(k => /^socket:/.test(k))) best = 11;
-    }
-    return Math.round(best);
+  async function getJSON(name) {
+    const r = await fetch(`${DATA}${name}?t=${Math.floor(Date.now() / STATUS_EVERY)}`, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(name + ' ' + r.status);
+    return r.json();
   }
-
-  async function loadStations(force) {
-    const b = map.getBounds(); const c = map.getCenter();
-    if (!force && lastFetch && lastFetch.contains(c) && map.getZoom() > 7.5) return;
-    if (map.getZoom() < 7.5) { toast('Zoomez pour voir les bornes'); return; }
-    const pad = 0.15; const s = b.getSouth() - pad, w = b.getWest() - pad, n = b.getNorth() + pad, e = b.getEast() + pad;
-    const q = `[out:json][timeout:25];nwr["amenity"="charging_station"](${s},${w},${n},${e});out center tags 600;`;
+  async function loadStations() {
     $('#cards').innerHTML = '<div class="empty">Chargement des bornes…</div>';
     try {
-      const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) });
-      if (!r.ok) throw new Error(r.status);
-      const j = await r.json();
-      stations = j.elements.map(el => {
-        const t = el.tags || {}; const lon = el.lon ?? el.center?.lon; const lat = el.lat ?? el.center?.lat;
-        const net = t.network || t.operator || t.brand || 'Réseau inconnu';
-        const addr = [t.name && t.name !== net ? t.name : null, [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:city']].filter(Boolean).join(', ');
-        return { id: el.type + el.id, lon, lat, net, addr: addr || t.description || '', kw: parseKw(t), stalls: parseInt(t.capacity) || 0, fee: t.fee };
-      }).filter(s => s.lon != null);
-      lastFetch = new maplibregl.LngLatBounds([w, s], [e, n]);
-      refresh();
+      const j = await getJSON('stations.json');
+      version = j.v;
+      stations = j.rows.map(([id, lon, lat, kw, n, net, name, addr]) => ({ id, lon, lat, kw, stalls: n, net, name, addr }));
+      byId = new Map(stations.map(s => [s.id, s]));
     } catch (err) {
-      $('#cards').innerHTML = '<div class="empty">Impossible de charger les bornes (Overpass). Réessayez dans un instant.</div>';
+      $('#cards').innerHTML = '<div class="empty">Impossible de charger la base IRVE. Réessayez dans un instant.</div>';
+      toast('Bornes indisponibles');
+      return;
     }
+    await loadStatus();
+  }
+  async function loadStatus() {
+    try {
+      const j = await getJSON('status.json');
+      // stations reconstruites entre-temps : on recharge la liste une fois
+      if (j.v !== version && !reloaded) { reloaded = true; return loadStations(); }
+      status = j.s || {}; statusAt = new Date(j.t);
+    } catch { /* on garde le dernier statut connu */ }
+    refresh();
+  }
+  setInterval(() => { if (document.visibilityState === 'visible' && stations.length) loadStatus(); }, STATUS_EVERY);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && statusAt && Date.now() - statusAt > STATUS_EVERY) loadStatus();
+  });
+
+  // gris « none » : pas de statut ; vert « free » : au moins un point libre ; rouge « busy » : aucun libre
+  function avail(s) { const x = status[s.id]; return !x || !x[1] ? 'none' : x[0] > 0 ? 'free' : 'busy'; }
+  function ago(min) {
+    const m = Math.max(0, Math.round(Date.now() / 60000 - min));
+    return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : m < 48 * 60 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`;
   }
   function speedClass(kw) { return kw >= 150 ? 4 : kw >= 50 ? 3 : kw >= 22 ? 2 : 1; }
   function dist(s) {
@@ -485,13 +531,27 @@ svg.i.sm { width: 18px; height: 18px; }
       (!filters.nets.length || filters.nets.includes(s.net)));
   }
   function toGeoJSON(list) {
-    return { type: 'FeatureCollection', features: list.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, kw: s.kw } })) };
+    return { type: 'FeatureCollection', features: list.map(s => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: s.id, t: speedClass(s.kw), a: avail(s) } })) };
+  }
+  // stations de la zone affichée (+ marge) : la base couvre toute la France
+  function inView() {
+    const b = map.getBounds(), dx = (b.getEast() - b.getWest()) * 0.25, dy = (b.getNorth() - b.getSouth()) * 0.25;
+    const w = b.getWest() - dx, e = b.getEast() + dx, s = b.getSouth() - dy, n = b.getNorth() + dy;
+    return x => x.lon >= w && x.lon <= e && x.lat >= s && x.lat <= n;
   }
   const boltsHtml = n => '<span class="bolts">' + '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>'.repeat(n) + '</span>';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  // « ● 1/2 » (libres / total) en vert ou rouge, ou « ● 2 pts » gris quand on n'a pas de statut
+  function availHtml(s) {
+    const a = avail(s), x = status[s.id];
+    if (a === 'none') return `<span class="stalls" title="Disponibilité inconnue">${s.stalls ? `${s.stalls} pt${s.stalls > 1 ? 's' : ''}` : '—'}</span>`;
+    const tot = Math.max(s.stalls, x[1]);
+    return `<span class="stalls ${a}" title="${x[0]} libre(s) sur ${x[1]} point(s) renseigné(s)">${x[0]}/${tot}</span><span class="age">${ago(x[2])}</span>`;
+  }
 
   function renderCards(focusId) {
-    let list = filtered().map(s => ({ ...s, d: dist(s) }));
+    const vis = inView();
+    let list = filtered().filter(s => vis(s) || s.id === focusId).map(s => ({ ...s, d: dist(s) }));
     const sorts = { distance: (a, b) => a.d - b.d, power: (a, b) => b.kw - a.kw || a.d - b.d, stalls: (a, b) => b.stalls - a.stalls || a.d - b.d };
     list.sort(sorts[filters.sort]);
     if (focusId) { const i = list.findIndex(s => s.id === focusId); if (i > 0) list.unshift(list.splice(i, 1)[0]); }
@@ -500,9 +560,9 @@ svg.i.sm { width: 18px; height: 18px; }
       <article class="ccard">
         <div class="net">${esc(s.net)}</div>
         <div class="go"><button class="sq-btn" data-go="${s.id}" aria-label="Voir sur la carte"><svg class="i"><use href="#i-nav"/></svg></button><small>${s.d.toLocaleString('fr-FR', { maximumFractionDigits: s.d < 10 ? 1 : 0 })} km</small></div>
-        <div class="addr">${esc(s.addr || '—')}</div>
-        <div class="meta">${boltsHtml(Math.max(1, speedClass(s.kw) - 1))}<span>${s.kw ? s.kw + ' kW' : 'Puissance n. c.'}</span>${s.stalls ? `<span class="stalls">${s.stalls} pt${s.stalls > 1 ? 's' : ''}</span>` : ''}</div>
-      </article>`).join('') : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres.' : 'Aucune borne dans cette zone.'}</div>`;
+        <div class="addr">${esc(s.addr || s.name || '—')}</div>
+        <div class="meta">${boltsHtml(Math.max(1, speedClass(s.kw) - 1))}<span>${s.kw ? s.kw + ' kW' : 'Puissance n. c.'}</span>${availHtml(s)}</div>
+      </article>`).join('') : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres dans cette zone.' : 'Aucune borne chargée.'}</div>`;
   }
   $('#cards').addEventListener('click', e => {
     const b = e.target.closest('[data-go]'); if (!b) return;
@@ -514,7 +574,8 @@ svg.i.sm { width: 18px; height: 18px; }
     setSeg($('#segSpeed'), filters.speed);
     setSeg($('#segMinStalls'), filters.minStalls);
     $('#speedLbl').textContent = ['Toutes puissances', 'Lentes uniquement (AC, moins de 22 kW)', '22 kW et plus', '50 kW et plus', '150 kW et plus'][filters.speed];
-    const nets = [...new Set(stations.map(s => s.net))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const vis = inView();
+    const nets = [...new Set(stations.filter(vis).map(s => s.net))].sort((a, b) => a.localeCompare(b, 'fr'));
     for (const n of filters.nets) if (!nets.includes(n)) nets.unshift(n);
     $('#netChips').innerHTML = nets.length ? nets.map(n => `<button class="chip ${filters.nets.includes(n) ? 'on' : ''}" data-net="${esc(n)}">${esc(n)}</button>`).join('')
       : '<div class="muted-box" style="width:100%">Ouvrez la liste des bornes pour charger les réseaux de la zone.</div>';
@@ -531,7 +592,10 @@ svg.i.sm { width: 18px; height: 18px; }
   function refresh() {
     store.set('filters', filters);
     if (map.getSource('chargers')) map.getSource('chargers').setData(toGeoJSON(filtered()));
-    renderCards(); renderFilters();
+    if (current === 'chargers') renderCards();
+    renderFilters();
+    const n = Object.keys(status).length;
+    $('#irveAge').textContent = statusAt ? `Disponibilité : ${n.toLocaleString('fr-FR')} stations, mise à jour ${ago(statusAt / 60000)}` : '';
   }
   $('#segSpeed').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filters.speed = +b.dataset.v; refresh(); } });
   $('#segMinStalls').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filters.minStalls = +b.dataset.v; refresh(); } });
@@ -541,8 +605,8 @@ svg.i.sm { width: 18px; height: 18px; }
   });
   $('#btnClear').addEventListener('click', () => { Object.assign(filters, { speed: 0, minStalls: 0, nets: [] }); refresh(); });
   $('#chipSort').addEventListener('click', () => { const o = ['distance', 'power', 'stalls']; filters.sort = o[(o.indexOf(filters.sort) + 1) % 3]; refresh(); });
-  map.on('moveend', () => { if (map.getZoom() >= 7.5 && (!lastFetch || !lastFetch.contains(map.getCenter()))) loadStations(); });
-  map.once('load', () => loadStations(true));
+  map.on('moveend', () => { if (current === 'chargers') renderCards(); });
+  loadStations();
 
   // ---------- Feuilles ----------
   const sheets = { home: $('#sheetHome'), options: $('#sheetOptions'), chargers: $('#sheetChargers'), filter: $('#sheetFilter') };
@@ -555,7 +619,7 @@ svg.i.sm { width: 18px; height: 18px; }
     current = name;
     $('#scrim').classList.toggle('on', name === 'options');
     $('#btnChargers').classList.toggle('on', name === 'chargers');
-    if (name === 'chargers') { if (!stations.length) loadStations(true); else renderCards(); }
+    if (name === 'chargers') { if (!stations.length) loadStations(); else renderCards(); }
     syncPad();
   }
   function closeAll() { openSheet('home'); }

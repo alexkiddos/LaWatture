@@ -1,0 +1,57 @@
+# Bornes IRVE : reconstruit les données de l'appli et les publie sur la branche `data`
+# (un seul commit, réécrit à chaque passage : pas d'historique qui grossit).
+# L'appli lit https://raw.githubusercontent.com/<dépôt>/data/{stations,status}.json
+name: Données IRVE
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"        # dynamique ; le statique est refait s'il a plus de 20 h
+  workflow_dispatch:
+    inputs:
+      static:
+        description: "Forcer la reconstruction des stations (statique)"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: [outils/irve_build.py, .github/workflows/irve.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: irve-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reprendre les fichiers de la branche data
+        run: |
+          mkdir -p out
+          if git fetch --depth=1 origin data 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C out
+          fi
+
+      - name: Construire
+        run: python3 outils/irve_build.py --out out ${{ (inputs.static || github.event_name == 'push') && '--static' || '' }}
+
+      - name: Publier sur la branche data
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          cat > README.md <<'EOF'
+          Données générées automatiquement par `.github/workflows/irve.yml` depuis la
+          Base nationale IRVE (data.gouv.fr / transport.data.gouv.fr, Licence Ouverte).
+          Ne pas modifier à la main : la branche est réécrite à chaque passage.
+          EOF
+          git init -q -b data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Données IRVE $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -fq "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data

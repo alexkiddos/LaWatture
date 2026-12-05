@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Construit les fichiers de bornes de l'appli à partir de la Base nationale IRVE.
+
+Source : « Base Nationale des Points de Recharge pour Véhicules Électriques en France (IRVE) »
+publiée par le Point d'accès national (transport.data.gouv.fr) sur data.gouv.fr,
+Licence Ouverte. Deux ressources CSV :
+  - statique  (schéma etalab/schema-irve-statique)   : une ligne par point de charge (PDC)
+  - dynamique (schéma etalab/schema-irve-dynamique)  : état / occupation de chaque PDC
+
+Fichiers produits dans --out :
+  stations.json   stations agrégées (lues une fois par l'appli)
+  status.json     disponibilité par station (relue toutes les 2 min par l'appli)
+  pdc.json.gz     correspondance PDC -> station (sert au calcul de status.json)
+  meta.json       dates de génération, compteurs, URL sources
+
+Usage :
+  python3 outils/irve_build.py --out out                # statique si absent ou > 20 h, puis dynamique
+  python3 outils/irve_build.py --out out --static       # force la reconstruction statique
+  python3 outils/irve_build.py --out out --static-csv a.csv --dynamic-csv b.csv   # fichiers locaux
+
+Uniquement la bibliothèque standard (pas de pip dans le workflow).
+"""
+import argparse
+import csv
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+DATASET = "685965d0ab901919e14a4a1b"
+API = f"https://www.data.gouv.fr/api/1/datasets/{DATASET}/"
+UA = {"User-Agent": "alexkiddos-test-irve/1.0 (+https://github.com/alexkiddos/test)"}
+
+# Un statut plus vieux que ça est considéré comme « pas de données ».
+# Beaucoup d'opérateurs n'envoient l'horodatage qu'au changement d'état :
+# une borne libre depuis 2 jours reste valable, d'où un seuil large.
+MAX_AGE = timedelta(days=7)
+STATIC_MAX_AGE = timedelta(hours=20)
+
+csv.field_size_limit(10_000_000)
+NOW = datetime.now(timezone.utc)
+
+
+def log(*a):
+    print(*a, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- sources ---
+
+def resources():
+    """URL des CSV statique et dynamique du jeu de données (via l'API data.gouv)."""
+    with urllib.request.urlopen(urllib.request.Request(API, headers=UA), timeout=60) as r:
+        ds = json.load(r)
+    found = {}
+    for res in ds.get("resources", []):
+        schema = ((res.get("schema") or {}).get("name") or "").lower()
+        title = (res.get("title") or "").lower()
+        fmt = (res.get("format") or "").lower()
+        if fmt and fmt != "csv":
+            continue
+        kind = ("dynamique" if "dynamique" in schema else "statique" if "statique" in schema else
+                "dynamique" if "dynamique" in title else "statique" if "statique" in title else None)
+        if kind and kind not in found:
+            found[kind] = res.get("latest") or res["url"]
+    missing = {"statique", "dynamique"} - set(found)
+    if missing:
+        raise SystemExit(f"Ressource(s) introuvable(s) dans {API} : {missing}. "
+                         f"Ressources : {[(r.get('title'), r.get('format')) for r in ds.get('resources', [])]}")
+    return found
+
+
+def open_csv(src):
+    """Itérateur de dict sur un CSV local ou distant (lu en flux, séparateur détecté)."""
+    if re.match(r"https?://", src):
+        raw = urllib.request.urlopen(urllib.request.Request(src, headers=UA), timeout=300)
+    else:
+        raw = open(src, "rb")
+    text = io.TextIOWrapper(raw, encoding="utf-8-sig", errors="replace", newline="")
+    head = text.readline()
+    delim = ";" if head.count(";") > head.count(",") else ","
+    fields = [h.strip().strip('"').lower() for h in next(csv.reader([head], delimiter=delim))]
+    return fields, csv.DictReader(text, fieldnames=fields, delimiter=delim)
+
+
+def need(fields, *names, label):
+    for n in names:
+        if n in fields:
+            return n
+    raise SystemExit(f"Colonne {label} introuvable (essayé {names}). Colonnes : {fields}")
+
+
+def pick(fields, *names):
+    return next((n for n in names if n in fields), None)
+
+
+# ------------------------------------------------------------- statique ----
+
+def kw_of(v):
+    try:
+        x = float(str(v).replace(",", "."))
+    except ValueError:
+        return 0.0
+    if x > 1000:          # certains producteurs renseignent des W
+        x /= 1000
+    return x if 0 < x <= 1000 else 0.0
+
+
+def coords(row, f):
+    lat, lon = row.get(f["lat"]) if f["lat"] else None, row.get(f["lon"]) if f["lon"] else None
+    try:
+        lat, lon = float(lat), float(lon)
+    except (TypeError, ValueError):
+        nums = re.findall(r"-?\d+(?:\.\d+)?", row.get(f["xy"], "") or "") if f["xy"] else []
+        if len(nums) < 2:
+            return None
+        lon, lat = float(nums[0]), float(nums[1])   # coordonneesXY = [lon, lat]
+    if not (-60 <= lat <= 60 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
+        return None
+    return round(lon, 5), round(lat, 5)
+
+
+def clean(s, n=80):
+    s = re.sub(r"\s+", " ", (s or "").strip())
+    return s[:n]
+
+
+def build_static(src):
+    fields, rows = open_csv(src)
+    f = {
+        "pdc": need(fields, "id_pdc_itinerance", label="id_pdc_itinerance"),
+        "st": pick(fields, "id_station_itinerance"),
+        "lat": pick(fields, "consolidated_latitude", "latitude"),
+        "lon": pick(fields, "consolidated_longitude", "longitude"),
+        "xy": pick(fields, "coordonneesxy", "coordonnees_xy"),
+        "kw": need(fields, "puissance_nominale", label="puissance_nominale"),
+        "name": pick(fields, "nom_station"),
+        "addr": pick(fields, "adresse_station"),
+        "ens": pick(fields, "nom_enseigne"),
+        "op": pick(fields, "nom_operateur"),
+        "am": pick(fields, "nom_amenageur"),
+        "city": pick(fields, "consolidated_commune", "commune"),
+    }
+    if not (f["xy"] or (f["lat"] and f["lon"])):
+        raise SystemExit(f"Aucune colonne de coordonnées. Colonnes : {fields}")
+
+    stations, pdc_map, seen = {}, {}, set()
+    n_rows = n_bad = 0
+    for row in rows:
+        n_rows += 1
+        xy = coords(row, f)
+        pdc = (row.get(f["pdc"]) or "").strip().upper()
+        if not xy:
+            n_bad += 1
+            continue
+        sid = (row.get(f["st"]) or "").strip().upper() if f["st"] else ""
+        if not sid:
+            sid = "XY" + hashlib.md5(f"{xy[0]:.4f},{xy[1]:.4f}".encode()).hexdigest()[:10]
+        s = stations.get(sid)
+        if s is None:
+            ens = clean(row.get(f["ens"]) if f["ens"] else "", 40)
+            if ens.lower() in ("", "non concerné", "non concerne", "sans enseigne"):
+                ens = ""
+            net = ens or clean(row.get(f["op"]) if f["op"] else "", 40) or clean(row.get(f["am"]) if f["am"] else "", 40)
+            addr = clean(row.get(f["addr"]) if f["addr"] else "")
+            s = stations[sid] = {"lon": xy[0], "lat": xy[1], "kw": 0.0, "n": 0, "net": net or "Réseau inconnu",
+                                 "name": clean(row.get(f["name"]) if f["name"] else ""), "addr": addr}
+        s["kw"] = max(s["kw"], kw_of(row.get(f["kw"])))
+        key = (sid, pdc or n_rows)
+        if key not in seen:          # le consolidé peut contenir des doublons de PDC
+            seen.add(key)
+            s["n"] += 1
+        if pdc:
+            pdc_map[pdc] = sid
+
+    log(f"statique : {n_rows} lignes, {n_bad} sans coordonnées, {len(stations)} stations, {len(pdc_map)} PDC")
+    ids = sorted(stations)
+    version = hashlib.md5("|".join(ids).encode()).hexdigest()[:12]
+    out = {
+        "v": version, "t": NOW.isoformat(timespec="seconds"),
+        "cols": ["id", "lon", "lat", "kw", "n", "net", "name", "addr"],
+        "rows": [[i, s["lon"], s["lat"], round(s["kw"]), s["n"], s["net"], s["name"], s["addr"]]
+                 for i in ids for s in [stations[i]]],
+    }
+    return out, pdc_map
+
+
+# ------------------------------------------------------------ dynamique ----
+
+def parse_ts(v):
+    v = (v or "").strip()
+    if not v:
+        return None
+    try:
+        d = datetime.fromisoformat(v.replace("Z", "+00:00").replace(" ", "T"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def build_dynamic(src, pdc_map, version):
+    fields, rows = open_csv(src)
+    f = {
+        "pdc": need(fields, "id_pdc_itinerance", label="id_pdc_itinerance"),
+        "etat": need(fields, "etat_pdc", label="etat_pdc"),
+        "occ": need(fields, "occupation_pdc", label="occupation_pdc"),
+        "ts": pick(fields, "horodatage_etat", *[x for x in fields if x.startswith("horodatage")]),
+    }
+    latest = {}   # pdc -> (ts, libre?) ; on garde la ligne la plus récente
+    n_rows = n_unknown_pdc = 0
+    for row in rows:
+        n_rows += 1
+        pdc = (row.get(f["pdc"]) or "").strip().upper()
+        if pdc not in pdc_map:
+            n_unknown_pdc += 1
+            continue
+        ts = parse_ts(row.get(f["ts"])) if f["ts"] else None
+        if ts is None or NOW - ts > MAX_AGE or ts - NOW > timedelta(hours=1):
+            continue
+        etat = (row.get(f["etat"]) or "").strip().lower()
+        occ = (row.get(f["occ"]) or "").strip().lower()
+        if etat == "hors_service":
+            free = False
+        elif occ == "libre" and etat == "en_service":
+            free = True
+        elif occ in ("occupe", "occupé", "reserve", "réservé"):
+            free = False
+        else:
+            continue          # inconnu -> pas de donnée
+        prev = latest.get(pdc)
+        if prev is None or ts > prev[0]:
+            latest[pdc] = (ts, free)
+
+    st = {}
+    for pdc, (ts, free) in latest.items():
+        s = st.setdefault(pdc_map[pdc], [0, 0, 0])
+        s[0] += free
+        s[1] += 1
+        s[2] = max(s[2], int(ts.timestamp() // 60))   # minutes epoch, compact
+    log(f"dynamique : {n_rows} lignes, {n_unknown_pdc} PDC absents du statique, "
+        f"{len(latest)} PDC avec statut valable, {len(st)} stations")
+    return {"v": version, "t": NOW.isoformat(timespec="seconds"), "s": st}
+
+
+# ------------------------------------------------------------------ main ---
+
+def write_json(path, obj, gz=False):
+    data = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+    tmp = path + ".tmp"
+    with (gzip.open(tmp, "wb") if gz else open(tmp, "wb")) as fh:
+        fh.write(data)
+    os.replace(tmp, path)
+    log(f"écrit {path} ({os.path.getsize(path) / 1e6:.2f} Mo)")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", default="out")
+    ap.add_argument("--static", action="store_true", help="forcer la reconstruction statique")
+    ap.add_argument("--static-csv")
+    ap.add_argument("--dynamic-csv")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    P = lambda n: os.path.join(a.out, n)
+
+    meta = {}
+    if os.path.exists(P("meta.json")):
+        meta = json.load(open(P("meta.json")))
+    srcs = {} if (a.static_csv and a.dynamic_csv) else resources()
+    static_src = a.static_csv or srcs["statique"]
+    dyn_src = a.dynamic_csv or srcs["dynamique"]
+
+    last = parse_ts(meta.get("static_at"))
+    redo = (a.static or a.static_csv or not os.path.exists(P("pdc.json.gz"))
+            or not os.path.exists(P("stations.json")) or not last or NOW - last > STATIC_MAX_AGE)
+    if redo:
+        stations, pdc_map = build_static(static_src)
+        if len(stations["rows"]) < 10 and not a.static_csv:
+            raise SystemExit("Moins de 10 stations : fichier statique suspect, on ne publie pas.")
+        write_json(P("stations.json"), stations)
+        write_json(P("pdc.json.gz"), {"v": stations["v"], "m": pdc_map}, gz=True)
+        meta.update(static_at=NOW.isoformat(timespec="seconds"), static_src=static_src,
+                    stations=len(stations["rows"]), pdc=len(pdc_map), version=stations["v"])
+    with gzip.open(P("pdc.json.gz")) as fh:
+        pm = json.load(fh)
+
+    status = build_dynamic(dyn_src, pm["m"], pm["v"])
+    write_json(P("status.json"), status)
+    s = status["s"].values()
+    meta.update(dyn_at=status["t"], dyn_src=dyn_src, stations_with_status=len(status["s"]),
+                stations_free=sum(1 for x in s if x[0] > 0))
+    write_json(P("meta.json"), meta)
+
+
+if __name__ == "__main__":
+    main()

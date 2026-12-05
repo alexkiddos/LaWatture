@@ -3,8 +3,44 @@
 **Page d'accueil de démonstration** : `index.html` (MapLibre GL + les styles ci-dessous).
 En ligne : https://alexkiddos.github.io/test/ (si GitHub Pages sert la branche `main`).
 Thème jour / nuit automatique (ou forcé dans le menu ☰), fond Standard ou Carto,
-bornes de recharge réelles d'OpenStreetMap (Overpass), recherche d'adresse (Photon),
+bornes de recharge de la Base nationale IRVE avec leur disponibilité, recherche d'adresse (Photon),
 options du trajet et filtres enregistrés dans le navigateur.
+
+## Bornes de recharge (Base nationale IRVE)
+
+Source : [Base nationale des points de recharge (IRVE)](https://www.data.gouv.fr/datasets/685965d0ab901919e14a4a1b),
+publiée par le Point d'accès national (transport.data.gouv.fr), Licence Ouverte.
+
+- `outils/irve_build.py` télécharge le CSV **statique** (stations, puissance) et le CSV **dynamique**
+  (état / occupation de chaque point de charge), puis produit des fichiers compacts.
+- `.github/workflows/irve.yml` le lance **toutes les 10 min** (statique refait toutes les 20 h)
+  et publie le résultat sur la branche **`data`** (un seul commit réécrit à chaque passage).
+  Lancement manuel : onglet *Actions* → *Données IRVE* → *Run workflow*.
+- L'appli lit `https://raw.githubusercontent.com/alexkiddos/test/data/stations.json` au démarrage
+  et `status.json` toutes les 2 min. En local : `index.html?data=out/` après
+  `python3 outils/irve_build.py --out out`.
+
+Sur la carte :
+
+| Couleur | Signification |
+|---|---|
+| gris | pas de donnée de disponibilité (station absente du flux dynamique, statut inconnu ou de plus de 7 jours) |
+| vert | au moins un point de charge libre et en service |
+| rouge | aucun point libre (tous occupés, réservés ou hors service) |
+
+| Puissance max de la station | Icône |
+|---|---|
+| < 22 kW | petit point, visible à partir du zoom 9 |
+| 22–49 kW | petit rond + éclair, à partir du zoom 7 |
+| 50–149 kW | rond moyen + éclair |
+| ≥ 150 kW | grand rond + double éclair |
+
+En vue large, les icônes qui se chevauchent sont éclaircies (priorité aux bornes rapides et libres) ;
+à partir du zoom 10, toutes les stations s'affichent. Les données dynamiques sont du quasi temps réel :
+fréquence de chaque opérateur + 10 min de workflow + 5 min de cache GitHub.
+
+Les tâches planifiées GitHub sont suspendues après 60 jours sans activité sur le dépôt :
+les relancer depuis l'onglet *Actions* si besoin.
 
 Deux styles MapLibre, jour et nuit. Ils utilisent les tuiles, polices et icônes
 d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
@@ -17,6 +53,8 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | `styles/shields*.json/png` | sprite des cartouches de routes (rouge A/N, jaune D, vert E) |
 | `styles/outils/build_styles.py` | génère les deux styles (palettes dans `PALETTES`) |
 | `styles/outils/make_shields.py` | génère le sprite des cartouches |
+| `outils/irve_build.py` | construit les fichiers de bornes depuis la Base nationale IRVE |
+| `.github/workflows/irve.yml` | lance `irve_build.py` toutes les 10 min, publie sur la branche `data` |
 
 Les styles chargent les cartouches depuis ce dépôt :
 `https://raw.githubusercontent.com/alexkiddos/test/main/styles/shields`
