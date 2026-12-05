@@ -411,6 +411,11 @@ svg.i.sm { width: 18px; height: 18px; }
   //   palier 4 (≥ 150 kW)                        grand rond + éclair, toujours
   const AVAIL_COLORS = night => ({ free: '#45b449', busy: '#e5484d', none: night ? '#7b8485' : '#9aa3a5' });
   const TIERS = { 1: { d: 10, bolts: 0, minzoom: 10 }, 2: { d: 14, bolts: 0, minzoom: 8 }, 3: { d: 26, bolts: 1, minzoom: 0 }, 4: { d: 32, bolts: 1, minzoom: 0 } };
+  // Vue large (zoom < BOLT_ZOOM, soit à peu près l'échelle d'une région ou plus) : les rapides
+  // deviennent de simples points colorés, un peu plus gros que les points AC. Seules les
+  // rapides sont affichées à ces zooms ; l'éclair revient à l'échelle d'un département.
+  const BOLT_ZOOM = 8;
+  const DOT = { d: 13, bolts: 0 };
   const CH_LAYERS = Object.keys(TIERS).map(t => 'chargers-' + t);
   const BOLT = new Path2D('M13 2 4 14h7l-1 8 9-12h-7z');   // viewBox 24×24
   function chargerIcon({ d, bolts }, bg, ring) {
@@ -430,7 +435,7 @@ svg.i.sm { width: 18px; height: 18px; }
     const night = mode() === 'night';
     const ring = night ? '#1d1f1f' : '#ffffff';
     for (const [a, bg] of Object.entries(AVAIL_COLORS(night)))
-      for (const [t, spec] of Object.entries(TIERS)) {
+      for (const [t, spec] of [...Object.entries(TIERS), ['dot', DOT]]) {
         const id = `ch-${a}-${t}`;
         if (map.hasImage(id)) map.removeImage(id);
         map.addImage(id, chargerIcon(spec, bg, ring), { pixelRatio: 2 });
@@ -444,7 +449,9 @@ svg.i.sm { width: 18px; height: 18px; }
         id, type: 'symbol', source: 'chargers', minzoom: spec.minzoom,
         filter: ['==', ['get', 't'], +t],
         layout: {
-          'icon-image': ['concat', 'ch-', ['get', 'a'], '-' + t],
+          'icon-image': spec.bolts
+            ? ['step', ['zoom'], ['concat', 'ch-', ['get', 'a'], '-dot'], BOLT_ZOOM, ['concat', 'ch-', ['get', 'a'], '-' + t]]
+            : ['concat', 'ch-', ['get', 'a'], '-' + t],
           'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.6, 9, 0.8, 13, 1],
           // Vue large : les icônes qui se chevauchent sont éclaircies (sinon la France est un aplat).
           // À partir de z10 tout s'affiche, en se chevauchant si besoin.

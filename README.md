@@ -32,8 +32,11 @@ Sur la carte :
 |---|---|---|
 | < 22 kW (ou inconnue) | petit point | à partir du zoom 10 |
 | 22–49 kW | point moyen | à partir du zoom 8 |
-| 50–149 kW | rond + éclair | toujours |
-| ≥ 150 kW | grand rond + éclair | toujours |
+| 50–149 kW | rond + éclair (point sous le zoom 8) | toujours |
+| ≥ 150 kW | grand rond + éclair (point sous le zoom 8) | toujours |
+
+En dessous du zoom 8 (échelle d'une région ou plus), seules les stations rapides restent,
+sous forme de points colorés : la carte donne une vue d'ensemble de la disponibilité sans aplat d'icônes.
 
 Les stations à moins de 80 m les unes des autres (même parking, même aire, ou un identifiant
 par point de charge chez certains producteurs) sont fusionnées en une seule icône : puissance max,
