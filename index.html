@@ -387,6 +387,10 @@ svg.i.sm { width: 18px; height: 18px; }
 /* bulle de confirmation sur la carte (ajout / retrait d'un point de passage) */
 .rt-stop { width: 24px; height: 28px; cursor: grab; }
 .rt-stop.rt-end { cursor: default; }
+.rt-drag, .rt-mk.v { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
+.rt-stop.lifted { transform-origin: 50% 100%; }
+.rt-stop.lifted svg { transform: scale(1.3) translateY(-2px); transform-origin: 50% 100%; filter: drop-shadow(0 6px 6px rgba(0,0,0,.35)); transition: transform .12s; }
+.rt-mk.v.lifted { box-shadow: 0 0 0 6px rgba(26,115,232,.25), 0 4px 8px rgba(0,0,0,.35); }
 .rt-stop svg { display: block; width: 24px; height: 28px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
 /* « Recentrer » : en bas à gauche, au-dessus de la feuille, quand la carte ne montre plus tout le trajet */
 .recenter { position: fixed; left: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); z-index: 5; height: 40px; padding: 0 16px; border-radius: 20px;
@@ -1706,7 +1710,7 @@ svg.i.sm { width: 18px; height: 18px; }
     $('#pinAddr').textContent = addr || 'Adresse inconnue';
   }
   function clearPin() { pin = null; pinMarker?.remove(); }
-  map.on('contextmenu', e => { e.preventDefault(); dropPin(e.lngLat); });
+  map.on('contextmenu', e => { e.preventDefault(); if (press || rtDrag) return;   // appui long sur le tracé ou un repère : pas de repère posé dropPin(e.lngLat); });
   map.getCanvasContainer().addEventListener('contextmenu', e => e.preventDefault());
   // appui long au doigt (certains navigateurs mobiles n'envoient pas de menu contextuel)
   {
@@ -1715,7 +1719,7 @@ svg.i.sm { width: 18px; height: 18px; }
     map.on('touchstart', e => {
       cancel(); if (e.originalEvent.touches.length !== 1) return;
       start = e.point; const ll = e.lngLat;
-      t = setTimeout(() => { t = null; if (!rtDrag) dropPin(ll); }, 550);   // pas pendant le glissé du tracé
+      t = setTimeout(() => { t = null; if (!rtDrag && !press) dropPin(ll); }, 550);   // pas pendant un appui sur le tracé ou un repère
     });
     map.on('touchmove', e => { if (t && (Math.abs(e.point.x - start.x) > 8 || Math.abs(e.point.y - start.y) > 8)) cancel(); });
     map.on('touchend', cancel); map.on('touchcancel', cancel); map.on('movestart', e => { if (e.originalEvent) cancel(); });
@@ -1894,26 +1898,20 @@ svg.i.sm { width: 18px; height: 18px; }
         return;
       }
       if (!p.via) {                       // étape : repère noir, déplaçable
-        const el = document.createElement('div'); el.className = 'rt-stop'; el.innerHTML = STOP_SVG;
-        const m = new maplibregl.Marker({ element: el, anchor: 'bottom', draggable: !rt.lock }).setLngLat(xy(p)).addTo(map);
-        // comme ABRP : le tracé suit l'étape pendant le glissé, appliqué au lâcher, adresse mise à jour
-        m.on('dragstart', () => { hideTip(); rtDrag = viaDrag('move', i, true); rtMk.label?.remove(); });
-        m.on('drag', () => { if (rtDrag) { rtDrag.ll = m.getLngLat(); viaLive(rtDrag); } });
-        m.on('dragend', () => { const d = rtDrag; rtDrag = null; if (!d) return; d.ll = m.getLngLat(); viaDrop(d); });
+        const el = document.createElement('div'); el.className = 'rt-stop rt-drag'; el.innerHTML = STOP_SVG;
+        el.dataset.rtType = 'stop'; el.dataset.rtI = i;        // glissé géré par le contrôleur plus bas (souris / appui long)
+        const m = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(xy(p)).addTo(map);
+        el._marker = m;
         el.addEventListener('mouseenter', e => { if (!rtDrag) showTip('Glisser pour déplacer l\'étape', e.clientX, e.clientY); });
         el.addEventListener('mouseleave', hideTip);
         rtMk.pts.push(m);
         return;
       }
-      const el = mk('v');
-      const m = new maplibregl.Marker({ element: el, draggable: !rt.lock }).setLngLat(xy(p)).addTo(map);
-      let moved = false;
-      // glisser un point de passage existant : le tracé le suit, appliqué au lâcher (comme ABRP)
-      m.on('dragstart', () => { moved = true; hideTip(); rtDrag = viaDrag('move', i); rtMk.label?.remove(); });
-      m.on('drag', () => { if (rtDrag) { rtDrag.ll = m.getLngLat(); viaLive(rtDrag); } });
-      m.on('dragend', () => { const d = rtDrag; rtDrag = null; if (!d) return;
-        d.ll = snapToRoad(map.project(m.getLngLat())).ll; viaDrop(d); });
-      el.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } if (!rt.lock) removeVia(i); });
+      const el = mk('v rt-drag'); el.dataset.rtType = 'via'; el.dataset.rtI = i;
+      const m = new maplibregl.Marker({ element: el }).setLngLat(xy(p)).addTo(map);
+      el._marker = m;
+      // toucher / cliquer sans glisser : retiré ; après un glissé, le clic qui suit est ignoré
+      el.addEventListener('click', e => { e.stopPropagation(); if (Date.now() < noClickUntil) return; if (!rt.lock) removeVia(i); });
       el.addEventListener('mouseenter', e => { if (!rtDrag) showTip('Cliquer pour retirer', e.clientX, e.clientY); });
       el.addEventListener('mouseleave', hideTip);
       rtMk.pts.push(m);
@@ -2152,35 +2150,74 @@ svg.i.sm { width: 18px; height: 18px; }
     rt.legs.forEach((l, j) => l.forEach(c => { const d = (c[0] - ll.lng) ** 2 + (c[1] - ll.lat) ** 2; if (d < best) { best = d; leg = j; } }));
     return leg;
   }
-  function beginDrag(e) {
-    if (!rt || !rt.legs || rt.lock) return;
-    e.preventDefault();                       // pas de déplacement de la carte pendant le glissé
-    rtDrag = Object.assign(viaDrag('add', legAt(e.lngLat)), { start: e.point, moved: false, ghost: null });
+  // ----- Glisser le tracé, un point de passage ou une étape -----
+  // Souris : le glissé commence tout de suite. Tactile : rester appuyé ~0,45 s sur le tracé ou le repère,
+  // le téléphone vibre et le repère se soulève ; on glisse sans lever le doigt et on relâche à l'endroit
+  // voulu. Un doigt qui bouge avant la vibration fait défiler la carte, comme d'habitude. En tactile, le
+  // repère est tenu un peu au-dessus du doigt pour rester visible.
+  const PRESS_MS = 450, LIFT = 40;
+  let press = null, noClickUntil = 0;
+  function pressTarget(e) {
+    const el = e.originalEvent.target.closest?.('.rt-drag');
+    if (el) return { type: el.dataset.rtType, i: +el.dataset.rtI, el, marker: el._marker };
+    if (map.getLayer('rt-hit') && map.queryRenderedFeatures(e.point, { layers: ['rt-hit'] }).length) return { type: 'line', leg: legAt(e.lngLat) };
+    return null;
+  }
+  function pressStart(e, touch) {
+    if (!rt || !rt.legs || rt.lock || rtDrag) return;
+    if (touch && e.originalEvent.touches.length !== 1) return;
+    const tgt = pressTarget(e); if (!tgt) return;
+    if (!touch) e.preventDefault();                      // souris : pas de déplacement de la carte
+    press = { tgt, touch, start: e.point, active: !touch, moved: false, timer: null };
+    if (touch) press.timer = setTimeout(() => pressActivate(press), PRESS_MS);
     hideTip();
   }
-  function moveDrag(e) {
-    const d = rtDrag;
-    if (!d || d.kind !== 'add') return;
-    if (!d.moved && Math.hypot(e.point.x - d.start.x, e.point.y - d.start.y) < 6) return;
-    d.moved = true; rtMk.label?.remove();
-    map.getCanvas().style.cursor = 'grabbing';
-    d.ll = snapToRoad(e.point).ll;                       // accroché à la route la plus proche (tuiles, sans requête)
-    if (!d.ghost) d.ghost = new maplibregl.Marker({ element: mk('v') }).setLngLat(d.ll).addTo(map);
-    else d.ghost.setLngLat(d.ll);
-    viaLive(d);
+  function pressActivate(p) {
+    if (press !== p || !rt) return;
+    p.active = true; p.timer = null;
+    navigator.vibrate?.(35);                              // pas de vibration sur iPhone : le repère se soulève quand même
+    map.dragPan.disable(); map.touchZoomRotate.disable();
+    const t = p.tgt;
+    rtDrag = t.type === 'line' ? viaDrag('add', t.leg) : viaDrag('move', t.i, t.type === 'stop');
+    if (t.el) t.el.classList.add('lifted');
+    else { rtDrag.ghost = new maplibregl.Marker({ element: mk('v lifted') }).setLngLat(map.unproject(p.start)).addTo(map); }
+    rtMk.label?.remove();
   }
-  function endDrag() {
-    const d = rtDrag;
-    if (!d || d.kind !== 'add') return;
-    rtDrag = null; map.getCanvas().style.cursor = '';
-    if (!d.moved || !rt) { d.ghost?.remove(); if (rt?.legs) placeLabel(geom(rt.legs)); return; }
+  function pressMove(e) {
+    const p = press; if (!p) return;
+    const dist = Math.hypot(e.point.x - p.start.x, e.point.y - p.start.y);
+    if (!p.active) { if (dist > 10) pressEnd(true); return; }      // le doigt a bougé avant la vibration : la carte défile
+    if (!rtDrag) {                                                  // souris : le glissé démarre après 6 px
+      if (dist < 6) return;
+      const t = p.tgt;
+      rtDrag = t.type === 'line' ? viaDrag('add', t.leg) : viaDrag('move', t.i, t.type === 'stop');
+      if (!t.el) rtDrag.ghost = new maplibregl.Marker({ element: mk('v') }).setLngLat(e.lngLat).addTo(map);
+      rtMk.label?.remove(); map.getCanvas().style.cursor = 'grabbing';
+    }
+    p.moved = true;
+    const pt = p.touch ? new maplibregl.Point(e.point.x, e.point.y - LIFT) : e.point;
+    const ll = p.tgt.type === 'stop' ? map.unproject(pt) : snapToRoad(pt).ll;    // tracé et points de passage : accrochés à la route
+    rtDrag.ll = ll;
+    (p.tgt.marker || rtDrag.ghost)?.setLngLat(ll);
+    viaLive(rtDrag);
+  }
+  function pressEnd(cancel = false) {
+    const p = press; if (!p) return;
+    press = null; clearTimeout(p.timer);
+    map.dragPan.enable(); map.touchZoomRotate.enable(); map.getCanvas().style.cursor = '';
+    p.tgt.el?.classList.remove('lifted');
+    const d = rtDrag; if (!d) return;
+    rtDrag = null; noClickUntil = Date.now() + 400;
+    if (cancel || !p.moved || !rt || !d.ll) {             // pas de déplacement : on remet tout en place
+      d.ghost?.remove(); if (rt?.legs) { setLines(rt.legs); placePoints(); } return;
+    }
     viaDrop(d).finally(() => d.ghost?.remove());
   }
-  map.on('mousedown', 'rt-hit', beginDrag);
-  map.on('touchstart', 'rt-hit', e => { if (e.points.length === 1) beginDrag(e); });
-  map.on('mousemove', moveDrag); map.on('touchmove', moveDrag);
-  map.on('mouseup', endDrag); map.on('touchend', endDrag);
-  addEventListener('mouseup', endDrag);
+  map.on('mousedown', e => pressStart(e, false));
+  map.on('touchstart', e => pressStart(e, true));
+  map.on('mousemove', pressMove); map.on('touchmove', pressMove);
+  map.on('mouseup', () => pressEnd()); map.on('touchend', () => pressEnd()); map.on('touchcancel', () => pressEnd(true));
+  addEventListener('mouseup', () => pressEnd());
   map.on('mousemove', 'rt-hit', e => { if (!rtDrag && rt && !rt.lock && !e.originalEvent.target.closest?.('.rt-mk, .rt-stop')) {
     map.getCanvas().style.cursor = 'grab'; showTip('Faire glisser pour changer d\'itinéraire', e.originalEvent.clientX, e.originalEvent.clientY); } });
   map.on('mouseleave', 'rt-hit', () => { if (!rtDrag) { map.getCanvas().style.cursor = ''; hideTip(); } });
