@@ -370,6 +370,9 @@ svg.i.sm { width: 18px; height: 18px; }
 #btnRtPlan { margin-top: 0; }
 #btnRtPlan[disabled], .rt-tools button[disabled] { opacity: .4; pointer-events: none; }
 .rt-need { color: var(--text-2); font-size: 14px; text-align: center; margin: -4px 0 12px; }
+.rt-need.busy::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px;
+  border: 2px solid var(--text-3); border-top-color: transparent; border-radius: 50%; animation: rt-spin .8s linear infinite; }
+@keyframes rt-spin { to { transform: rotate(360deg); } }
 .rt-row .lbl.muted { color: var(--blue); font-weight: 500; }
 /* marqueurs sur la carte */
 .rt-mk { width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
@@ -678,7 +681,7 @@ svg.i.sm { width: 18px; height: 18px; }
     <button id="btnRtAdd"><svg class="i sm"><use href="#i-plus"/></svg>Ajouter une étape</button>
     <button id="btnRtSwap"><svg class="i sm"><use href="#i-swap"/></svg>Inverser</button>
   </div>
-  <div class="rt-need" id="rtNeed" hidden>Choisissez le point de départ pour calculer le tracé.</div>
+  <div class="rt-need" id="rtNeed" hidden></div>
   <div class="rt-err" id="rtErr" hidden></div>
   <button class="nav-btn" id="btnRtPlan">Planifier</button>
 </section>
@@ -1782,6 +1785,14 @@ svg.i.sm { width: 18px; height: 18px; }
   const hav = (a, b) => { const k = Math.PI / 180, s = Math.sin((b[1] - a[1]) * k / 2) ** 2 + Math.cos(a[1] * k) * Math.cos(b[1] * k) * Math.sin((b[0] - a[0]) * k / 2) ** 2;
     return 12742e3 * Math.asin(Math.sqrt(s)); };
   const xy = p => [p.lon, p.lat];
+  // messages du moteur (en anglais) → texte compréhensible
+  function errMsg(e, def = 'Impossible de calculer l\'itinéraire. Réessayez.') {
+    const m = (e && e.message) || '';
+    if (/out of bounds/i.test(m)) return 'Un des lieux est hors de la zone couverte par le calcul d\'itinéraire.';
+    if (/cannot find point|not find point|connection between locations not found|no path/i.test(m)) return 'Aucune route trouvée entre ces lieux.';
+    if (/failed to fetch|networkerror|load failed/i.test(m)) return 'Serveur d\'itinéraire injoignable : vérifiez la connexion.';
+    return def;
+  }
   const geom = legs => legs.flatMap((l, i) => i ? l.slice(1) : l);
 
   // ----- Requêtes : par tronçon, avec cache -----
@@ -1930,8 +1941,11 @@ svg.i.sm { width: 18px; height: 18px; }
         ${canDel ? `<button class="x" data-rt-del="${i}" aria-label="Retirer l'étape"><svg class="i sm"><use href="#i-x"/></svg></button>` : ''}</div>`).join('');
     $('#rtErr').hidden = !rt.err; $('#rtErr').textContent = rt.err || '';
     // sans départ : pas de calcul, on attend que l'utilisateur le choisisse
-    const missing = !!rt.pts[0].missing;
-    $('#rtNeed').hidden = !missing;
+    // pendant un calcul (jusqu'à plusieurs secondes sur un long trajet) : indicateur visible
+    const missing = !!rt.pts[0].missing, need = $('#rtNeed');
+    need.textContent = missing ? 'Choisissez le point de départ pour calculer le tracé.' : rt.busy ? 'Calcul du tracé estimé…' : '';
+    need.classList.toggle('busy', !missing && !!rt.busy);
+    need.hidden = !need.textContent;
     ['#btnRtAdd', '#btnRtSwap', '#btnRtPlan'].forEach(id => { $(id).disabled = !rt.legs; });
     syncPad();
   }
@@ -1982,15 +1996,15 @@ svg.i.sm { width: 18px; height: 18px; }
   // calcul de tout le trajet : ouverture, inversion, options, « Planifier »
   async function computeAll({ fit = false } = {}) {
     if (!rt || rt.pts[0].missing) return;
-    const seq = ++rt.seq; rt.err = ''; renderRoute(); placePoints();
+    const seq = ++rt.seq; rt.err = ''; rt.busy = true; renderRoute(); placePoints();
     try {
       const legs = await legsFor(rt.pts);
       if (!rt || seq !== rt.seq) return;
-      rt.legs = legs; setLines(legs); placePoints(); renderRoute();
+      rt.busy = false; rt.legs = legs; setLines(legs); placePoints(); renderRoute();
       if (fit) fitRoute();
     } catch (e) {
       if (!rt || seq !== rt.seq) return;
-      rt.err = e.message || 'Impossible de calculer l\'itinéraire.'; rt.legs = null; setLines(null); renderRoute();
+      rt.busy = false; rt.err = errMsg(e); rt.legs = null; setLines(null); renderRoute();
     }
   }
   function endRoute(goHome = true) {
@@ -2006,13 +2020,15 @@ svg.i.sm { width: 18px; height: 18px; }
   $('#btnRtPlan').addEventListener('click', async () => {
     if (!rt || !rt.legs || rt.ask) return;
     const seq = ++rt.seq;
+    rt.busy = true; renderRoute();
     try {
       rt.nReq++;
       const p = await RT.calculer(rt.pts.map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' })), rtOpts(), 'rapide');
       if (!rt || seq !== rt.seq) return;
       rt.legs = splitLegs(p, rt.pts); setLines(rt.legs);
       toast(`${fmtDur(p.time)} · ${Math.round(p.distance / 1000)} km — variantes et guidage : prochaine étape`);
-    } catch (e) { toast(e.message || 'Impossible de calculer l\'itinéraire.'); }
+    } catch (e) { toast(errMsg(e)); }
+    finally { if (rt && seq === rt.seq) { rt.busy = false; renderRoute(); } }
   });
   $('#btnRtAdd').addEventListener('click', () => { if (rt && rt.legs) pickAddress('Ajouter une étape', x => { openSheet('route'); insertStop(x); }, 'route'); });
   $('#rtList').addEventListener('click', e => {
@@ -2040,12 +2056,14 @@ svg.i.sm { width: 18px; height: 18px; }
   async function insertStop(x) {
     if (!rt || !rt.legs) return;
     const p = { name: x.name, label: x.label, lon: x.lon, lat: x.lat }, i = bestLeg(p);
+    rt.busy = true; renderRoute();
     try {
       const legs = await legsThrough(rt.pts[i], p, rt.pts[i + 1]);
       rt.pts.splice(i + 1, 0, p); rt.legs.splice(i, 1, ...legs);
-      setLines(rt.legs); placePoints(); renderRoute(); fitRoute();
+      setLines(rt.legs); placePoints(); fitRoute();
       toast('Étape ajoutée au trajet');
-    } catch (e) { toast(e.message || 'Impossible d\'ajouter cette étape'); }
+    } catch (e) { toast(errMsg(e, 'Impossible d\'ajouter cette étape')); }
+    finally { if (rt) { rt.busy = false; renderRoute(); } }
   }
   async function removeStop(i) {
     const pts = rt.pts, n = pts.length;
@@ -2055,7 +2073,7 @@ svg.i.sm { width: 18px; height: 18px; }
       if (i === 0) { rt.pts = pts.slice(k); rt.legs = rt.legs.slice(k); } else { rt.pts = pts.slice(0, k + 1); rt.legs = rt.legs.slice(0, k); }
     } else {
       try { const [l] = await legsFor([pts[i - 1], pts[i + 1]]); rt.pts.splice(i, 1); rt.legs.splice(i - 1, 2, l); }
-      catch (e) { return toast(e.message || 'Impossible de retirer cette étape'); }
+      catch (e) { return toast(errMsg(e, 'Impossible de retirer cette étape')); }
     }
     setLines(rt.legs); placePoints(); renderRoute();
   }
@@ -2100,7 +2118,7 @@ svg.i.sm { width: 18px; height: 18px; }
       cand = [...rt.legs]; cand.splice(a, move ? 2 : 1, ...parts);
       setLines(cand, rt.legs); setRubber(null);
       askReady(via.road ? `par ${via.road}` : '');
-    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(e.message || 'Impossible de passer par ce point'); } }
+    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(errMsg(e, 'Impossible de passer par ce point')); } }
   }
   async function proposeRemove(i) {
     const seq = ++rt.seq, v = rt.pts[i];
@@ -2114,7 +2132,7 @@ svg.i.sm { width: 18px; height: 18px; }
       if (!rt || seq !== rt.seq) return;
       cand = [...rt.legs]; cand.splice(i - 1, 2, l);
       setLines(cand, rt.legs); askReady('');
-    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(e.message || 'Impossible de retirer ce point'); } }
+    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(errMsg(e, 'Impossible de retirer ce point')); } }
   }
 
   // ----- Glisser le tracé : aucune requête pendant le geste -----
@@ -2142,7 +2160,7 @@ svg.i.sm { width: 18px; height: 18px; }
       Object.assign(p, where);
       cand = [...rt.legs]; cand.splice(i - 1, 2, ...legs);
       setLines(cand, rt.legs); askReady(where.label);
-    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(e.message || 'Impossible de déplacer cette étape'); } }
+    } catch (e) { if (rt && seq === rt.seq) { closeAsk(); toast(errMsg(e, 'Impossible de déplacer cette étape')); } }
   }
 
   function legAt(ll) {
