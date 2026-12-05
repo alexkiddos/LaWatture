@@ -11,6 +11,8 @@
 <!-- PWA : installable (manifeste + service worker sw.js), plein écran une fois installée -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="image" href="assets/splash-logo.png">
+<!-- index des tuiles OpenFreeMap demandé tout de suite (sinon seulement après le style) : fond de carte plus tôt sous le logo -->
+<link rel="preload" as="fetch" href="https://tiles.openfreemap.org/planet" crossorigin="anonymous">
 <meta name="theme-color" content="#f2f2f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1d1f1f" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
@@ -530,9 +532,10 @@ svg.i.sm { width: 18px; height: 18px; }
 <div id="splash" aria-hidden="true"><img src="assets/splash-logo.png" alt="" width="687" height="687" fetchpriority="high"></div>
 <script>
   // demandée avant même le chargement de MapLibre ; une position récente (≤ 5 min) suffit : réponse rapide
+  // __geoPos : position déjà connue au moment de créer la carte (souvent immédiate avec maximumAge)
   window.__geo = new Promise(res => {
     if (!navigator.geolocation) return res(null);
-    navigator.geolocation.getCurrentPosition(res, () => res(null), { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
+    navigator.geolocation.getCurrentPosition(p => { window.__geoPos = p; res(p); }, () => res(null), { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
   });
 </script>
 
@@ -946,7 +949,9 @@ svg.i.sm { width: 18px; height: 18px; }
 
   // ---------- Carte ----------
   let currentStyle = styleUrl();
-  const start = store.get('view', { center: [-1.47, 49.5], zoom: 9 });
+  // position déjà connue (écran logo) : la carte naît dessus, les tuiles de l'ancienne vue ne sont jamais demandées
+  const start = window.__geoPos ? { center: [window.__geoPos.coords.longitude, window.__geoPos.coords.latitude], zoom: 16 }
+    : store.get('view', { center: [-1.47, 49.5], zoom: 9 });
   const map = new maplibregl.Map({
     container: 'map', style: currentStyle, center: start.center, zoom: start.zoom,
     attributionControl: false, pitchWithRotate: false, dragRotate: false,
@@ -1558,15 +1563,20 @@ svg.i.sm { width: 18px; height: 18px; }
     if (!splash || splash.classList.contains('out')) return;
     splash.classList.add('out'); setTimeout(() => splash.remove(), 400);
   }
-  setTimeout(hideSplash, 6000);                               // filet de sécurité (invite d'autorisation ignorée…)
+  setTimeout(hideSplash, 10000);                              // filet de sécurité (invite d'autorisation ignorée, réseau très lent)
   (async () => {
     $('#btnLocate').classList.add('on');
     const p = await (window.__geo || null);
     if (p) showMe(p, true); else $('#btnLocate').classList.remove('on');
-    // carte dessinée à sa position de départ : fond et tuiles visibles (au plus 2,5 s d'attente en plus)
-    // (après jumpTo, on attend le prochain « idle » : les tuiles de l'ancienne vue ne comptent pas)
-    const done = () => requestAnimationFrame(hideSplash);
-    if (!p && map.loaded() && map.areTilesLoaded()) done(); else { map.once('idle', done); setTimeout(done, 2500); }
+    // le logo reste jusqu'à ce que le fond de carte de la zone soit chargé et dessiné : style, tuiles,
+    // textes et icônes de la carte (« idle » après le jumpTo : les tuiles de l'ancienne vue ne comptent pas) ;
+    // au plus 5 s de plus sur réseau lent, la carte se complète alors sous les yeux
+    const done = () => requestAnimationFrame(() => requestAnimationFrame(hideSplash));
+    const ready = () => map.loaded() && map.isStyleLoaded() && map.areTilesLoaded();
+    if (!p && ready()) return done();
+    const t = setTimeout(done, 5000);
+    const check = () => { if (ready()) { clearTimeout(t); done(); } else map.once('idle', check); };
+    map.once('idle', check);
   })();
 
   // ---------- Recherche (Photon / OSM) ----------

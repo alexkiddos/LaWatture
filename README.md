@@ -198,6 +198,8 @@ l'application » ; iPhone/iPad : Partager → « Sur l'écran d'accueil »). Ell
   retour du réseau ; la dispo est rechargée au retour.
 - Démarrage : écran logo (même fond que l'écran de lancement de l'appli installée) pendant la
   géolocalisation, demandée dès le début de la page (`window.__geo`) ; la carte est posée directement sur
-  la position puis le logo s'efface une fois la carte dessinée — pas de saut de carte. Refus ou pas de GPS :
-  le logo s'efface tout de suite (dernière vue) ; au plus 6 s si l'invite d'autorisation reste sans réponse.
+  la position (créée directement dessus si elle est déjà connue) et le logo reste jusqu'à ce que le fond de
+  carte de la zone soit chargé et dessiné (au plus 5 s de plus sur réseau lent) — pas de saut de carte.
+  L'index des tuiles OpenFreeMap est préchargé dès le début de la page. Refus ou pas de GPS : le logo
+  s'efface dès que la dernière vue est dessinée ; au plus 10 s en tout (invite d'autorisation sans réponse).
 - Changer la structure des caches (noms, stratégies) : incrémenter `V` dans `sw.js` pour purger les anciens.
