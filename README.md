@@ -196,4 +196,8 @@ l'application » ; iPhone/iPad : Partager → « Sur l'écran d'accueil »). Ell
   - recherche d'adresses et itinéraires : réseau seulement.
 - Hors ligne : la carte déjà vue et les bornes restent affichées, un message prévient de la perte et du
   retour du réseau ; la dispo est rechargée au retour.
+- Démarrage : écran logo (même fond que l'écran de lancement de l'appli installée) pendant la
+  géolocalisation, demandée dès le début de la page (`window.__geo`) ; la carte est posée directement sur
+  la position puis le logo s'efface une fois la carte dessinée — pas de saut de carte. Refus ou pas de GPS :
+  le logo s'efface tout de suite (dernière vue) ; au plus 6 s si l'invite d'autorisation reste sans réponse.
 - Changer la structure des caches (noms, stratégies) : incrémenter `V` dans `sw.js` pour purger les anciens.

@@ -361,6 +361,10 @@ svg.i.sm { width: 18px; height: 18px; }
 .credits { font-size: 13px; line-height: 1.55; color: var(--text-2); padding: 0 2px; }
 .credits a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line); }
 
+#splash { position: fixed; inset: 0; z-index: 100; background: #011f5b; display: grid; place-items: center; transition: opacity .35s ease; }
+#splash img { width: 120px; height: 120px; border-radius: 27px; animation: splashIn .5s ease both; }
+#splash.out { opacity: 0; pointer-events: none; }
+@keyframes splashIn { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
 .scrim { position: fixed; inset: 0; z-index: 9; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity .25s; }
 .scrim.on { opacity: 1; pointer-events: auto; }
 
@@ -519,6 +523,17 @@ svg.i.sm { width: 18px; height: 18px; }
 </style>
 </head>
 <body data-theme="day">
+<!-- Écran de démarrage : logo affiché pendant la géolocalisation, pour que la carte apparaisse
+     directement centrée sur l'utilisateur (sans saut de carte). Même fond que l'écran de lancement
+     de l'appli installée (manifeste). Retiré par le script principal. -->
+<div id="splash" aria-hidden="true"><img src="assets/logo-256.png" alt="" width="120" height="120"></div>
+<script>
+  // demandée avant même le chargement de MapLibre ; une position récente (≤ 5 min) suffit : réponse rapide
+  window.__geo = new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(res, () => res(null), { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
+  });
+</script>
 
 <div id="map"></div>
 
@@ -1516,26 +1531,41 @@ svg.i.sm { width: 18px; height: 18px; }
   // la première fois ; en cas de refus on reste sur la dernière vue, sans message).
   let meMarker;
   const LOCATE_ZOOM = 16;
+  function showMe(p, startup) {
+    me = { lat: p.coords.latitude, lng: p.coords.longitude };
+    if (!meMarker) { const el = document.createElement('div'); el.className = 'me'; meMarker = new maplibregl.Marker({ element: el }); }
+    meMarker.setLngLat([me.lng, me.lat]).addTo(map);
+    // niveau rue (zoom 16), comme les applis de navigation ; on ne dézoome pas si on est déjà plus près
+    const opts = { center: [me.lng, me.lat], zoom: Math.max(startup ? 0 : map.getZoom(), LOCATE_ZOOM), padding: { top: 80, bottom: sheetH() } };
+    startup ? map.jumpTo(opts) : map.flyTo(opts);
+    if (current === 'chargers') renderCards();
+    setTimeout(() => $('#btnLocate').classList.remove('on'), 600);
+  }
   function locate({ quiet = false, startup = false } = {}) {
     if (!navigator.geolocation) { if (!quiet) toast('Géolocalisation indisponible'); return; }
     $('#btnLocate').classList.add('on');
-    navigator.geolocation.getCurrentPosition(p => {
-      me = { lat: p.coords.latitude, lng: p.coords.longitude };
-      if (!meMarker) { const el = document.createElement('div'); el.className = 'me'; meMarker = new maplibregl.Marker({ element: el }); }
-      meMarker.setLngLat([me.lng, me.lat]).addTo(map);
-      // niveau rue (zoom 16), comme les applis de navigation ; on ne dézoome pas si on est déjà plus près
-      const opts = { center: [me.lng, me.lat], zoom: Math.max(startup ? 0 : map.getZoom(), LOCATE_ZOOM), padding: { top: 80, bottom: sheetH() } };
-      startup ? map.jumpTo(opts) : map.flyTo(opts);
-      if (current === 'chargers') renderCards();
-      setTimeout(() => $('#btnLocate').classList.remove('on'), 600);
-    }, () => { $('#btnLocate').classList.remove('on'); if (!quiet) toast('Position refusée ou introuvable'); },
+    navigator.geolocation.getCurrentPosition(p => showMe(p, startup), () => { $('#btnLocate').classList.remove('on'); if (!quiet) toast('Position refusée ou introuvable'); },
     // au démarrage : une position récente (≤ 5 min) suffit, réponse plus rapide
     { enableHighAccuracy: !startup, timeout: 10000, maximumAge: startup ? 300000 : 0 });
   }
   $('#btnLocate').addEventListener('click', () => locate());
+  // Démarrage : la position (demandée dès le début de la page, window.__geo) arrive pendant l'écran logo ;
+  // la carte est posée directement dessus (jumpTo), et le logo s'efface une fois la carte dessinée là.
+  // Refus, pas de GPS ou trop lent : le logo s'efface quand même et la carte reste sur la dernière vue.
+  const splash = $('#splash');
+  function hideSplash() {
+    if (!splash || splash.classList.contains('out')) return;
+    splash.classList.add('out'); setTimeout(() => splash.remove(), 400);
+  }
+  setTimeout(hideSplash, 6000);                               // filet de sécurité (invite d'autorisation ignorée…)
   (async () => {
-    try { if ((await navigator.permissions?.query({ name: 'geolocation' }))?.state === 'denied') return; } catch {}
-    locate({ quiet: true, startup: true });
+    $('#btnLocate').classList.add('on');
+    const p = await (window.__geo || null);
+    if (p) showMe(p, true); else $('#btnLocate').classList.remove('on');
+    // carte dessinée à sa position de départ : fond et tuiles visibles (au plus 2,5 s d'attente en plus)
+    // (après jumpTo, on attend le prochain « idle » : les tuiles de l'ancienne vue ne comptent pas)
+    const done = () => requestAnimationFrame(hideSplash);
+    if (!p && map.loaded() && map.areTilesLoaded()) done(); else { map.once('idle', done); setTimeout(done, 2500); }
   })();
 
   // ---------- Recherche (Photon / OSM) ----------
