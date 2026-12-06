@@ -589,6 +589,88 @@ svg.i.sm { width: 18px; height: 18px; }
 .ccard .go small b { font-weight: 600; color: var(--text); display: block; font-size: 12.5px; }
 .ccard.added { box-shadow: inset 0 0 0 2px var(--text); }
 .ccard.added .go .sq-btn { background: var(--accent); color: var(--accent-text); }
+
+/* ---------- Guidage (js/guidage.js) : bandeau de manœuvre, pastilles, panneau du bas, comme ABRP ---------- */
+body.nav .map-bar, body.nav .info-btn, body.nav #btnRecenter { opacity: 0; pointer-events: none; }
+body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
+.nv-top { position: fixed; z-index: 6; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 576px; margin: 0 auto;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px; pointer-events: none; transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .3s; }
+.nv-top.hidden { transform: translateY(-160%); opacity: 0; }
+.nv-ban { align-self: stretch; background: #133b7c; color: #fff; border-radius: 18px; padding: 14px 18px; min-height: 84px; box-shadow: 0 6px 24px rgba(10,30,60,.3);
+  display: flex; align-items: center; transition: background-color .3s; pointer-events: auto; }
+.nv-ban.grey { background: #4b5563; }
+.nv-ban.ok { background: #1f7a3a; }
+.nv-in { display: flex; align-items: center; gap: 16px; min-width: 0; width: 100%; transition: opacity .18s, transform .18s; }
+.nv-in.swap { opacity: 0; transform: translateY(-10px); }
+.nv-icw { position: relative; flex: none; width: 54px; height: 54px; display: grid; place-items: center; }
+.nv-ic { width: 54px; height: 54px; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.nv-exit { position: absolute; right: -6px; bottom: -4px; background: #fff; color: #133b7c; font-size: 12px; font-weight: 700; border-radius: 8px; padding: 0 5px; line-height: 18px; }
+.nv-spin { width: 40px; height: 40px; border: 4px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: rt-spin .9s linear infinite; }
+.nv-txt { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.nv-dist { font-size: 32px; font-weight: 600; line-height: 1; }
+.nv-dist.sm { font-size: 21px; }
+.nv-road { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; min-width: 0; }
+.nv-road span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-ref { flex: none; border-radius: 4px; padding: 1px 6px; font-size: 14px; font-weight: 700; background: #fff; color: #1c1c1c; }
+.nv-ref.r { background: #e5484d; color: #fff; } .nv-ref.y { background: #fce466; color: #242a2a; } .nv-ref.g { background: #2e8b57; color: #fff; }
+.nv-pills { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.nv-pill { pointer-events: auto; height: 44px; border-radius: 22px; background: var(--map-btn); color: var(--text); box-shadow: var(--map-shadow);
+  display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 15px; font-weight: 500; }
+.nv-pill[hidden] { display: none; }
+.nv-speed { padding: 0 14px 0 5px; }
+.nv-speed:not(.lim) { padding-left: 14px; }
+.nv-speed b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nv-speed small { color: var(--text-2); font-size: 12px; }
+.nv-lim { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #1c1c1c; border: 4px solid #e5484d; box-sizing: border-box;
+  display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.nv-then { background: #2e3f5c; color: #fff; }
+.nv-then svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.nv-gps svg.i { color: var(--busy); width: 18px; height: 18px; }
+.nv-fab { position: fixed; z-index: 6; right: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); display: flex; flex-direction: column; gap: 10px; transition: opacity .25s; }
+.nv-fab.hidden, body.nv-exp .nv-fab, body.nv-exp #nvRecenter { opacity: 0; pointer-events: none; }
+.nv-fab .map-btn.on { background: var(--blue); color: #fff; }
+.nv-say { position: fixed; z-index: 6; left: 12px; right: 76px; bottom: calc(var(--sheet-h, 0px) + 74px); max-width: 420px; background: rgba(20,24,28,.86); color: #fff;
+  border-radius: 14px; padding: 10px 14px; font-size: 14px; line-height: 1.35; transition: opacity .25s, transform .25s; pointer-events: none; }
+.nv-say.hidden { opacity: 0; transform: translateY(8px); }
+.nv-car svg { width: 46px; height: 46px; display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+#sheetNav .handle-zone, #nvHead { touch-action: none; cursor: pointer; }
+#sheetNav.dragging { transition: none; }
+.nv-big { font-size: 40px; font-weight: 500; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.nv-big.ok { color: var(--green); }
+.nv-big.grey { color: var(--text-2); }
+.nv-sub { font-size: 18px; color: var(--text-2); margin-top: 2px; }
+.nv-next { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 17px; font-weight: 500; min-width: 0; transition: opacity .25s; }
+.nv-next span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-next small { color: var(--text-2); font-size: 15px; font-weight: 400; flex: none; }
+#sheetNav.expanded .nv-next { display: none; }
+.nv-full { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s cubic-bezier(.2,.8,.2,1); }
+#sheetNav.expanded .nv-full { grid-template-rows: 1fr; }
+.nv-full > div { min-height: 0; overflow: hidden; }
+#sheetNav.expanded .nv-full > div { overflow-y: auto; max-height: calc(86vh - 190px); }
+.nv-card { background: var(--card); border-radius: 16px; overflow: hidden; margin-top: 14px; }
+.nv-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; width: 100%; text-align: left; font-size: 16px; color: var(--text); }
+.nv-row + .nv-row { border-top: 1px solid var(--line); }
+.nv-row.hl { background: var(--btn); }
+.nv-row .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nv-row .nm b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-row .nm small { color: var(--text-2); font-size: 14px; }
+.nv-row .tm { color: var(--text-2); font-variant-numeric: tabular-nums; flex: none; }
+.nv-row > svg.i { color: var(--text); }
+.nv-num { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none; }
+.nv-row .sq-btn { width: 44px; height: 44px; background: var(--card); flex: none; }
+.nv-act { background: var(--card); border-radius: 16px; margin-top: 14px; padding: 4px 0; }
+.nv-act button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 16px; font-size: 16px; color: var(--text); text-align: left; }
+.nv-act button[hidden] { display: none; }
+.nv-end { background: #d71d24; color: #fff; margin-top: 16px; }
+#nvDone { margin-top: 14px; }
+.nv-stops { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; margin: 0 -18px; padding: 2px 18px 8px; }
+.nv-stop { background: var(--card); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.nv-stop .t { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 500; min-width: 0; }
+.nv-stop .t span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-stop .t b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.nv-stop small { color: var(--text-2); font-size: 15px; padding-left: 30px; }
+.nv-leg { color: var(--text-2); font-size: 14px; padding-left: 8px; }
+.nv-stop .x { align-self: flex-start; margin: 6px 0 0 30px; font-size: 14px; color: var(--busy); }
 </style>
 </head>
 <body data-theme="day">
@@ -984,6 +1066,55 @@ svg.i.sm { width: 18px; height: 18px; }
 <div class="rt-tip hidden" id="rtTip"></div>
 <button class="recenter hidden" id="btnRecenter">Recentrer</button>
 
+
+<!-- Guidage (js/guidage.js) : bandeau de manœuvre, pastilles, boutons, panneau du bas, liste des arrêts -->
+<div class="nv-top hidden" id="nvTop">
+  <div class="nv-ban" id="nvBan"><div class="nv-in" id="nvIn"></div></div>
+  <div class="nv-pills">
+    <div class="nv-pill nv-speed" id="nvSpeed"><span class="nv-lim" id="nvLim" hidden></span><b id="nvV">0</b><small>km/h</small></div>
+    <div class="nv-pill nv-then" id="nvThen" hidden>Puis <svg><use id="nvThenIc" href="#m-straight"/></svg></div>
+    <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
+  </div>
+</div>
+<div class="nv-fab hidden" id="nvFab">
+  <button class="map-btn" id="nvVoice" aria-label="Annonces vocales"><svg class="i"><use href="#i-sound"/></svg></button>
+  <button class="map-btn" id="nvView" aria-label="Aperçu du trajet"><svg class="i"><use href="#i-route"/></svg></button>
+</div>
+<button class="recenter hidden" id="nvRecenter">Recentrer</button>
+<div class="nv-say hidden" id="nvSay" aria-live="polite"></div>
+<section class="sheet hidden" id="sheetNav">
+  <div class="handle-zone" id="nvGrip"><div class="handle"></div></div>
+  <div id="nvHead">
+    <div class="nv-big" id="nvBig"></div>
+    <div class="nv-sub" id="nvSub"></div>
+    <div class="nv-next" id="nvNext"></div>
+  </div>
+  <button class="nav-btn nv-end" id="nvDone" hidden>Terminer</button>
+  <div class="nv-full"><div>
+    <div class="nv-card" id="nvCard"></div>
+    <div class="nv-act">
+      <button id="nvAdd"><svg class="i"><use href="#i-plus"/></svg>Ajouter un arrêt</button>
+      <button id="nvShare"><svg class="i"><use href="#i-share"/></svg>Partager mon arrivée</button>
+      <button id="nvOpts"><svg class="i"><use href="#i-sliders"/></svg>Options du trajet</button>
+      <button id="nvSimOff" hidden><svg class="i"><use href="#i-fork"/></svg>Simulation : sortir du trajet</button>
+    </div>
+    <button class="nav-btn nv-end" id="nvEnd">Fin</button>
+  </div></div>
+</section>
+<section class="sheet hidden ov-sheet" id="sheetNavStops">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Arrêts</h2>
+    <button class="sq-btn" id="btnNavStopsX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="nv-stops" id="nvStops"></div>
+</section>
+<section class="sheet hidden ov-sheet" id="sheetNavAdd">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Ajouter un arrêt</h2>
+    <button class="sq-btn" id="btnNavAddX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <button class="wide-btn near" id="btnNavAddCh"><svg class="i"><use href="#i-bolt"/></svg>Bornes sur le trajet</button>
+  <button class="wide-btn near" id="btnNavAddQ"><svg class="i"><use href="#i-search"/></svg>Rechercher un lieu</button>
+</section>
+
 <div class="toast hidden" id="toast"></div>
 
 <!-- Icônes -->
@@ -1030,10 +1161,28 @@ svg.i.sm { width: 18px; height: 18px; }
   <symbol id="i-fork" viewBox="0 0 24 24"><path d="M12 21v-7M12 14 6 8M12 14l6-6M6 8V3.5M6 3.5 3.5 6M6 3.5 8.5 6M18 8V3.5M18 3.5 15.5 6M18 3.5 20.5 6"/></symbol>
   <symbol id="i-vert" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18" r="1.3" fill="currentColor"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></symbol>
+  <symbol id="m-straight" viewBox="0 0 24 24"><path d="M12 21V4M6.5 9.5 12 4l5.5 5.5"/></symbol>
+  <symbol id="m-turn-right" viewBox="0 0 24 24"><path d="M7 21v-8a4 4 0 0 1 4-4h8M15 5l4 4-4 4"/></symbol>
+  <symbol id="m-turn-left" viewBox="0 0 24 24"><path d="M17 21v-8a4 4 0 0 0-4-4H5M9 5 5 9l4 4"/></symbol>
+  <symbol id="m-slight-right" viewBox="0 0 24 24"><path d="M9 21v-8l8-8M11 5h6v6"/></symbol>
+  <symbol id="m-slight-left" viewBox="0 0 24 24"><path d="M15 21v-8L7 5M13 5H7v6"/></symbol>
+  <symbol id="m-sharp-right" viewBox="0 0 24 24"><path d="M8 3v11a4 4 0 0 0 6.8 2.8l4.2-4.2M13 12.6h6v6"/></symbol>
+  <symbol id="m-sharp-left" viewBox="0 0 24 24"><path d="M16 3v11a4 4 0 0 1-6.8 2.8L5 12.6M11 12.6H5v6"/></symbol>
+  <symbol id="m-keep-right" viewBox="0 0 24 24"><path d="M8 21v-7c0-1.6.7-2.8 2-4l7-6M12 4h5v5M16 21v-4"/></symbol>
+  <symbol id="m-keep-left" viewBox="0 0 24 24"><path d="M16 21v-7c0-1.6-.7-2.8-2-4L7 4M12 4H7v5M8 21v-4"/></symbol>
+  <symbol id="m-uturn" viewBox="0 0 24 24"><path d="M8 21V10a4 4 0 0 1 8 0v5M12.5 12 16 15.5 19.5 12"/></symbol>
+  <symbol id="m-roundabout" viewBox="0 0 24 24"><circle cx="12" cy="10" r="4"/><path d="M12 21v-7M14.8 7.2 19 3M15 3h4v4"/></symbol>
+  <symbol id="m-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></symbol>
+  <symbol id="m-stop" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+  <symbol id="i-sound-alert" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM17 8v5M17 16.5v.01"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 9v4M12 17v.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></symbol>
 </svg>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <script src="js/routage.js"></script>
+<script src="js/guidage.js"></script>
 <script>
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -1078,7 +1227,7 @@ svg.i.sm { width: 18px; height: 18px; }
     attributionControl: false, pitchWithRotate: false, dragRotate: false,
   });
   map.touchZoomRotate.disableRotation();
-  map.on('moveend', () => store.set('view', { center: map.getCenter().toArray(), zoom: map.getZoom() }));
+  map.on('moveend', () => { if (!nav) store.set('view', { center: map.getCenter().toArray(), zoom: map.getZoom() }); });   // pas pendant le guidage (caméra déplacée à chaque image)
   // Perte du contexte graphique (WebGL) : sur mobile, le système le reprend quand on quitte
   // le navigateur. MapLibre 4 restaure mal ses données déjà chargées (fond ou icônes qui
   // disparaissent) : à la restauration, on reconstruit entièrement le style. Si le contexte
@@ -1843,8 +1992,9 @@ svg.i.sm { width: 18px; height: 18px; }
 
   // ---------- Feuilles ----------
   const sheets = { home: $('#sheetHome'), options: $('#sheetOptions'), chargers: $('#sheetChargers'), filter: $('#sheetFilter'), station: $('#sheetStation'),
-    bookmarks: $('#sheetBookmarks'), bmplace: $('#sheetBmPlace'), pin: $('#sheetPin'), route: $('#sheetRoute') };
+    bookmarks: $('#sheetBookmarks'), bmplace: $('#sheetBmPlace'), pin: $('#sheetPin'), route: $('#sheetRoute'), nav: $('#sheetNav') };
   let current = 'home';
+  let nav = null;                    // guidage en cours (voir « Guidage » plus bas)
   const sheetH = () => sheets[current].offsetHeight || 0;
   // hauteur de la feuille visible (sert à placer le bouton « i » juste au-dessus)
   function syncPad() { requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet-h', (sheets[current]?.offsetHeight || 0) + 'px')); }
@@ -1864,7 +2014,7 @@ svg.i.sm { width: 18px; height: 18px; }
     if (name === 'chargers') { if (!stations.length) loadStations(); else { loadDetails(); renderCards(); } }
     syncPad();
   }
-  function closeAll() { openSheet(rt ? 'route' : 'home'); }     // un itinéraire en cours reste affiché
+  function closeAll() { openSheet(nav ? 'nav' : rt ? 'route' : 'home'); }     // un guidage ou un itinéraire en cours reste affiché
   document.addEventListener('click', e => {
     if (e.target.closest('[data-close]')) {
       const s = e.target.closest('.sheet');
@@ -1910,7 +2060,7 @@ svg.i.sm { width: 18px; height: 18px; }
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
     plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderOpts(); });
   $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); closeAll(); toast('Options enregistrées');
-    if (rt?.plan) planRoute({ keepSel: true }); });
+    if (nav) { nav.S.o.routeOpts = rtOpts(); nav.S.reroute().catch(() => toast('Recalcul impossible')); } else if (rt?.plan) planRoute({ keepSel: true }); });
   new ResizeObserver(renderOpts).observe($('.soc'));
   renderOpts();
 
@@ -2403,7 +2553,7 @@ svg.i.sm { width: 18px; height: 18px; }
   $('#btnPinNav').addEventListener('click', () => {      // trajet ouvert : ajouter ce point comme étape ; sinon : itinéraire jusqu'ici
     if (!pin) return;
     const p = { name: pin.name, label: pin.label, lon: pin.lon, lat: pin.lat };
-    if (rt && rt.legs) { openSheet('route'); insertStop(p); } else startRoute(p);
+    if (nav) { navAddStop(p); closeAll(); } else if (rt && rt.legs) { openSheet('route'); insertStop(p); } else startRoute(p);
   });
   $('#sheetPin').addEventListener('click', async e => {
     const b = e.target.closest('[data-pcopy]'); if (!b || !pin) return;
@@ -2536,6 +2686,7 @@ svg.i.sm { width: 18px; height: 18px; }
   let rtData = FC([]);
   // trajet planifié : les autres variantes sont dessinées sous le tracé choisi (bleu clair), avec leur bulle d'écart
   function setLines(mainLegs, oldLegs) {
+    if (nav) return;                                         // guidage : tracé dessiné par navLine()
     const P = rt?.plan, alts = P && !P.busy && !rtDrag && !oldLegs && mainLegs ? P.vars.map((v, k) => k !== P.sel && line(geom(v.legs), 'alt', k)).filter(Boolean) : [];
     rtData = FC([...alts, oldLegs && line(geom(oldLegs), 'old'), mainLegs && line(geom(mainLegs), 'main')].filter(Boolean));
     map.getSource('rt')?.setData(rtData);
@@ -2553,6 +2704,7 @@ svg.i.sm { width: 18px; height: 18px; }
     lay('rt-alt-casing', 'rt', ['==', ['get', 'k'], 'alt'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(4.5, 7), 'line-opacity': .9 });
     lay('rt-alt', 'rt', ['==', ['get', 'k'], 'alt'], { 'line-color': night ? '#4d6f9e' : '#9cc0f0', 'line-width': w(2.5, 4.5) });
     lay('rt-alt-hit', 'rt', ['==', ['get', 'k'], 'alt'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
+    lay('rt-done', 'rt', ['==', ['get', 'k'], 'done'], { 'line-color': night ? '#6b7375' : '#9aa3a5', 'line-width': w(4.5, 8) });   // guidage : partie parcourue
     lay('rt-old', 'rt', ['==', ['get', 'k'], 'old'], { 'line-color': night ? '#9aa3a5' : '#7b8485', 'line-width': w(2.5, 4), 'line-dasharray': [1.5, 1.6] });
     lay('rt-casing', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(5, 8), 'line-opacity': .9 });
     lay('rt-line', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#7fb2ff' : '#5b9cf2', 'line-width': w(3, 5) });
@@ -2706,6 +2858,7 @@ svg.i.sm { width: 18px; height: 18px; }
     }
   }
   function endRoute(goHome = true) {
+    if (nav) stopNav();                                       // nouvel itinéraire (recherche, favori…) pendant un guidage
     clearMarkers(); showRecenter(false); placeAltTags(null); closeOv();
     sheets.route.classList.remove('planned', 'expanded'); $('#rtTitle').textContent = 'Destinations';
     rt = null; rtDrag = null; setLines(null); hideTip(); updateRouteChargers();
@@ -2984,7 +3137,7 @@ svg.i.sm { width: 18px; height: 18px; }
       const m = refs[legOf(a)]; m.set(ref, (m.get(ref) || 0) + len);
     }
     const toll = (path.details?.toll || []).some(([, , v]) => v && !/^no$/i.test(v));
-    return { id, legs, T, D, refs, toll, time: path.time, dist: path.distance };
+    return { id, legs, T, D, refs, toll, time: path.time, dist: path.distance, path };     // path : tracé complet, pour le guidage
   }
   // routes principales d'un ensemble de tronçons (les plus longues d'abord ; > 3 km)
   function topRefs(maps, k = 2) {
@@ -3362,6 +3515,7 @@ svg.i.sm { width: 18px; height: 18px; }
   }
   // borne ajoutée comme étape, au meilleur endroit du trajet (le trajet planifié est recalculé)
   function addChargerStop(s) {
+    if (nav) { navAddStop({ name: s.net, label: [s.site, s.addr].filter(Boolean).join(', ') || s.net, lon: s.lon, lat: s.lat, icon: 'bolt' }); return closeAll(); }
     if (!rt?.legs) return;
     if (rt.pts.some(p => !p.via && hav(xy(p), [s.lon, s.lat]) < 80)) return toast('Cette borne est déjà une étape');
     insertStop({ name: s.net, label: [s.site, s.addr].filter(Boolean).join(', ') || s.net, lon: s.lon, lat: s.lat, icon: 'bolt' })
@@ -3407,12 +3561,292 @@ svg.i.sm { width: 18px; height: 18px; }
       else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Trajet copié'); }
     } catch {}
   });
-  // pas encore de guidage dans l'appli : le trajet choisi (avec ses étapes et points de passage) s'ouvre dans Google Maps
-  $('#btnGo').addEventListener('click', () => { if (rt?.plan?.vars.length) window.open(gmapsUrl(true), '_blank') || (location.href = gmapsUrl(true)); });
+  // « Démarrer » : guidage dans l'appli (voir « Guidage » plus bas)
+  $('#btnGo').addEventListener('click', () => startNav());
 
   // ----- Repère posé sur la carte : « Ajouter au trajet » quand un trajet est ouvert -----
   function syncPinBtn() {
     $('#btnPinNav').innerHTML = rt && rt.legs ? '<svg class="i"><use href="#i-plus"/></svg>Ajouter au trajet' : '<svg class="i"><use href="#i-nav"/></svg>Itinéraire';
+  }
+
+
+  // ---------- Guidage (js/guidage.js) ----------
+  // « Démarrer » fige la variante choisie et lance une session : position GPS (ou simulée avec ?sim=1, ?sim=4…)
+  // → projection sur le tracé → bandeau de la prochaine manœuvre, annonces vocales, temps et distance restants.
+  // Caméra : suit la voiture (carte orientée dans le sens de la marche, inclinée, zoom selon la vitesse) ;
+  // un geste sur la carte la libère (« Recentrer », retour seul après 10 s) ; bouton aperçu : tout le trajet restant.
+  // Hors du tracé quelques secondes : recalcul depuis la position vers les étapes restantes (guidage.js).
+  // Pendant le guidage, le tracé et les repères sont dessinés ici (setLines est muet) ; le trajet planifié (rt) n'est pas
+  // modifié : « Fin » y revient.
+  const GD = window.LW2.guidage;
+  const SIM = +(new URLSearchParams(location.search).get('sim') || 0);
+  GD.voice.mode = store.get('navVoice', 'tout');
+  const CAR_SVG = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#fff"/><circle cx="24" cy="24" r="17.5" fill="#1a73e8"/><path d="M24 11.5 33 34l-9-5-9 5z" fill="#fff"/></svg>';
+  const refCls = r => /^[AN]\s?\d/i.test(r) ? 'r' : /^D\s?\d/i.test(r) ? 'y' : /^E\s?\d/i.test(r) ? 'g' : '';
+  const nvTop = $('#nvTop'), nvIn = $('#nvIn'), nvBan = $('#nvBan');
+
+  function startNav() {
+    if (!rt?.plan?.vars.length || rt.plan.busy) return;
+    const v = curVar();
+    if (!v.path?.instructions?.length) return toast('Pas de consignes pour ce trajet : recalculez-le');
+    GD.voice.unlock();                                        // dans le geste « Démarrer » : sinon iOS reste muet
+    // étapes après le départ (les points de passage n'en sont pas), repérées par leur rang dans les points demandés
+    const after = rt.pts.map((p, i) => ({ p, i })).filter(x => x.i > 0 && !x.p.via);
+    const stops = after.map(({ p, i }, k) => ({ name: p.name || p.label || 'Étape', label: p.label, lon: p.lon, lat: p.lat, icon: p.icon, wp: i, final: k === after.length - 1 }));
+    nav = { follow: true, view: 'follow', st: null, zoom: Math.max(15, map.getZoom()), last: performance.now(), raf: 0, freeT: 0, mi: null };
+    nav.S = new GD.Session({ path: v.path, stops, routeOpts: rtOpts(), sim: SIM, onState: navState, onEvent: navEvent });
+    if (SIM) window.__nav = nav;                            // simulation : accès pour les tests
+    document.body.classList.add('nav');
+    clearMarkers(); placeAltTags(null); hideTip(); closeOv();
+    sheets.nav.classList.remove('expanded'); document.body.classList.remove('nv-exp');
+    $('#nvDone').hidden = true; $('#nvSimOff').hidden = !SIM;
+    openSheet('nav');
+    const el = document.createElement('div'); el.className = 'nv-car'; el.innerHTML = CAR_SVG;
+    nav.car = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(nav.S.R.c[0]).addTo(map);
+    meMarker?.remove();
+    nvTop.classList.remove('hidden'); $('#nvFab').classList.remove('hidden');
+    voiceBtn(); navLine(); navMarkers(); wake();
+    nav.S.start();
+    setTimeout(() => { if (nav) { navPad(); nav.raf = requestAnimationFrame(navFrame); } }, 50);
+  }
+  function stopNav() {
+    if (!nav) return;
+    const N = nav; nav = null;
+    N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.freeT); N.car.remove(); N.marks?.forEach(m => m.remove());
+    N.lock?.release?.().catch(() => {});
+    document.body.classList.remove('nav', 'nv-exp');
+    nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden');
+    closeOv();
+    if (me) meMarker?.addTo(map);
+    map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).easeTo({ pitch: 0, bearing: 0, duration: 500 });
+    if (rt?.legs) { setLines(rt.legs); placePoints(); openSheet('route'); setTimeout(fitRoute, 520); } else openSheet('home');
+  }
+  // écran allumé pendant le guidage (redemandé au retour dans l'appli)
+  async function wake() { try { if (nav) nav.lock = await navigator.wakeLock?.request('screen'); } catch {} }
+  document.addEventListener('visibilitychange', () => { if (nav && document.visibilityState === 'visible') wake(); });
+
+  // marge de la carte : la voiture est placée bas, sous le bandeau, au-dessus du panneau
+  function navPad() {
+    if (!nav) return;
+    const H = map.getContainer().clientHeight;
+    map.setPadding(nav.view === 'follow' ? { top: Math.round(H * .42), bottom: sheetH() + 10, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 });
+  }
+  addEventListener('resize', () => { if (nav) navPad(); });
+  // caméra et flèche, à chaque image
+  function navFrame(t) {
+    if (!nav) return;
+    const dt = Math.min(.1, (t - nav.last) / 1000); nav.last = t;
+    const D = nav.S.display(dt);
+    nav.car.setLngLat(D.ll).setRotation(D.brg);
+    if (nav.view === 'follow' && nav.follow) {
+      const v = nav.S.v, st = nav.st;
+      let z = v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8;
+      if (st && !st.arrived && st.dist < 220) z = Math.max(z, 16.8);       // on se rapproche avant une manœuvre
+      nav.zoom += (z - nav.zoom) * Math.min(1, dt * .8);
+      map.jumpTo({ center: D.ll, bearing: D.brg, pitch: 52, zoom: nav.zoom });
+    }
+    nav.raf = requestAnimationFrame(navFrame);
+  }
+  // geste sur la carte : caméra libre, « Recentrer » ; retour seul au suivi après 10 s sans geste
+  const navFree = e => {
+    if (!nav || !e.originalEvent || nav.view !== 'follow') return;
+    nav.follow = false; $('#nvRecenter').classList.remove('hidden');
+    clearTimeout(nav.freeT); nav.freeT = setTimeout(navFollow, 10000);
+  };
+  map.on('dragstart', navFree); map.on('zoomstart', navFree); map.on('wheel', e => navFree({ originalEvent: e.originalEvent || e }));
+  function navFollow() {
+    if (!nav) return;
+    clearTimeout(nav.freeT); nav.follow = true; nav.view = 'follow';
+    $('#nvRecenter').classList.add('hidden'); $('#nvView').classList.remove('on');
+    $('#nvView use').setAttribute('href', '#i-route'); $('#nvView').setAttribute('aria-label', 'Aperçu du trajet');
+    navPad();
+  }
+  $('#nvRecenter').addEventListener('click', navFollow);
+  // aperçu : tout le trajet restant, nord en haut
+  $('#nvView').addEventListener('click', () => {
+    if (!nav) return;
+    if (nav.view === 'overview') return navFollow();
+    nav.view = 'overview'; nav.follow = false; clearTimeout(nav.freeT);
+    $('#nvRecenter').classList.add('hidden'); $('#nvView').classList.add('on');
+    $('#nvView use').setAttribute('href', '#i-nav'); $('#nvView').setAttribute('aria-label', 'Reprendre le suivi');
+    navPad();
+    const R = nav.S.R, i0 = GD.pointAt(R, nav.S.sFix).i, c = R.c.slice(i0);
+    const b = new maplibregl.LngLatBounds(c[0], c[0]); c.forEach(p => b.extend(p));
+    map.fitBounds(b, { padding: { top: nvTop.offsetHeight + 40, bottom: sheetH() + 30, left: 40, right: 70 }, bearing: 0, pitch: 0, duration: 700, maxZoom: 15 });
+  });
+  // annonces vocales : Tout → Alertes (recalcul, étapes, arrivée) → Muet
+  function voiceBtn() {
+    const m = GD.voice.mode, b = $('#nvVoice');
+    b.querySelector('use').setAttribute('href', m === 'muet' ? '#i-mute' : m === 'alertes' ? '#i-sound-alert' : '#i-sound');
+    b.setAttribute('aria-label', m === 'muet' ? 'Annonces coupées' : m === 'alertes' ? 'Alertes seulement' : 'Toutes les annonces');
+  }
+  $('#nvVoice').addEventListener('click', () => {
+    const m = GD.voice.mode, n = m === 'tout' ? 'alertes' : m === 'alertes' ? 'muet' : 'tout';
+    GD.voice.mode = n; store.set('navVoice', n); voiceBtn(); if (n === 'muet') GD.voice.stop();
+    toast(n === 'tout' ? 'Toutes les annonces' : n === 'alertes' ? 'Alertes seulement (recalcul, étapes, arrivée)' : 'Annonces coupées');
+  });
+
+  // tracé : partie parcourue en gris, reste en bleu (redécoupé à chaque position)
+  function navLine() {
+    if (!nav) return;
+    const R = nav.S.R, P = GD.pointAt(R, nav.S.sFix), i = P.i;
+    const done = R.c.slice(0, i + 1).concat([P.ll]), todo = [P.ll].concat(R.c.slice(i + 1));
+    rtData = FC([done.length > 1 && line(done, 'done'), todo.length > 1 && line(todo, 'main')].filter(Boolean));
+    map.getSource('rt')?.setData(rtData);
+  }
+  // repères des étapes restantes (même bulle que le trajet planifié)
+  function navMarkers() {
+    nav.marks?.forEach(m => m.remove());
+    nav.marks = nav.S.remainingStops().map(q => {
+      const el = document.createElement('div'); el.className = 'rt-stop rt-end'; el.innerHTML = q.final ? END_SVG : STOP_SVG;
+      return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([q.lon, q.lat]).addTo(map);
+    });
+  }
+
+  // ----- Affichage : bandeau, pastilles, panneau -----
+  function navState(st) {
+    if (!nav) return;
+    const prev = nav.st; nav.st = st;
+    if (!prev || prev.s !== st.s || prev.rerouting !== st.rerouting) navLine();
+    if (!nvIn.classList.contains('swap')) renderBanner();
+    renderNavSheet();
+  }
+  function renderBanner() {
+    const st = nav?.st; if (!st) return;
+    nvBan.classList.toggle('grey', !!st.rerouting); nvBan.classList.toggle('ok', !!st.arrived);
+    let h;
+    if (st.arrived) {
+      const d = st.next || {};
+      h = `<div class="nv-icw"><svg class="nv-ic"><use href="#m-flag"/></svg></div><div class="nv-txt"><div class="nv-dist sm">Vous êtes arrivé</div><div class="nv-road"><span>${esc(d.name || '')}</span></div></div>`;
+    } else if (st.rerouting) {
+      h = `<div class="nv-icw"><div class="nv-spin"></div></div><div class="nv-txt"><div class="nv-dist sm">Recalcul de l'itinéraire…</div><div class="nv-road"><span>Vous avez quitté le trajet prévu</span></div></div>`;
+    } else if (st.x) {
+      const x = st.x, r = GD.road(x), ic = GD.icon(x);
+      const name = x.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : x.sign === 5 ? (st.next?.name || 'Étape') : r.name;
+      const ref = x.sign === 4 || x.sign === 5 ? '' : r.ref.split(/[;,]/)[0].trim();
+      const sub = !name && !ref ? (x.sign === 6 && x.exit ? `${x.exit}e sortie` : GD.phrase(x).replace(/^./, c => c.toUpperCase())) : name;
+      h = `<div class="nv-icw"><svg class="nv-ic"><use href="#m-${ic}"/></svg>${x.sign === 6 && x.exit ? `<span class="nv-exit">${x.exit}</span>` : ''}</div>
+        <div class="nv-txt"><div class="nv-dist">${GD.fmtDist(st.dist)}</div>
+        <div class="nv-road">${ref ? `<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div></div>`;
+    } else h = '';
+    if (nvIn.innerHTML !== h) nvIn.innerHTML = h;
+    const kmh = Math.round(st.v * 3.6);
+    $('#nvV').textContent = kmh;
+    $('#nvLim').hidden = !st.limit; $('#nvLim').textContent = st.limit ? Math.round(st.limit) : '';
+    $('#nvSpeed').classList.toggle('lim', !!st.limit);
+    const then = !st.arrived && !st.rerouting && st.after && st.dist < 300;
+    $('#nvThen').hidden = !then; if (then) $('#nvThenIc').setAttribute('href', '#m-' + GD.icon(st.after));
+    $('#nvGps').hidden = !st.gpsWeak || st.arrived;
+    $('#nvSpeed').hidden = !!st.arrived;
+  }
+  const stopIcon = (q, k) => q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : `<span class="nv-num">${k}</span>`;
+  function renderNavSheet() {
+    const st = nav?.st; if (!st) return;
+    const now = Date.now(), nx = st.next || {}, dest = st.stops[st.stops.length - 1] || nx;
+    const big = $('#nvBig');
+    big.className = 'nv-big' + (st.arrived ? ' ok' : st.rerouting ? ' grey' : '');
+    // comme ABRP : temps jusqu'au prochain arrêt (étape ou arrivée)
+    big.textContent = st.arrived ? 'Arrivé' : (st.rerouting ? '≈ ' : '') + fmtDur(st.nextT * 1000);
+    $('#nvSub').textContent = st.arrived ? `à ${hhmm(now)}` : st.rerouting ? 'Recalcul en cours…' : `${hhmm(now + st.nextT * 1000)} · ${GD.fmtDist(st.nextD)}`;
+    const num = nav.S.reached + 1;
+    $('#nvNext').innerHTML = st.arrived ? '' : `${nx.final ? '<svg class="i"><use href="#i-flag"/></svg>' : '<svg class="i"><use href="#i-pin"/></svg>'}<span>${esc(nx.name || '')}</span><small>${nx.final ? 'Arrivée' : 'Étape ' + num}</small>`;
+    $('#nvDone').hidden = !st.arrived;
+    if (!sheets.nav.classList.contains('expanded')) return;
+    // panneau déplié : prochain arrêt en avant, les autres repliés (« N arrêts de plus »), puis l'arrivée
+    const rest = st.stops, mid = rest.slice(1, -1);
+    let h = '';
+    if (rest.length && !st.arrived) {
+      const q = rest[0];
+      h += `<div class="nv-row hl">${stopIcon(q, num)}<div class="nm"><b>${esc(q.name)}</b><small>Arrivée ${hhmm(now + q.inT * 1000)} · dans ${GD.fmtDist(q.inD)}</small></div>
+        ${q.final ? '' : '<button class="sq-btn" data-nv-skip aria-label="Passer cette étape"><svg class="i sm"><use href="#i-chev"/></svg></button>'}</div>`;
+      if (mid.length) h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-pin"/></svg><div class="nm"><b>${mid.length} arrêt${mid.length > 1 ? 's' : ''} de plus</b></div><svg class="i sm"><use href="#i-down"/></svg></button>`;
+      if (!q.final) h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name)}</b><small>${GD.fmtDist(dest.inD)}</small></div><span class="tm">${hhmm(now + dest.inT * 1000)}</span></button>`;
+    } else h = `<div class="nv-row"><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name || '')}</b><small>Arrivé à ${hhmm(now)}</small></div></div>`;
+    if ($('#nvCard').innerHTML !== h) $('#nvCard').innerHTML = h;
+  }
+  // feuille « Arrêts » : toutes les étapes restantes, durée et distance entre elles, retirer une étape
+  function renderNavStops() {
+    const st = nav?.st; if (!st) return;
+    const now = Date.now(), num0 = nav.S.reached + 1;
+    $('#nvStops').innerHTML = st.stops.map((q, k) => {
+      const p = st.stops[k - 1], leg = k ? `<div class="nv-leg">${fmtDur((q.inT - p.inT) * 1000)} · ${GD.fmtDist(q.inD - p.inD)}</div>` : '';
+      return leg + `<div class="nv-stop"><div class="t">${q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : '<svg class="i"><use href="#i-pin"/></svg>'}<span>${esc(q.name)}</span><b>${hhmm(now + q.inT * 1000)}</b></div>
+        <small>${q.final ? 'Arrivée' : 'Étape ' + (num0 + k)} · dans ${GD.fmtDist(q.inD)}</small>
+        ${q.final ? '' : `<button class="x" data-nv-del="${k}">Retirer l'étape</button>`}</div>`;
+    }).join('');
+  }
+  function setNavExpanded(on) {
+    sheets.nav.classList.toggle('expanded', on); document.body.classList.toggle('nv-exp', on);
+    renderNavSheet(); syncPad(); setTimeout(navPad, 380);
+  }
+  // panneau : toucher la poignée ou l'en-tête = déplier / replier ; glisser vers le haut / le bas aussi
+  {
+    let d = null;
+    const down = e => { d = { y: e.clientY, id: e.pointerId }; e.currentTarget.setPointerCapture(e.pointerId); };
+    const up = e => {
+      if (!d || e.pointerId !== d.id) return;
+      const dy = e.clientY - d.y; d = null;
+      const ex = sheets.nav.classList.contains('expanded');
+      if (Math.abs(dy) < 8) setNavExpanded(!ex); else if (dy < -30 && !ex) setNavExpanded(true); else if (dy > 30 && ex) setNavExpanded(false);
+    };
+    for (const z of [$('#nvGrip'), $('#nvHead')]) { z.addEventListener('pointerdown', down); z.addEventListener('pointerup', up); z.addEventListener('pointercancel', () => { d = null; }); }
+  }
+  map.on('click', () => { if (nav && sheets.nav.classList.contains('expanded')) setNavExpanded(false); });
+  $('#nvCard').addEventListener('click', e => {
+    if (e.target.closest('[data-nv-skip]')) return navSkip(0);
+    if (e.target.closest('[data-nv-stops]')) { renderNavStops(); openOv('sheetNavStops'); }
+  });
+  $('#btnNavStopsX').addEventListener('click', closeOv);
+  $('#nvStops').addEventListener('click', e => { const b = e.target.closest('[data-nv-del]'); if (b) { closeOv(); navSkip(+b.dataset.nvDel); } });
+
+  // ----- Étapes pendant le guidage : passer, retirer, ajouter (recalcul depuis la position) -----
+  function navSkip(k) {
+    if (!nav) return;
+    const rest = nav.S.remainingStops();
+    if (!rest[k] || rest[k].final) return;
+    toast(`Étape retirée : ${rest[k].name}`);
+    nav.S.reroute(undefined, rest.filter((_, j) => j !== k)).then(() => nav && navMarkers(), () => toast('Impossible de retirer l\'étape : réessayez'));
+  }
+  function navAddStop(x) {
+    if (!nav) return;
+    const S = nav.S, rest = S.remainingStops();
+    // placée avant la première étape plus loin qu'elle sur le tracé
+    const at = GD.project(S.R, [x.lon, x.lat]).s, k = Math.max(0, rest.findIndex(q => q.d > at));
+    const p = { name: x.name || x.label || 'Étape', label: x.label, lon: x.lon, lat: x.lat, icon: x.icon, final: false };
+    toast(`Arrêt ajouté : ${p.name}`);
+    S.reroute(undefined, [...rest.slice(0, k), p, ...rest.slice(k)]).then(() => nav && navMarkers(), () => toast('Impossible d\'ajouter cet arrêt : réessayez'));
+  }
+  $('#nvAdd').addEventListener('click', () => openOv('sheetNavAdd'));
+  $('#btnNavAddX').addEventListener('click', closeOv);
+  $('#btnNavAddCh').addEventListener('click', () => { closeOv(); chMode = { route: true }; openSheet('chargers'); });
+  $('#btnNavAddQ').addEventListener('click', () => { closeOv(); pickAddress('Ajouter un arrêt', x => { navAddStop(x); closeAll(); }, 'nav'); });
+  $('#nvShare').addEventListener('click', async () => {
+    const st = nav?.st; if (!st) return;
+    const dest = st.stops[st.stops.length - 1], at = hhmm(Date.now() + st.destT * 1000);
+    const text = `J'arrive à ${dest.name} vers ${at} (${GD.fmtDist(st.destD)} restants)`, url = `https://www.google.com/maps/search/?api=1&query=${dest.lat},${dest.lon}`;
+    try { if (navigator.share) await navigator.share({ title: 'Mon arrivée', text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Copié'); } } catch {}
+  });
+  $('#nvOpts').addEventListener('click', () => openSheet('options'));
+  $('#nvSimOff').addEventListener('click', () => { nav?.S.sim?.offRoad(); setNavExpanded(false); toast('Simulation : la voiture quitte le trajet'); });
+  $('#nvEnd').addEventListener('click', stopNav);
+  $('#nvDone').addEventListener('click', stopNav);
+
+  // ----- Événements de la session -----
+  let sayT = 0;
+  function navEvent(type, data) {
+    if (!nav) return;
+    if (type === 'maneuver' && !data.first) {          // la nouvelle consigne remplace l'ancienne en glissant
+      nvIn.classList.add('swap'); setTimeout(() => { nvIn.classList.remove('swap'); renderBanner(); }, 200);
+    }
+    if (type === 'say' && SIM) {                        // simulation : annonces aussi écrites (tests sans le son)
+      $('#nvSay').textContent = data; $('#nvSay').classList.remove('hidden');
+      clearTimeout(sayT); sayT = setTimeout(() => $('#nvSay').classList.add('hidden'), 3500);
+    }
+    if (type === 'rerouted' && data?.path) { navLine(); navMarkers(); if (nav.view === 'overview') { nav.view = 'follow'; $('#nvView').click(); } }
+    if (type === 'reroutefail' && data.why !== 'user') toast('Recalcul impossible : nouvel essai dans 10 s');
+    if (type === 'stop') { toast(`Étape atteinte : ${data.name}`); navMarkers(); }
+    if (type === 'arrive') { navMarkers(); renderBanner(); renderNavSheet(); }
+    if (type === 'denied') toast('Position refusée : le guidage a besoin de la localisation');
   }
 
   renderBookmarks();
