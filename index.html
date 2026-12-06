@@ -626,6 +626,8 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-then { background: #2e3f5c; color: #fff; }
 .nv-then svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .nv-gps svg.i { color: var(--busy); width: 18px; height: 18px; }
+.nv-simtag { font-size: 13px; color: var(--text-2); }
+.nv-simtag.fast { background: #fff3c4; color: #6b4e00; }
 .nv-fab { position: fixed; z-index: 6; right: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); display: flex; flex-direction: column; gap: 10px; transition: opacity .25s; }
 .nv-fab.hidden, body.nv-exp .nv-fab, body.nv-exp #nvRecenter { opacity: 0; pointer-events: none; }
 .nv-fab .map-btn.on { background: var(--blue); color: #fff; }
@@ -1073,6 +1075,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   <div class="nv-pills">
     <div class="nv-pill nv-speed" id="nvSpeed"><span class="nv-lim" id="nvLim" hidden></span><b id="nvV">0</b><small>km/h</small></div>
     <div class="nv-pill nv-then" id="nvThen" hidden>Puis <svg><use id="nvThenIc" href="#m-straight"/></svg></div>
+    <div class="nv-pill nv-simtag" id="nvSimTag" hidden></div>
     <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
   </div>
 </div>
@@ -3162,13 +3165,13 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 
   // tracés de tronçons successifs → un seul tracé GraphHopper (coordonnées, instructions, détails, points demandés)
   function mergePaths(list) {
-    const c = [], ins = [], det = { street_ref: [], toll: [] }, wp = [];
+    const c = [], ins = [], det = { street_ref: [], toll: [], max_speed: [] }, wp = [];
     let time = 0, distance = 0;
     list.forEach((p, j) => {
       const off = c.length ? c.length - 1 : 0, pc = p.points.coordinates;
       c.push(...(j ? pc.slice(1) : pc));
       (p.instructions || []).forEach(x => ins.push({ ...x, interval: [x.interval[0] + off, x.interval[1] + off] }));
-      for (const k of ['street_ref', 'toll']) (p.details?.[k] || []).forEach(([a, b, v]) => det[k].push([a + off, b + off, v]));
+      for (const k of ['street_ref', 'toll', 'max_speed']) (p.details?.[k] || []).forEach(([a, b, v]) => det[k].push([a + off, b + off, v]));
       const w = p.snapped_waypoints?.coordinates || [pc[0], pc[pc.length - 1]];
       wp.push(...(j ? w.slice(1) : w));
       time += p.time; distance += p.distance;
@@ -3579,7 +3582,8 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   // Pendant le guidage, le tracé et les repères sont dessinés ici (setLines est muet) ; le trajet planifié (rt) n'est pas
   // modifié : « Fin » y revient.
   const GD = window.LW2.guidage;
-  const SIM = +(new URLSearchParams(location.search).get('sim') || 0);
+  // ?sim=4 : 4 fois plus vite partout ; ?sim=auto (ou auto40…) : vitesse réelle autour des manœuvres, ×20 (×40…) ailleurs
+  const SIM = (q => !q ? 0 : /^auto/i.test(q) ? { auto: true, fast: +q.slice(4) || 20 } : +q || 1)(new URLSearchParams(location.search).get('sim'));
   GD.voice.mode = store.get('navVoice', 'tout');
   const CAR_SVG = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#fff"/><circle cx="24" cy="24" r="17.5" fill="#1a73e8"/><path d="M24 11.5 33 34l-9-5-9 5z" fill="#fff"/></svg>';
   const refCls = r => /^[AN]\s?\d/i.test(r) ? 'r' : /^D\s?\d/i.test(r) ? 'y' : /^E\s?\d/i.test(r) ? 'g' : '';
@@ -3740,6 +3744,8 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     $('#nvThen').hidden = !then; if (then) $('#nvThenIc').setAttribute('href', '#m-' + GD.icon(st.after));
     $('#nvGps').hidden = !st.gpsWeak || st.arrived;
     $('#nvSpeed').hidden = !!st.arrived;
+    $('#nvSimTag').hidden = !SIM || st.arrived; $('#nvSimTag').textContent = `Simulation ×${st.sim || 1}`;
+    $('#nvSimTag').classList.toggle('fast', st.sim > 1);
   }
   const stopIcon = (q, k) => q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : `<span class="nv-num">${k}</span>`;
   function renderNavSheet() {

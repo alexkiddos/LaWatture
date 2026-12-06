@@ -3,7 +3,8 @@
    d'itinéraires GraphHopper (api.lawatture.fr), avec trois variantes :
    « rapide » (par défaut), « eco » (évite les péages) et « court » (distance).
    Copie de LaWatture_beta/js/routage.js (alexkiddos/LaWatture_beta) : garder les deux fichiers
-   identiques, sauf l'initialisation de global.LW2 ci-dessous (base.js n'existe pas ici).
+   identiques, sauf l'initialisation de global.LW2 ci-dessous (base.js n'existe pas ici) et le détail
+   max_speed (limitations de vitesse, pour le guidage), demandé ici seulement.
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -41,7 +42,7 @@
     if (o.limite > 0) speed.push({ if: 'true', limit_to: String(o.limite) });   // plafond de vitesse sur toutes les routes
     const p = {
       points: points.map((x) => [x.lng, x.lat]), profile: 'car', points_encoded: false,
-      details: ['street_ref', 'toll', 'road_class'], instructions: true, locale: 'fr', elevation: false,
+      details: ['street_ref', 'toll', 'road_class', 'max_speed'], instructions: true, locale: 'fr', elevation: false,
     };
     const cm = {};
     if (priority.length) cm.priority = priority;

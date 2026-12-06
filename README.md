@@ -80,7 +80,8 @@ les relancer depuis l'onglet *Actions* si besoin.
 ## Itinéraire (aperçu, étapes, points de passage)
 
 Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js`, copie de
-`LaWatture_beta/js/routage.js` (garder les deux identiques, sauf l'initialisation de `LW2`).
+`LaWatture_beta/js/routage.js` (garder les deux identiques, sauf l'initialisation de `LW2` et le détail
+`max_speed` — limitations de vitesse pour le guidage — demandé ici seulement).
 Le **tracé estimé** ignore les options du trajet (péages, autoroutes, ferries) : profil voiture par
 défaut, mode le plus rapide de GraphHopper, étapes et points de passage compris. Les options ne
 servent qu'au calcul complet de « Planifier ».
@@ -175,8 +176,10 @@ position sur ce tracé, sans requête, sauf les recalculs.
   demi-tour ; revenu sur le tracé avant la réponse : recalcul abandonné. Échec : nouvel essai 10 s plus tard.
   Ajout / retrait d'étape et changement d'options : même recalcul depuis la position.
 - **Étapes** : « Étape atteinte » à 30 m ; **arrivée** : bandeau vert, « Terminer ». Écran maintenu allumé (`wakeLock`).
-- **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé ;
-  les annonces s'affichent aussi en sous-titre, et « Simulation : sortir du trajet » (panneau déplié) teste le recalcul.
+- **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé.
+  `?sim=auto` : vitesse réelle autour des manœuvres (les ~25 s avant, 100 m après), ×20 ailleurs (`?sim=auto40` : ×40).
+  Une pastille indique la vitesse de simulation ; les annonces s'affichent aussi en sous-titre, et
+  « Simulation : sortir du trajet » (panneau déplié) teste le recalcul.
 - Limites : sur iPhone, une appli web n'a pas le GPS écran éteint ou en arrière-plan ; pas d'info trafic ;
   les voies (flèches par voie) ne sont pas fournies par le serveur.
 

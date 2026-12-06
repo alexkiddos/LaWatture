@@ -201,11 +201,25 @@
   }
 
   /* ------------------------------ Simulation ------------------------------ */
-  // fausse voiture qui roule le long du tracé (?sim=1, ?sim=4 pour 4× plus vite) : positions
-  // toutes les secondes, légèrement bruitées, à la vitesse prévue par le serveur sur chaque portion.
+  // fausse voiture qui roule le long du tracé : positions toutes les secondes, légèrement bruitées,
+  // à la vitesse prévue par le serveur sur chaque portion.
+  //   factor = nombre : vitesse multipliée partout (?sim=1, ?sim=4…)
+  //   factor = { auto: true, fast: 20 } (?sim=auto, ?sim=auto40) : vitesse réelle autour des manœuvres
+  //     (les ~25 s ou 300 m avant, 100 m après), accélérée ailleurs, sans jamais sauter une zone lente.
   // offRoad() la fait quitter la route quelques secondes pour tester le recalcul.
   class Sim {
-    constructor(session, factor = 1) { this.S = session; this.f = factor; this.s = 0; this.off = 0; this.offDir = 0; this.t = null; }
+    constructor(session, factor = 1) { this.S = session; this.f = factor; this.s = 0; this.off = 0; this.offDir = 0; this.t = null; this.cur = typeof factor === 'number' ? factor : 1; }
+    // distance à parcourir pendant cette seconde, à la vitesse v
+    advance(R, v) {
+      if (typeof this.f === 'number') { this.cur = this.f; return v * this.f; }
+      const real = R.ins.filter(x => x.sign !== 0 && x.sign !== -6);
+      const nx = real.find(x => x.d > this.s + 1), pv = [...real].reverse().find(x => x.d <= this.s + 1);
+      const slow = Math.max(300, v * 25);
+      const toNext = nx ? nx.d - this.s : Infinity, since = pv ? this.s - pv.d : Infinity;
+      if (toNext <= slow || since < 100) { this.cur = 1; return v; }
+      this.cur = this.f.fast;
+      return Math.max(v, Math.min(v * this.f.fast, toNext - slow));     // s'arrête au début de la zone lente
+    }
     start() { this.t = setInterval(() => this.step(), 1000); this.step(); }
     stop() { clearInterval(this.t); }
     offRoad() { this.off = 8; }
@@ -221,7 +235,7 @@
         const d = this.offDir * 25, k = this.baseBrg * RAD;
         ll = [this.base[0] + Math.sin(k) * d / (111195 * Math.cos(P.ll[1] * RAD)), this.base[1] + Math.cos(k) * d / 111195];
         h = this.baseBrg; this.off--;
-      } else { this.s = Math.min(R.total, this.s + v * this.f); this.base = null; }
+      } else { this.s = Math.min(R.total, this.s + this.advance(R, v)); this.base = null; }
       const n = () => (Math.random() - .5) * 6 / 111195;
       S.fix({ lon: ll[0] + n(), lat: ll[1] + n(), acc: 5, speed: this.off > 0 ? 8 : v, heading: h, t: Date.now(), sim: true });
     }
@@ -276,7 +290,12 @@
       this.offN = m.off > thr ? this.offN + 1 : 0;
       this.wrongN = wrong && m.off < thr ? this.wrongN + 1 : 0;
       this.onRoute = this.offN < 2;
-      if (this.onRoute) { this.sFix = Math.max(this.sFix - 30, m.s); this.tFix = performance.now(); }
+      if (this.onRoute) {
+        const now = performance.now(), dtf = this.tFix ? (now - this.tFix) / 1000 : 0, s1 = Math.max(this.sFix - 30, m.s);
+        // avance le long du tracé par seconde (plus que la vitesse en simulation accélérée) : sert à la flèche fluide
+        this.vMove = dtf > .2 && dtf < 5 ? Math.max(0, (s1 - this.sFix) / dtf) : this.v;
+        this.sFix = s1; this.tFix = now;
+      }
       // revenu sur le tracé, dans le bon sens, pendant un recalcul dû à un écart : on l'abandonne
       // (pas pour un demi-tour ni pour un ajout / retrait d'étape)
       if (this.rerouting && this.rrWhy === 'off' && this.onRoute && !wrong && m.off < thr / 2) {
@@ -320,7 +339,7 @@
       const lim = R.speed.find(q => s >= q.d0 && s < q.d1);
       this.onState({
         s, x, dist: x ? Math.max(0, x.d - s) : 0, after: x && R.ins[x.k + 1] && R.ins[x.k + 1].d - x.d < 150 && x.sign !== 4 ? R.ins[x.k + 1] : null,
-        v: this.v, limit: lim ? lim.v : 0, onRoute: this.onRoute, rerouting: this.rerouting, gpsWeak: this.gpsWeak, arrived: this.arrived,
+        v: this.v, limit: lim ? lim.v : 0, sim: this.sim ? this.sim.cur : 0, onRoute: this.onRoute, rerouting: this.rerouting, gpsWeak: this.gpsWeak, arrived: this.arrived,
         next, nextT: Math.max(0, next.t - P.t), nextD: Math.max(0, next.d - s),
         destT: Math.max(0, dest.t - P.t), destD: Math.max(0, dest.d - s),
         stops: R.stops.slice(this.reached).map(q => ({ ...q, inT: Math.max(0, q.t - P.t), inD: Math.max(0, q.d - s) })),
@@ -330,10 +349,10 @@
     display(dt) {
       const R = this.R, D = this.disp, f = this.lastFix;
       if (this.onRoute || !f) {
-        const lag = Math.min(3, (performance.now() - this.tFix) / 1000);
-        const target = Math.min(R.total, this.sFix + (this.arrived ? 0 : this.v * lag));
-        D.s += (target - D.s) * Math.min(1, dt * 2.5);
-        if (Math.abs(target - D.s) > 300) D.s = target;
+        const lag = Math.min(1.5, (performance.now() - this.tFix) / 1000), vm = Math.max(this.v, this.vMove || 0);
+        const target = Math.min(R.total, this.sFix + (this.arrived ? 0 : vm * lag));
+        D.s += (target - D.s) * Math.min(1, dt * 4);
+        if (Math.abs(target - D.s) > Math.max(300, vm * 2)) D.s = target;
         const P = pointAt(R, D.s), A = pointAt(R, Math.min(R.total, D.s + 25));
         D.ll = P.ll; D.brg = angLerp(D.brg, bearing(P.ll, A.ll) || P.brg, Math.min(1, dt * 2));
       } else {
