@@ -164,8 +164,10 @@ position sur ce tracé, sans requête, sauf les recalculs.
   (`line-gradient`, tronçons de 10 km pour la précision), sans renvoyer de géométrie à chaque image.
 - **Bandeau** (comme ABRP, bleu nuit) : pictogramme de la manœuvre (n° de sortie au rond-point), distance,
   cartouche de route (A/N rouge, D jaune, E vert) et nom de la rue ; la consigne suivante glisse à sa place.
-  Pastilles : vitesse (et limitation quand le serveur la donne), « Puis ↰ » si deux manœuvres se suivent
-  à moins de 150 m, « Signal GPS faible » (plus de position depuis 6 s ou précision > 40 m).
+  Bande « Puis ↰ » en bas du bandeau si deux manœuvres se suivent de près. Sous le bandeau : pastille batterie
+  et « Signal GPS faible » (plus de position depuis 6 s ou précision > 40 m).
+- **Vitesse** : bulle ronde en bas à gauche, juste au-dessus du panneau, avec le panneau de limitation en
+  surimpression quand le serveur la donne ; la bulle passe en rouge au-delà de la limite + 2 km/h.
 - **Annonces vocales** (synthèse vocale du navigateur, voix française) : à ~2 km / 1 km / 500 m selon la vitesse,
   puis ~15 s avant, puis au moment de tourner ; enchaînées (« …, puis tournez à gauche ») si la suivante est proche.
   Bouton haut-parleur : Tout → Alertes (recalcul, étapes, arrivée) → Muet (`ve:navVoice`).

@@ -623,12 +623,20 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-pill { pointer-events: auto; height: 44px; border-radius: 22px; background: var(--map-btn); color: var(--text); box-shadow: var(--map-shadow);
   display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 15px; font-weight: 500; }
 .nv-pill[hidden] { display: none; }
-.nv-speed { padding: 0 14px 0 5px; }
-.nv-speed:not(.lim) { padding-left: 14px; }
-.nv-speed b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.nv-speed small { color: var(--text-2); font-size: 12px; }
-.nv-lim { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #1c1c1c; border: 4px solid #e5484d; box-sizing: border-box;
-  display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+/* vitesse : bulle ronde en bas à gauche, panneau de limitation en surimpression (rouge si dépassement) */
+.nv-speed { position: fixed; z-index: 6; left: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); width: 66px; height: 66px; border-radius: 50%;
+  background: var(--map-btn); color: var(--text); box-shadow: var(--map-shadow); display: flex; flex-direction: column; align-items: center;
+  justify-content: center; line-height: 1; transition: opacity .25s, background-color .25s, color .25s; }
+.nv-speed[hidden] { display: none; }
+.nv-speed.hidden, body.nv-exp .nv-speed { opacity: 0; pointer-events: none; }
+.nv-speed b { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nv-speed small { color: var(--text-2); font-size: 11px; margin-top: 2px; }
+.nv-speed.over { background: #e5484d; color: #fff; }
+.nv-speed.over small { color: rgba(255,255,255,.85); }
+.nv-lim { position: absolute; left: 48px; top: -12px; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: #1c1c1c; border: 5px solid #e5484d;
+  box-sizing: border-box; display: grid; place-items: center; font-size: 15px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.nv-lim[hidden] { display: none; }
+body.nv-on .recenter { left: 104px; }
 .nv-then svg { width: 20px; height: 20px; flex: none; overflow: visible; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .nv-gps svg.i { color: var(--busy); width: 18px; height: 18px; }
 .nv-bat { padding: 0 16px; gap: 9px; font-size: 20px; font-weight: 600; cursor: pointer; }
@@ -650,7 +658,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-fab { position: fixed; z-index: 6; right: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); display: flex; flex-direction: column; gap: 10px; transition: opacity .25s; }
 .nv-fab.hidden, body.nv-exp .nv-fab, body.nv-exp #nvRecenter { opacity: 0; pointer-events: none; }
 .nv-fab .map-btn.on { background: var(--blue); color: #fff; }
-.nv-say { position: fixed; z-index: 6; left: 12px; right: 76px; bottom: calc(var(--sheet-h, 0px) + 74px); max-width: 420px; background: rgba(20,24,28,.86); color: #fff;
+.nv-say { position: fixed; z-index: 6; left: 12px; right: 76px; bottom: calc(var(--sheet-h, 0px) + 96px); max-width: 420px; background: rgba(20,24,28,.86); color: #fff;
   border-radius: 14px; padding: 10px 14px; font-size: 14px; line-height: 1.35; transition: opacity .25s, transform .25s; pointer-events: none; }
 .nv-say.hidden, body.nv-exp .nv-say { opacity: 0; transform: translateY(8px); }
 .nv-car svg { width: 46px; height: 46px; display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
@@ -1095,11 +1103,11 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   </div>
   <div class="nv-pills">
     <button class="nv-pill nv-bat" id="nvBat" aria-label="Batterie du véhicule"></button>
-    <div class="nv-pill nv-speed" id="nvSpeed"><span class="nv-lim" id="nvLim" hidden></span><b id="nvV">0</b><small>km/h</small></div>
     <div class="nv-pill nv-simtag" id="nvSimTag" hidden></div>
     <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
   </div>
 </div>
+<div class="nv-speed hidden" id="nvSpeed" role="status" aria-label="Vitesse"><b id="nvV">0</b><small>km/h</small><span class="nv-lim" id="nvLim" hidden></span></div>
 <div class="nv-fab hidden" id="nvFab">
   <button class="map-btn" id="nvVoice" aria-label="Annonces vocales"><svg class="i"><use href="#i-sound"/></svg></button>
   <button class="map-btn" id="nvView" aria-label="Aperçu du trajet"><svg class="i"><use href="#i-route"/></svg></button>
@@ -3634,7 +3642,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     // (donc à chaque image pendant le suivi) : le curseur alternait d'un pixel à gauche et à droite (tremblement latéral)
     nav.car = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }).setLngLat(nav.S.R.c[0]).addTo(map);
     meMarker?.remove();
-    nvTop.classList.remove('hidden'); $('#nvFab').classList.remove('hidden');
+    nvTop.classList.remove('hidden'); $('#nvFab').classList.remove('hidden'); $('#nvSpeed').classList.remove('hidden'); document.body.classList.add('nv-on');
     voiceBtn(); navLine(); navMarkers(); wake();
     // simulation : le dire tout de suite (sinon une page en cache sans ?sim=auto suivrait le GPS sans prévenir)
     if (SIM) toast(SIM.auto ? `Simulation : vitesse réelle aux manœuvres, ×${SIM.fast} ailleurs` : `Simulation ×${SIM}`);
@@ -3649,7 +3657,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     navTraceData = FC([]); map.getSource('nav-trace')?.setData(navTraceData);
     ['nav-past', 'nav-cur'].forEach(id => map.getLayer(id) && map.setFilter(id, ['==', ['get', 'i'], -1]));
     document.body.classList.remove('nav', 'nv-exp');
-    nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden');
+    nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvSpeed').classList.add('hidden'); document.body.classList.remove('nv-on'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden');
     closeOv();
     if (me) meMarker?.addTo(map);
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).easeTo({ pitch: 0, bearing: 0, duration: 500 });
@@ -3844,7 +3852,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     const kmh = Math.round(st.v * 3.6);
     $('#nvV').textContent = kmh;
     $('#nvLim').hidden = !st.limit; $('#nvLim').textContent = st.limit ? Math.round(st.limit) : '';
-    $('#nvSpeed').classList.toggle('lim', !!st.limit);
+    $('#nvSpeed').classList.toggle('over', !!st.limit && kmh > Math.round(st.limit) + 2);
     const then = !st.arrived && !st.rerouting && st.after && st.dist < 300;
     $('#nvThen').hidden = !then;
     if (then) {
