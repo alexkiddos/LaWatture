@@ -631,7 +631,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-fab .map-btn.on { background: var(--blue); color: #fff; }
 .nv-say { position: fixed; z-index: 6; left: 12px; right: 76px; bottom: calc(var(--sheet-h, 0px) + 74px); max-width: 420px; background: rgba(20,24,28,.86); color: #fff;
   border-radius: 14px; padding: 10px 14px; font-size: 14px; line-height: 1.35; transition: opacity .25s, transform .25s; pointer-events: none; }
-.nv-say.hidden { opacity: 0; transform: translateY(8px); }
+.nv-say.hidden, body.nv-exp .nv-say { opacity: 0; transform: translateY(8px); }
 .nv-car svg { width: 46px; height: 46px; display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
 #sheetNav .handle-zone, #nvHead { touch-action: none; cursor: pointer; }
 #sheetNav.dragging { transition: none; }
