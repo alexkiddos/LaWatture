@@ -3628,8 +3628,10 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   // marge de la carte : la voiture est placée bas, sous le bandeau, au-dessus du panneau
   function navPad() {
     if (!nav) return;
-    const H = map.getContainer().clientHeight;
-    map.setPadding(nav.view === 'follow' ? { top: Math.round(H * .42), bottom: sheetH() + 10, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 });
+    const H = map.getContainer().clientHeight, bottom = sheetH() + 10;
+    // panneau déplié : moins de marge en haut, pour que la voiture reste visible entre le bandeau et le panneau
+    const top = Math.round(Math.max(0, Math.min(H * .42, H - bottom - 110)));
+    map.setPadding(nav.view === 'follow' ? { top, bottom, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 });
   }
   addEventListener('resize', () => { if (nav) navPad(); });
   // caméra et flèche, à chaque image
