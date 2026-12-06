@@ -80,7 +80,8 @@ les relancer depuis l'onglet *Actions* si besoin.
 ## Itinéraire (aperçu, étapes, points de passage)
 
 Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js`, copie de
-`LaWatture_beta/js/routage.js` (garder les deux identiques, sauf l'initialisation de `LW2`).
+`LaWatture_beta/js/routage.js` (garder les deux identiques, sauf l'initialisation de `LW2` et le détail
+`max_speed` — limitations de vitesse pour le guidage — demandé ici seulement).
 Le **tracé estimé** ignore les options du trajet (péages, autoroutes, ferries) : profil voiture par
 défaut, mode le plus rapide de GraphHopper, étapes et points de passage compris. Les options ne
 servent qu'au calcul complet de « Planifier ».
@@ -143,10 +144,58 @@ Pas encore de véhicule : ni consommation ni % de batterie.
   est recalculé. Le bouton « Itinéraire » de la fiche station devient « Ajouter au trajet ».
 - **Variantes** (liste) : chaque variante avec l'heure à chaque étape ; toucher = choisir.
 - **Enregistrer** : trajet gardé dans le navigateur (`ve:plans`, 20 au plus), retrouvé dans la
-  recherche. **Partager** : résumé + lien Google Maps. **Démarrer** : pas encore de guidage dans
-  l'appli, le trajet (étapes comprises) s'ouvre dans Google Maps.
+  recherche. **Partager** : résumé + lien Google Maps. **Démarrer** : guidage dans l'appli (voir plus bas).
 - Modifier une étape, un point de passage ou les options du trajet recalcule les variantes en
   gardant la variante choisie si elle existe encore. « Retour » revient à la fiche « Destinations ».
+
+## Guidage (après « Démarrer »)
+
+Moteur : `js/guidage.js` (sans dépendance à la page) ; interface et caméra dans `index.html` (bloc « Guidage »).
+« Démarrer » fige la variante choisie (tracé, consignes GraphHopper, étapes) ; tout le reste est un calcul de
+position sur ce tracé, sans requête, sauf les recalculs.
+
+- **Position** : GPS haute précision (`watchPosition`) ; positions trop imprécises (> 80 m) ignorées. Projection
+  sur le tracé dans une fenêtre autour de la dernière position (un tracé qui repasse près de lui-même ne fait pas
+  sauter la flèche). Comme dans LaWatture (`roadbook.html`) : à chaque image, la flèche avance le long du tracé à la
+  vitesse mesurée et se corrige en douceur vers la position prédite (pas de retard, jamais de recul ; raccord de
+  0,4 s en revenant sur le tracé). Cap de la flèche : celui de la route sous elle, arrondi au passage des virages ;
+  la caméra vise un point 100 à 250 m devant et anticipe les virages.
+- **Partie parcourue** : grisée par-dessus le tracé bleu, coupée exactement sous la flèche par un dégradé
+  (`line-gradient`, tronçons de 10 km pour la précision), sans renvoyer de géométrie à chaque image.
+- **Bandeau** (comme ABRP, bleu nuit) : pictogramme de la manœuvre (n° de sortie au rond-point), distance,
+  cartouche de route (A/N rouge, D jaune, E vert) et nom de la rue ; la consigne suivante glisse à sa place.
+  Bande « Puis ↰ » en bas du bandeau si deux manœuvres se suivent de près. Sous le bandeau : pastille batterie
+  et « Signal GPS faible » (plus de position depuis 6 s ou précision > 40 m).
+- **Vitesse** : bulle ronde en bas à gauche, juste au-dessus du panneau, avec le panneau de limitation en
+  surimpression quand le serveur la donne ; la bulle passe en rouge au-delà de la limite + 2 km/h.
+- **Annonces vocales** (synthèse vocale du navigateur, voix française) : à ~2 km / 1 km / 500 m selon la vitesse,
+  puis ~15 s avant, puis au moment de tourner ; enchaînées (« …, puis tournez à gauche ») si la suivante est proche.
+  Bouton haut-parleur : Tout → Alertes (recalcul, étapes, arrivée) → Muet (`ve:navVoice`).
+- **Caméra** : suit la voiture, carte orientée dans le sens de la marche et inclinée, voiture en bas de l'écran,
+  zoom selon la vitesse (plus près avant une manœuvre). Un geste sur la carte la libère : « Recentrer »,
+  retour seul au suivi après 10 s. Bouton aperçu : tout le trajet restant, nord en haut.
+- **Panneau du bas** (comme ABRP) : temps jusqu'au prochain arrêt en gros, heure et distance, prochain arrêt.
+  Déplié (toucher ou glisser la poignée) : prochain arrêt (bouton « passer »), « N arrêts de plus », arrivée ;
+  Ajouter un arrêt (bornes sur le trajet ou recherche d'un lieu), Partager mon arrivée, Options du trajet, **Fin**.
+  Feuille « Arrêts » : heures et tronçons entre les arrêts, retirer une étape.
+- **Hors du tracé** (3 positions au-delà de ~30 m) ou **à contresens** : bandeau gris « Recalcul de l'itinéraire… »,
+  requête depuis la position vers les étapes restantes, avec le cap (`headings`) pour ne pas proposer de
+  demi-tour ; revenu sur le tracé avant la réponse : recalcul abandonné. Échec : nouvel essai 10 s plus tard.
+  Ajout / retrait d'étape et changement d'options : même recalcul depuis la position.
+- **Batterie** (comme ABRP) : pastille du niveau actuel sous le bandeau ; la toucher ouvre « Batterie du véhicule »
+  (−, barre verte à glisser, +). Panneau replié : prochain arrêt avec la batterie prévue à son arrivée ; déplié :
+  « N arrêts », arrivée (heure, batterie prévue), même barre de réglage. Pas encore de profil véhicule : consommation
+  moyenne fixe (0,18 kWh/km sur 52 kWh, `BAT_KWH_KM` / `BAT_KWH`), le niveau baisse avec la distance roulée ;
+  dernier niveau réglé gardé (`ve:navSoc`).
+- **Consigne suivante** : si la manœuvre d'après est à moins de 150 m, bande « Puis ↰ rue … à 80 m » en bas du bandeau.
+- **Étapes** : « Étape atteinte » à 30 m ; **arrivée** : bandeau vert, « Terminer ». Écran maintenu allumé (`wakeLock`).
+- **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé.
+  `?sim=auto` : vitesse réelle autour des manœuvres (les ~25 s avant, 100 m après), ×20 ailleurs (`?sim=auto40` : ×40),
+  avec accélération et freinage progressifs.
+  Une pastille indique la vitesse de simulation ; les annonces s'affichent aussi en sous-titre, et
+  « Simulation : sortir du trajet » (panneau déplié) teste le recalcul.
+- Limites : sur iPhone, une appli web n'a pas le GPS écran éteint ou en arrière-plan ; pas d'info trafic ;
+  les voies (flèches par voie) ne sont pas fournies par le serveur.
 
 Deux styles MapLibre, jour et nuit. Ils utilisent les tuiles, polices et icônes
 d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
@@ -155,6 +204,7 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 |---|---|
 | `index.html` | page d'accueil (carte + feuilles « Options du trajet », « Trouver des bornes », « Filtres », « Destinations ») |
 | `js/routage.js` | recherche et calcul d'itinéraires GraphHopper (copie de LaWatture_beta) |
+| `js/guidage.js` | guidage : projection GPS sur le tracé, consignes, annonces vocales, recalcul, simulation |
 | `styles/day.json` / `styles/night.json` | styles jour / nuit |
 | `styles/day-carto.json` / `styles/night-carto.json` | variante : tracé coloré des routes d'[openstreetmap-carto-de](https://github.com/giggls/openstreetmap-carto-de) (autoroutes orange à bande centrale jaune, voies rapides roses à bande blanche, nationales roses, D pêche/jaune, rues blanches, chemins colorés) |
 | `styles/shields*.json/png` | sprite des cartouches de routes (rouge A/N, jaune D, vert E) |
