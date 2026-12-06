@@ -440,8 +440,10 @@
       if (this.onRoute || !f) {
         // vitesse moyennée, mais jamais beaucoup plus que la dernière mesurée (freinage : pas d'avance à rattraper)
         const vt = this.arrived ? 0 : Math.max(0, Math.min(this.vTrack ?? this.v, (this.vLast ?? this.v) * 1.3 + 2)), since = this.tFix ? (now - this.tFix) / 1000 : 0;
-        const pred = this.sFix + vt * Math.min(since, 2);
-        const adv = D.s + (since < 2 ? vt * dt : 0);
+        // prédiction limitée à un peu plus que l'intervalle habituel entre deux positions (2 s au plus)
+        const horizon = Math.min(2, (this.period || 1) * 1.25);
+        const pred = this.sFix + vt * Math.min(since, horizon);
+        const adv = D.s + (since < horizon ? vt * dt : 0);
         let next = adv + (pred - adv) * ease(.4);
         if (next < D.s) next = D.s;
         D.s = clamp(next, 0, R.total);
