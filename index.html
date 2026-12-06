@@ -3610,6 +3610,8 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     meMarker?.remove();
     nvTop.classList.remove('hidden'); $('#nvFab').classList.remove('hidden');
     voiceBtn(); navLine(); navMarkers(); wake();
+    // simulation : le dire tout de suite (sinon une page en cache sans ?sim=auto suivrait le GPS sans prévenir)
+    if (SIM) toast(SIM.auto ? `Simulation : vitesse réelle aux manœuvres, ×${SIM.fast} ailleurs` : `Simulation ×${SIM}`);
     nav.S.start();
     setTimeout(() => { if (nav) { navPad(); nav.raf = requestAnimationFrame(navFrame); } }, 50);
   }
