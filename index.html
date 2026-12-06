@@ -3601,7 +3601,9 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     $('#nvDone').hidden = true; $('#nvSimOff').hidden = !SIM;
     openSheet('nav');
     const el = document.createElement('div'); el.className = 'nv-car'; el.innerHTML = CAR_SVG;
-    nav.car = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(nav.S.R.c[0]).addTo(map);
+    // subpixelPositioning : sans lui, MapLibre arrondit la position au pixel à chaque fin de mouvement de la carte
+    // (donc à chaque image pendant le suivi) : le curseur alternait d'un pixel à gauche et à droite (tremblement latéral)
+    nav.car = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }).setLngLat(nav.S.R.c[0]).addTo(map);
     meMarker?.remove();
     nvTop.classList.remove('hidden'); $('#nvFab').classList.remove('hidden');
     voiceBtn(); navLine(); navMarkers(); wake();
