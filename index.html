@@ -603,7 +603,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-in { display: flex; align-items: center; gap: 16px; min-width: 0; width: 100%; transition: opacity .18s, transform .18s; }
 .nv-in.swap { opacity: 0; transform: translateY(-10px); }
 .nv-icw { position: relative; flex: none; width: 54px; height: 54px; display: grid; place-items: center; }
-.nv-ic { width: 54px; height: 54px; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.nv-ic { width: 54px; height: 54px; overflow: visible; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 .nv-exit { position: absolute; right: -6px; bottom: -4px; background: #fff; color: #133b7c; font-size: 12px; font-weight: 700; border-radius: 8px; padding: 0 5px; line-height: 18px; }
 .nv-spin { width: 40px; height: 40px; border: 4px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: rt-spin .9s linear infinite; }
 .nv-txt { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -624,7 +624,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-lim { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #1c1c1c; border: 4px solid #e5484d; box-sizing: border-box;
   display: grid; place-items: center; font-size: 13px; font-weight: 700; }
 .nv-then { background: #2e3f5c; color: #fff; }
-.nv-then svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.nv-then svg { width: 22px; height: 22px; overflow: visible; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .nv-gps svg.i { color: var(--busy); width: 18px; height: 18px; }
 .nv-simtag { font-size: 13px; color: var(--text-2); }
 .nv-simtag.fast { background: #fff3c4; color: #6b4e00; }
@@ -1074,7 +1074,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   <div class="nv-ban" id="nvBan"><div class="nv-in" id="nvIn"></div></div>
   <div class="nv-pills">
     <div class="nv-pill nv-speed" id="nvSpeed"><span class="nv-lim" id="nvLim" hidden></span><b id="nvV">0</b><small>km/h</small></div>
-    <div class="nv-pill nv-then" id="nvThen" hidden>Puis <svg><use id="nvThenIc" href="#m-straight"/></svg></div>
+    <div class="nv-pill nv-then" id="nvThen" hidden>Puis <svg id="nvThenIc" viewBox="0 0 24 24"></svg></div>
     <div class="nv-pill nv-simtag" id="nvSimTag" hidden></div>
     <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
   </div>
@@ -1164,19 +1164,6 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   <symbol id="i-fork" viewBox="0 0 24 24"><path d="M12 21v-7M12 14 6 8M12 14l6-6M6 8V3.5M6 3.5 3.5 6M6 3.5 8.5 6M18 8V3.5M18 3.5 15.5 6M18 3.5 20.5 6"/></symbol>
   <symbol id="i-vert" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18" r="1.3" fill="currentColor"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></symbol>
-  <symbol id="m-straight" viewBox="0 0 24 24"><path d="M12 21V4M6.5 9.5 12 4l5.5 5.5"/></symbol>
-  <symbol id="m-turn-right" viewBox="0 0 24 24"><path d="M7 21v-8a4 4 0 0 1 4-4h8M15 5l4 4-4 4"/></symbol>
-  <symbol id="m-turn-left" viewBox="0 0 24 24"><path d="M17 21v-8a4 4 0 0 0-4-4H5M9 5 5 9l4 4"/></symbol>
-  <symbol id="m-slight-right" viewBox="0 0 24 24"><path d="M9 21v-8l8-8M11 5h6v6"/></symbol>
-  <symbol id="m-slight-left" viewBox="0 0 24 24"><path d="M15 21v-8L7 5M13 5H7v6"/></symbol>
-  <symbol id="m-sharp-right" viewBox="0 0 24 24"><path d="M8 3v11a4 4 0 0 0 6.8 2.8l4.2-4.2M13 12.6h6v6"/></symbol>
-  <symbol id="m-sharp-left" viewBox="0 0 24 24"><path d="M16 3v11a4 4 0 0 1-6.8 2.8L5 12.6M11 12.6H5v6"/></symbol>
-  <symbol id="m-keep-right" viewBox="0 0 24 24"><path d="M8 21v-7c0-1.6.7-2.8 2-4l7-6M12 4h5v5M16 21v-4"/></symbol>
-  <symbol id="m-keep-left" viewBox="0 0 24 24"><path d="M16 21v-7c0-1.6-.7-2.8-2-4L7 4M12 4H7v5M8 21v-4"/></symbol>
-  <symbol id="m-uturn" viewBox="0 0 24 24"><path d="M8 21V10a4 4 0 0 1 8 0v5M12.5 12 16 15.5 19.5 12"/></symbol>
-  <symbol id="m-roundabout" viewBox="0 0 24 24"><circle cx="12" cy="10" r="4"/><path d="M12 21v-7M14.8 7.2 19 3M15 3h4v4"/></symbol>
-  <symbol id="m-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></symbol>
-  <symbol id="m-stop" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></symbol>
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
   <symbol id="i-sound-alert" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM17 8v5M17 16.5v.01"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
@@ -2712,6 +2699,12 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     lay('rt-casing', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(5, 8), 'line-opacity': .9 });
     lay('rt-line', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#7fb2ff' : '#5b9cf2', 'line-width': w(3, 5) });
     lay('rt-hit', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
+    // guidage : partie parcourue, grise par-dessus le tracé bleu. « nav-done » (long, mis à jour rarement)
+    // + « nav-tail » (quelques points jusqu'à la flèche, mis à jour à chaque image) : la limite suit la flèche sans à-coups
+    for (const id of ['nav-done', 'nav-tail']) {
+      if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: FC([]) });
+      lay(id, id, ['==', ['geometry-type'], 'LineString'], { 'line-color': night ? '#6b7375' : '#a3abad', 'line-width': w(4.6, 8.2) });
+    }
     lineStyle.on = null; lineStyle();
   });
   // tracé estimé : fin et bleu clair ; trajet planifié : tracé choisi épais et bleu soutenu, variantes plus visibles (comme ABRP)
@@ -3620,6 +3613,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     const N = nav; nav = null;
     N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.freeT); N.car.remove(); N.marks?.forEach(m => m.remove());
     N.lock?.release?.().catch(() => {});
+    map.getSource('nav-done')?.setData(FC([])); map.getSource('nav-tail')?.setData(FC([]));
     document.body.classList.remove('nav', 'nv-exp');
     nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden');
     closeOv();
@@ -3646,6 +3640,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     const dt = Math.min(.1, (t - nav.last) / 1000); nav.last = t;
     const D = nav.S.display(dt);
     nav.car.setLngLat(D.ll).setRotation(D.brg);
+    if (nav.S.onRoute) navTrail(D);
     if (nav.view === 'follow' && nav.follow) {
       const v = nav.S.v, st = nav.st;
       let z = v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8;
@@ -3694,13 +3689,26 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     toast(n === 'tout' ? 'Toutes les annonces' : n === 'alertes' ? 'Alertes seulement (recalcul, étapes, arrivée)' : 'Annonces coupées');
   });
 
-  // tracé : partie parcourue en gris, reste en bleu (redécoupé à chaque position)
+  // tracé : tout le trajet en bleu (au départ et après un recalcul) ; la partie parcourue, grise, est
+  // dessinée par-dessus jusqu'à la flèche, à chaque image (navTrail)
   function navLine() {
     if (!nav) return;
-    const R = nav.S.R, P = GD.pointAt(R, nav.S.sFix), i = P.i;
-    const done = R.c.slice(0, i + 1).concat([P.ll]), todo = [P.ll].concat(R.c.slice(i + 1));
-    rtData = FC([done.length > 1 && line(done, 'done'), todo.length > 1 && line(todo, 'main')].filter(Boolean));
+    rtData = FC([line(nav.S.R.c, 'main')]);
     map.getSource('rt')?.setData(rtData);
+    nav.trail = { R: nav.S.R, i: 0, s: -1 };
+    map.getSource('nav-done')?.setData(FC([])); map.getSource('nav-tail')?.setData(FC([]));
+  }
+  function navTrail(D) {
+    const T = nav.trail; if (!T || T.R !== nav.S.R) return navLine();
+    if (Math.abs(D.s - T.s) < .3) return;                      // immobile : rien à redessiner
+    const R = T.R, i = GD.pointAt(R, D.s).i;
+    if (i < T.i) T.i = 0;                                       // retour en arrière (rare) : on repart du début
+    if (i - T.i > 30) {                                         // la partie longue n'avance que par paquets de points
+      T.i = i; map.getSource('nav-done')?.setData(FC([line(R.c.slice(0, i + 1), 'done')]));
+    }
+    const tail = R.c.slice(T.i, i + 1).concat([D.ll]);
+    map.getSource('nav-tail')?.setData(FC(tail.length > 1 ? [line(tail, 'done')] : []));
+    T.s = D.s;
   }
   // repères des étapes restantes (même bulle que le trajet planifié)
   function navMarkers() {
@@ -3715,7 +3723,6 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   function navState(st) {
     if (!nav) return;
     const prev = nav.st; nav.st = st;
-    if (!prev || prev.s !== st.s || prev.rerouting !== st.rerouting) navLine();
     if (!nvIn.classList.contains('swap')) renderBanner();
     renderNavSheet();
   }
@@ -3729,11 +3736,11 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     } else if (st.rerouting) {
       h = `<div class="nv-icw"><div class="nv-spin"></div></div><div class="nv-txt"><div class="nv-dist sm">Recalcul de l'itinéraire…</div><div class="nv-road"><span>Vous avez quitté le trajet prévu</span></div></div>`;
     } else if (st.x) {
-      const x = st.x, r = GD.road(x), ic = GD.icon(x);
+      const x = st.x, r = GD.road(x);
       const name = x.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : x.sign === 5 ? (st.next?.name || 'Étape') : r.name;
       const ref = x.sign === 4 || x.sign === 5 ? '' : r.ref.split(/[;,]/)[0].trim();
       const sub = !name && !ref ? (x.sign === 6 && x.exit ? `${x.exit}e sortie` : GD.phrase(x).replace(/^./, c => c.toUpperCase())) : name;
-      h = `<div class="nv-icw"><svg class="nv-ic"><use href="#m-${ic}"/></svg>${x.sign === 6 && x.exit ? `<span class="nv-exit">${x.exit}</span>` : ''}</div>
+      h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg(x)}</svg>${x.sign === 6 && x.exit ? `<span class="nv-exit">${x.exit}</span>` : ''}</div>
         <div class="nv-txt"><div class="nv-dist">${GD.fmtDist(st.dist)}</div>
         <div class="nv-road">${ref ? `<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div></div>`;
     } else h = '';
@@ -3743,7 +3750,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     $('#nvLim').hidden = !st.limit; $('#nvLim').textContent = st.limit ? Math.round(st.limit) : '';
     $('#nvSpeed').classList.toggle('lim', !!st.limit);
     const then = !st.arrived && !st.rerouting && st.after && st.dist < 300;
-    $('#nvThen').hidden = !then; if (then) $('#nvThenIc').setAttribute('href', '#m-' + GD.icon(st.after));
+    $('#nvThen').hidden = !then; if (then) $('#nvThenIc').innerHTML = GD.iconSvg(st.after);
     $('#nvGps').hidden = !st.gpsWeak || st.arrived;
     $('#nvSpeed').hidden = !!st.arrived;
     $('#nvSimTag').hidden = !SIM || st.arrived; $('#nvSimTag').textContent = `Simulation ×${st.sim || 1}`;

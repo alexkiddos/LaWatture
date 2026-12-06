@@ -78,6 +78,16 @@
     // numéro de route (street_ref) au début de chaque consigne, s'il manque dans la consigne
     for (const [a, b, ref] of path.details?.street_ref || []) for (const x of ins) if (!x.ref && ref && x.a >= a && x.a < b) x.ref = ref;
     for (const x of ins) { x.d = cum[x.a]; x.said = {}; }
+    // angle réel de la manœuvre, mesuré sur le tracé (cap 30 m avant → cap 30 m après ; pour un rond-point :
+    // cap d'entrée → cap de sortie). Positif = vers la droite. Sert au pictogramme et à la phrase.
+    const R0 = { c, n, cum, tcum, brg, total: cum[n - 1] };
+    const capAt = (d0, d1) => bearing(pointAt(R0, d0).ll, pointAt(R0, d1).ll);
+    for (const x of ins) {
+      const d = x.d, out = x.sign === 6 ? cum[x.b] : d;
+      if (d < 1 || out >= cum[n - 1] - 1) { x.delta = 0; continue; }
+      x.delta = ((capAt(out, out + 30) - capAt(Math.max(0, d - 30), d)) % 360 + 540) % 360 - 180;
+    }
+    for (const x of ins) x.kind = kindOf(x);
     // limitations de vitesse (si le serveur les donne : détail max_speed)
     const speed = (path.details?.max_speed || []).filter(([, , v]) => v > 0).map(([a, b, v]) => ({ d0: cum[a], d1: cum[b], v }));
     const wpi = waypointIdx(c, path.snapped_waypoints?.coordinates || [c[0], ...stops.map(s => [s.lon, s.lat])]);
@@ -116,18 +126,62 @@
   }
 
   /* ------------------------------ Consignes ------------------------------ */
-  // pictogramme (symbole du sprite d'index.html) et phrase française pour un signe GraphHopper
-  const SIGNS = {
-    '-98': ['uturn', 'faites demi-tour'], '-8': ['uturn', 'faites demi-tour'], 8: ['uturn', 'faites demi-tour'],
-    '-7': ['keep-left', 'serrez à gauche'], 7: ['keep-right', 'serrez à droite'],
-    '-3': ['sharp-left', 'tournez fortement à gauche'], 3: ['sharp-right', 'tournez fortement à droite'],
-    '-2': ['turn-left', 'tournez à gauche'], 2: ['turn-right', 'tournez à droite'],
-    '-1': ['slight-left', 'tournez légèrement à gauche'], 1: ['slight-right', 'tournez légèrement à droite'],
-    0: ['straight', 'continuez tout droit'], 6: ['roundabout', 'au rond-point'], '-6': ['straight', 'sortez du rond-point'],
-    4: ['flag', 'vous êtes arrivé à destination'], 5: ['stop', "vous êtes arrivé à l'étape"],
+  // Catégorie d'une consigne. Pour les virages, l'angle mesuré sur le tracé décide (légèrement / tournez /
+  // fortement / demi-tour), pour que le pictogramme et la phrase correspondent au virage réel.
+  function kindOf(x) {
+    const s = x.sign;
+    if (s === 4) return 'flag';
+    if (s === 5) return 'stop';
+    if (s === 6) return 'roundabout';
+    if (s === 7) return 'keep-right';
+    if (s === -7) return 'keep-left';
+    if (s === -98 || s === -8 || s === 8) return 'uturn';
+    if (s === 0 || s === -6) return 'straight';
+    const a = Math.abs(x.delta || 0), side = (x.delta || s) > 0 ? 'right' : 'left';
+    if (!x.delta) return (Math.abs(s) === 1 ? 'slight-' : Math.abs(s) === 3 ? 'sharp-' : 'turn-') + (s > 0 ? 'right' : 'left');
+    if (a >= 160) return 'uturn';
+    return (a < 40 ? 'slight-' : a < 125 ? 'turn-' : 'sharp-') + side;
+  }
+  const PHRASES = {
+    'turn-right': 'tournez à droite', 'turn-left': 'tournez à gauche',
+    'slight-right': 'tournez légèrement à droite', 'slight-left': 'tournez légèrement à gauche',
+    'sharp-right': 'tournez fortement à droite', 'sharp-left': 'tournez fortement à gauche',
+    'keep-right': 'serrez à droite', 'keep-left': 'serrez à gauche', uturn: 'faites demi-tour',
+    straight: 'continuez tout droit', roundabout: 'au rond-point', flag: 'vous êtes arrivé à destination', stop: "vous êtes arrivé à l'étape",
   };
   const ord = n => n === 1 ? 'première' : n === 2 ? 'deuxième' : n === 3 ? 'troisième' : n === 4 ? 'quatrième' : n === 5 ? 'cinquième' : n + 'e';
-  function icon(x) { return (SIGNS[x.sign] || SIGNS[0])[0]; }
+  const kind = x => x.kind || kindOf(x);
+  function icon(x) { return kind(x); }
+  // pictogramme (contenu d'un <svg viewBox="0 0 24 24">, trait seulement) dessiné selon l'angle réel
+  const f1 = v => Math.round(v * 10) / 10;
+  function head(x, y, dir) {               // pointe de flèche en (x, y), dirigée selon dir (degrés, 0 = haut)
+    const p = a => [f1(x + 4.2 * Math.sin((dir + a) * RAD)), f1(y - 4.2 * Math.cos((dir + a) * RAD))];
+    const [a1, b1] = p(145), [a2, b2] = p(-145);
+    return `<path d="M${a1} ${b1}L${f1(x)} ${f1(y)}L${a2} ${b2}"/>`;
+  }
+  function arrow(deg) {                    // tige depuis le bas, puis virage de deg degrés (droite +)
+    const A = Math.abs(deg), sg = Math.sign(deg) || 1;
+    const x0 = 12 - sg * (A > 100 ? 4.5 : A > 45 ? 3 : A > 10 ? 1.5 : 0), y0 = A > 100 ? 7.5 : A > 45 ? 10 : 11.5;
+    const L = A > 100 ? 10 : A > 45 ? 9 : 8, x1 = x0 + L * Math.sin(deg * RAD), y1 = y0 - L * Math.cos(deg * RAD);
+    return `<path d="M${f1(x0)} 22V${y0}L${f1(x1)} ${f1(y1)}"/>` + head(x1, y1, deg);
+  }
+  function iconSvg(x) {
+    const k = kind(x), d = x.delta || 0;
+    if (k === 'flag') return '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>';
+    if (k === 'stop') return '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>';
+    if (k === 'uturn') return (d > 0 || x.sign === 8) ? '<path d="M8 22V10a4 4 0 0 1 8 0v8"/>' + head(16, 18, 180) : '<path d="M16 22V10a4 4 0 0 0-8 0v8"/>' + head(8, 18, 180);
+    if (k === 'keep-right' || k === 'keep-left') {
+      const r = k === 'keep-right' ? 1 : -1;
+      return `<path d="M12 22v-7"/><path d="M12 15 ${12 - r * 5} 6" opacity=".4"/><path d="M12 15 ${12 + r * 5} 6"/>` + head(12 + r * 5, 6, r * 29);
+    }
+    if (k === 'roundabout') {               // entrée par le bas, sortie dans la direction réelle
+      const e = Math.max(-145, Math.min(145, d)), cx = 12, cy = 10.5, R = 5;
+      const ex = cx + R * Math.sin(e * RAD), ey = cy - R * Math.cos(e * RAD), ox = cx + 11 * Math.sin(e * RAD), oy = cy - 11 * Math.cos(e * RAD);
+      return `<circle cx="${cx}" cy="${cy}" r="${R}"/><path d="M12 23v-7.5"/><path d="M${f1(ex)} ${f1(ey)}L${f1(ox)} ${f1(oy)}"/>` + head(ox, oy, e);
+    }
+    if (k === 'straight') return arrow(0);
+    return arrow(Math.max(-150, Math.min(150, d || ((k.includes('right') ? 1 : -1) * (k.startsWith('slight') ? 30 : k.startsWith('sharp') ? 135 : 90)))));
+  }
   // nom affiché : numéro de route et nom de rue
   function road(x) { return { ref: x.ref || '', name: x.street && x.street !== x.ref ? x.street : '' }; }
   // phrase (sans distance) : « tournez à droite sur la D 613 », « au rond-point, prenez la deuxième sortie »
@@ -135,7 +189,7 @@
   function phrase(x, future = false) {
     if (future && x.sign === 4) return 'vous arriverez à destination';
     if (future && x.sign === 5) return "vous arriverez à l'étape";
-    let p = (SIGNS[x.sign] || SIGNS[0])[1];
+    let p = PHRASES[kind(x)] || PHRASES.straight;
     if (x.sign === 6) p += x.exit ? `, prenez la ${ord(x.exit)} sortie` : ', continuez';
     if (x.sign === 4 || x.sign === 5) return p;
     // « sur la D 613 », « sur l'A 13 », « sur Avenue de Caen »
@@ -290,12 +344,14 @@
       this.offN = m.off > thr ? this.offN + 1 : 0;
       this.wrongN = wrong && m.off < thr ? this.wrongN + 1 : 0;
       this.onRoute = this.offN < 2;
+      const now = performance.now();
+      // intervalle entre deux positions (≈ 1 s), moyenné : durée du glissement de la flèche vers la nouvelle position
+      if (this.tFix) this.period = clamp(this.period ? this.period * .7 + clamp((now - this.tFix) / 1000, .3, 2.5) * .3 : (now - this.tFix) / 1000, .3, 2.5);
       if (this.onRoute) {
-        const now = performance.now(), dtf = this.tFix ? (now - this.tFix) / 1000 : 0, s1 = Math.max(this.sFix - 30, m.s);
-        // avance le long du tracé par seconde (plus que la vitesse en simulation accélérée) : sert à la flèche fluide
-        this.vMove = dtf > .2 && dtf < 5 ? Math.max(0, (s1 - this.sFix) / dtf) : this.v;
-        this.sFix = s1; this.tFix = now;
-      }
+        this.sFix = Math.max(this.sFix - 30, m.s);
+        this.from = this.disp.s; this.to = this.sFix;                 // la flèche part d'où elle est affichée
+      } else { this.llFrom = this.disp.ll; }
+      this.tFix = now;
       // revenu sur le tracé, dans le bon sens, pendant un recalcul dû à un écart : on l'abandonne
       // (pas pour un demi-tour ni pour un ajout / retrait d'étape)
       if (this.rerouting && this.rrWhy === 'off' && this.onRoute && !wrong && m.off < thr / 2) {
@@ -347,17 +403,22 @@
     }
     // position affichée à l'image près (flèche fluide entre deux positions) et cap lissé
     display(dt) {
-      const R = this.R, D = this.disp, f = this.lastFix;
+      // La flèche glisse à vitesse constante de sa position affichée vers la dernière position reçue, pendant
+      // l'intervalle habituel entre deux positions : mouvement continu, sans dépassement ni retour en arrière
+      // (environ une seconde de retard sur le GPS). Position en retard (tunnel) : elle continue à la vitesse mesurée, 3 s au plus.
+      const R = this.R, D = this.disp, f = this.lastFix, P0 = this.period || 1;
+      const u = this.tFix ? (performance.now() - this.tFix) / 1000 / P0 : 1;
       if (this.onRoute || !f) {
-        const lag = Math.min(1.5, (performance.now() - this.tFix) / 1000), vm = Math.max(this.v, this.vMove || 0);
-        const target = Math.min(R.total, this.sFix + (this.arrived ? 0 : vm * lag));
-        D.s += (target - D.s) * Math.min(1, dt * 4);
-        if (Math.abs(target - D.s) > Math.max(300, vm * 2)) D.s = target;
-        const P = pointAt(R, D.s), A = pointAt(R, Math.min(R.total, D.s + 25));
-        D.ll = P.ll; D.brg = angLerp(D.brg, bearing(P.ll, A.ll) || P.brg, Math.min(1, dt * 2));
+        const from = this.from ?? D.s, to = this.to ?? this.sFix;
+        let s = this.arrived ? to : u <= 1 ? from + (to - from) * u : to + Math.min((u - 1) * P0, 3) * Math.min(this.v, 45);
+        if (Math.abs(to - from) > 3000) s = to;                       // saut (recalcul, reprise) : pas de glissement
+        D.s = clamp(s, 0, R.total);
+        const P = pointAt(R, D.s), A = pointAt(R, Math.min(R.total, D.s + 30));
+        D.ll = P.ll; D.brg = angLerp(D.brg, bearing(P.ll, A.ll) || P.brg, Math.min(1, dt * 3));
       } else {
-        D.ll = [D.ll[0] + (f.lon - D.ll[0]) * Math.min(1, dt * 3), D.ll[1] + (f.lat - D.ll[1]) * Math.min(1, dt * 3)];
-        if (f.heading != null && !isNaN(f.heading) && this.v > 2) D.brg = angLerp(D.brg, f.heading, Math.min(1, dt * 2));
+        const a = this.llFrom || D.ll, k = Math.min(1, u);
+        D.ll = [a[0] + (f.lon - a[0]) * k, a[1] + (f.lat - a[1]) * k];
+        if (f.heading != null && !isNaN(f.heading) && this.v > 2) D.brg = angLerp(D.brg, f.heading, Math.min(1, dt * 3));
       }
       return D;
     }
@@ -377,7 +438,7 @@
         const path = await route([[f.lon, f.lat], ...stops.map(q => [q.lon, q.lat])], head, this.o.routeOpts);
         if (seq !== this.rrSeq || this.stopped) return;
         this.R = prepare(path, stops.map((q, j) => ({ ...q, wp: j + 1 })));
-        this.sFix = 0; this.disp.s = 0; this.reached = 0; this.mi = -1; this.offN = 0; this.wrongN = 0; this.onRoute = true;
+        this.sFix = 0; this.disp.s = 0; this.from = this.to = 0; this.reached = 0; this.mi = -1; this.offN = 0; this.wrongN = 0; this.onRoute = true;
         this.rerouting = false; this.rerouted = true;
         this.onEvent('rerouted', { path }); this.update(true);
       } catch (e) {
@@ -390,5 +451,5 @@
   }
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
-  global.LW2.guidage = { prepare, pointAt, project, phrase, icon, road, fmtDist, sayDist, route, voice, Session, hav, bearing };
+  global.LW2.guidage = { prepare, pointAt, project, phrase, icon, iconSvg, road, fmtDist, sayDist, route, voice, Session, hav, bearing };
 })(window);
