@@ -596,11 +596,17 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-top { position: fixed; z-index: 6; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 576px; margin: 0 auto;
   display: flex; flex-direction: column; align-items: flex-start; gap: 10px; pointer-events: none; transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .3s; }
 .nv-top.hidden { transform: translateY(-160%); opacity: 0; }
-.nv-ban { align-self: stretch; background: #133b7c; color: #fff; border-radius: 18px; padding: 14px 18px; min-height: 84px; box-shadow: 0 6px 24px rgba(10,30,60,.3);
+.nv-ban { align-self: stretch; background: #133b7c; color: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 6px 24px rgba(10,30,60,.3); flex-direction: column; align-items: stretch;
   display: flex; align-items: center; transition: background-color .3s; pointer-events: auto; }
 .nv-ban.grey { background: #4b5563; }
 .nv-ban.ok { background: #1f7a3a; }
-.nv-in { display: flex; align-items: center; gap: 16px; min-width: 0; width: 100%; transition: opacity .18s, transform .18s; }
+.nv-in { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 14px 18px; min-height: 84px; box-sizing: border-box; transition: opacity .18s, transform .18s; }
+/* consigne suivante proche : bande plus foncée en bas du bandeau */
+.nv-then { display: flex; gap: 10px; align-items: center; padding: 9px 18px 10px; background: rgba(0,0,0,.22); border-top: 1px solid rgba(255,255,255,.12); font-size: 15px; font-weight: 500; min-width: 0; }
+.nv-then[hidden] { display: none; }
+.nv-then > span:first-child { opacity: .85; }
+.nv-then #nvThenRoad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-then small { margin-left: auto; opacity: .75; font-size: 14px; flex: none; }
 .nv-in.swap { opacity: 0; transform: translateY(-10px); }
 .nv-icw { position: relative; flex: none; width: 54px; height: 54px; display: grid; place-items: center; }
 .nv-ic { width: 54px; height: 54px; overflow: visible; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
@@ -623,9 +629,22 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-speed small { color: var(--text-2); font-size: 12px; }
 .nv-lim { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #1c1c1c; border: 4px solid #e5484d; box-sizing: border-box;
   display: grid; place-items: center; font-size: 13px; font-weight: 700; }
-.nv-then { background: #2e3f5c; color: #fff; }
-.nv-then svg { width: 22px; height: 22px; overflow: visible; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.nv-then svg { width: 20px; height: 20px; flex: none; overflow: visible; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .nv-gps svg.i { color: var(--busy); width: 18px; height: 18px; }
+.nv-bat { padding: 0 16px; gap: 9px; font-size: 20px; font-weight: 600; cursor: pointer; }
+.nv-bat svg, .nv-batv svg { width: 26px; height: 14px; flex: none; }
+.nv-batv { display: inline-flex; align-items: center; gap: 6px; flex: none; font-variant-numeric: tabular-nums; }
+.nv-batv.low { color: var(--busy); }
+.nv-next .nv-batv { flex: none; overflow: visible; font-size: 17px; }
+/* niveau de batterie (comme ABRP) : −, barre verte, + */
+.nv-socrow { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+.nv-socrow .sq { width: 52px; height: 52px; border-radius: 50%; background: var(--btn); color: var(--text); font-size: 26px; line-height: 1; flex: none; }
+.nv-socrow .sq:disabled { color: var(--text-3); }
+.nv-soc { flex: 1; height: 52px; border-radius: 26px; background: var(--btn); position: relative; overflow: hidden; touch-action: none; cursor: pointer; }
+.nv-soc i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 26px; background: var(--green); min-width: 52px; transition: width .2s; }
+.nv-soc.drag i { transition: none; }
+.nv-soc b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; font-weight: 600; color: #0f3311; pointer-events: none; }
+#sheetNavBat .nv-socrow { margin: 4px 0 6px; }
 .nv-simtag { font-size: 13px; color: var(--text-2); }
 .nv-simtag.fast { background: #fff3c4; color: #6b4e00; }
 .nv-fab { position: fixed; z-index: 6; right: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); display: flex; flex-direction: column; gap: 10px; transition: opacity .25s; }
@@ -1071,10 +1090,12 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 
 <!-- Guidage (js/guidage.js) : bandeau de manœuvre, pastilles, boutons, panneau du bas, liste des arrêts -->
 <div class="nv-top hidden" id="nvTop">
-  <div class="nv-ban" id="nvBan"><div class="nv-in" id="nvIn"></div></div>
+  <div class="nv-ban" id="nvBan"><div class="nv-in" id="nvIn"></div>
+    <div class="nv-then" id="nvThen" hidden><span>Puis</span><svg id="nvThenIc" viewBox="0 0 24 24"></svg><span id="nvThenRoad"></span><small id="nvThenD"></small></div>
+  </div>
   <div class="nv-pills">
+    <button class="nv-pill nv-bat" id="nvBat" aria-label="Batterie du véhicule"></button>
     <div class="nv-pill nv-speed" id="nvSpeed"><span class="nv-lim" id="nvLim" hidden></span><b id="nvV">0</b><small>km/h</small></div>
-    <div class="nv-pill nv-then" id="nvThen" hidden>Puis <svg id="nvThenIc" viewBox="0 0 24 24"></svg></div>
     <div class="nv-pill nv-simtag" id="nvSimTag" hidden></div>
     <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
   </div>
@@ -1095,6 +1116,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   <button class="nav-btn nv-end" id="nvDone" hidden>Terminer</button>
   <div class="nv-full"><div>
     <div class="nv-card" id="nvCard"></div>
+    <div class="nv-socrow"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie du véhicule" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
     <div class="nv-act">
       <button id="nvAdd"><svg class="i"><use href="#i-plus"/></svg>Ajouter un arrêt</button>
       <button id="nvShare"><svg class="i"><use href="#i-share"/></svg>Partager mon arrivée</button>
@@ -1109,6 +1131,12 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   <div class="sheet-head"><span></span><h2>Arrêts</h2>
     <button class="sq-btn" id="btnNavStopsX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
   <div class="nv-stops" id="nvStops"></div>
+</section>
+<section class="sheet hidden ov-sheet" id="sheetNavBat">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Batterie du véhicule</h2>
+    <button class="sq-btn" id="btnNavBatX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="nv-socrow"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie du véhicule" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
 </section>
 <section class="sheet hidden ov-sheet" id="sheetNavAdd">
   <div class="handle-zone"><div class="handle"></div></div>
@@ -3592,7 +3620,8 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     // étapes après le départ (les points de passage n'en sont pas), repérées par leur rang dans les points demandés
     const after = rt.pts.map((p, i) => ({ p, i })).filter(x => x.i > 0 && !x.p.via);
     const stops = after.map(({ p, i }, k) => ({ name: p.name || p.label || 'Étape', label: p.label, lon: p.lon, lat: p.lat, icon: p.icon, wp: i, final: k === after.length - 1 }));
-    nav = { follow: true, view: 'follow', st: null, zoom: Math.max(15, map.getZoom()), last: performance.now(), raf: 0, freeT: 0, mi: null };
+    nav = { follow: true, view: 'follow', st: null, zoom: Math.max(15, map.getZoom()), last: performance.now(), raf: 0, freeT: 0, mi: null,
+      odo: 0, bat: { soc: store.get('navSoc', 100), odo: 0 } };
     nav.S = new GD.Session({ path: v.path, stops, routeOpts: rtOpts(), sim: SIM, onState: navState, onEvent: navEvent });
     if (SIM) window.__nav = nav;                            // simulation : accès pour les tests
     document.body.classList.add('nav');
@@ -3750,10 +3779,46 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     });
   }
 
+  // ----- Batterie (comme ABRP) -----
+  // Pas encore de profil véhicule : consommation moyenne fixe (BAT_KWH_KM) sur une batterie de BAT_KWH. Le niveau se
+  // règle avec la pastille ou la barre (−, +, glisser) ; il baisse ensuite avec la distance roulée, et le niveau prévu
+  // à chaque arrêt en est déduit. Dernier niveau réglé gardé dans le navigateur (ve:navSoc).
+  const BAT_KWH = 52, BAT_KWH_KM = .18, SOC_PER_M = BAT_KWH_KM / BAT_KWH * 100 / 1000;
+  const socNow = () => !nav ? 100 : Math.max(0, Math.min(100, nav.bat.soc - (nav.odo - nav.bat.odo) * SOC_PER_M));
+  const socAt = d => Math.max(0, socNow() - d * SOC_PER_M);
+  const BAT_SVG = p => `<svg viewBox="0 0 26 14" aria-hidden="true"><rect x="1" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="23" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="3.5" y="3.5" width="${Math.max(1, 15 * p / 100).toFixed(1)}" height="7" rx="1.2" fill="currentColor"/></svg>`;
+  const batHtml = (p, pill = false) => pill ? `${BAT_SVG(p)}${Math.round(p)} %` : `<span class="nv-batv${p < 10 ? ' low' : ''}">${BAT_SVG(p)}${Math.round(p)} %</span>`;
+  function setSoc(v) {
+    if (!nav) return;
+    nav.bat = { soc: Math.max(0, Math.min(100, Math.round(v))), odo: nav.odo };
+    store.set('navSoc', nav.bat.soc);
+    renderSoc(); $('#nvBat').innerHTML = batHtml(socNow(), true); renderNavSheet();
+    if (!$('#sheetNavStops').classList.contains('hidden')) renderNavStops();
+  }
+  function renderSoc() {
+    const p = Math.round(socNow());
+    $$('.nv-soc').forEach(t => { t.querySelector('i').style.width = p + '%'; t.querySelector('b').textContent = p + ' %'; t.setAttribute('aria-valuenow', p); });
+    $$('[data-soc="5"]').forEach(b => { b.disabled = p >= 100; }); $$('[data-soc="-5"]').forEach(b => { b.disabled = p <= 0; });
+  }
+  $('#nvBat').addEventListener('click', () => { renderSoc(); openOv('sheetNavBat'); });
+  $('#btnNavBatX').addEventListener('click', closeOv);
+  document.addEventListener('click', e => { const b = e.target.closest('[data-soc]'); if (b && nav) setSoc(socNow() + +b.dataset.soc); });
+  // barre : toucher ou glisser pour régler le niveau
+  {
+    let tr = null;
+    const at = e => { const r = tr.getBoundingClientRect(); setSoc((e.clientX - r.left) / r.width * 100); };
+    document.addEventListener('pointerdown', e => { const t = e.target.closest('[data-soc-track]'); if (!t || !nav) return; tr = t; t.classList.add('drag'); t.setPointerCapture(e.pointerId); at(e); });
+    document.addEventListener('pointermove', e => { if (tr) at(e); });
+    const end = () => { tr?.classList.remove('drag'); tr = null; };
+    document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  }
+
   // ----- Affichage : bandeau, pastilles, panneau -----
   function navState(st) {
     if (!nav) return;
     const prev = nav.st; nav.st = st;
+    // compteur kilométrique (distance roulée sur le tracé ; après un recalcul, la distance repart de 0)
+    if (prev && st.s > prev.s && st.s - prev.s < 5000) nav.odo += st.s - prev.s;
     if (!nvIn.classList.contains('swap')) renderBanner();
     renderNavSheet();
   }
@@ -3763,7 +3828,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     let h;
     if (st.arrived) {
       const d = st.next || {};
-      h = `<div class="nv-icw"><svg class="nv-ic"><use href="#m-flag"/></svg></div><div class="nv-txt"><div class="nv-dist sm">Vous êtes arrivé</div><div class="nv-road"><span>${esc(d.name || '')}</span></div></div>`;
+      h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg({ sign: 4 })}</svg></div><div class="nv-txt"><div class="nv-dist sm">Vous êtes arrivé</div><div class="nv-road"><span>${esc(d.name || '')}</span></div></div>`;
     } else if (st.rerouting) {
       h = `<div class="nv-icw"><div class="nv-spin"></div></div><div class="nv-txt"><div class="nv-dist sm">Recalcul de l'itinéraire…</div><div class="nv-road"><span>Vous avez quitté le trajet prévu</span></div></div>`;
     } else if (st.x) {
@@ -3781,7 +3846,14 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     $('#nvLim').hidden = !st.limit; $('#nvLim').textContent = st.limit ? Math.round(st.limit) : '';
     $('#nvSpeed').classList.toggle('lim', !!st.limit);
     const then = !st.arrived && !st.rerouting && st.after && st.dist < 300;
-    $('#nvThen').hidden = !then; if (then) $('#nvThenIc').innerHTML = GD.iconSvg(st.after);
+    $('#nvThen').hidden = !then;
+    if (then) {
+      const a = st.after, r = GD.road(a), ref = r.ref.split(/[;,]/)[0].trim();
+      $('#nvThenIc').innerHTML = GD.iconSvg(a);
+      $('#nvThenRoad').textContent = a.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : [ref, r.name].filter(Boolean).join(' · ') || GD.phrase(a).replace(/^./, c => c.toUpperCase());
+      $('#nvThenD').textContent = 'à ' + GD.fmtDist(Math.max(0, a.d - st.x.d));
+    }
+    $('#nvBat').innerHTML = batHtml(socNow(), true);
     $('#nvGps').hidden = !st.gpsWeak || st.arrived;
     $('#nvSpeed').hidden = !!st.arrived;
     $('#nvSimTag').hidden = !SIM || st.arrived; $('#nvSimTag').textContent = `Simulation ×${st.sim || 1}`;
@@ -3797,18 +3869,17 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     big.textContent = st.arrived ? 'Arrivé' : (st.rerouting ? '≈ ' : '') + fmtDur(st.nextT * 1000);
     $('#nvSub').textContent = st.arrived ? `à ${hhmm(now)}` : st.rerouting ? 'Recalcul en cours…' : `${hhmm(now + st.nextT * 1000)} · ${GD.fmtDist(st.nextD)}`;
     const num = nav.S.reached + 1;
-    $('#nvNext').innerHTML = st.arrived ? '' : `${nx.final ? '<svg class="i"><use href="#i-flag"/></svg>' : '<svg class="i"><use href="#i-pin"/></svg>'}<span>${esc(nx.name || '')}</span><small>${nx.final ? 'Arrivée' : 'Étape ' + num}</small>`;
+    // comme ABRP : prochain arrêt et batterie prévue à son arrivée
+    $('#nvNext').innerHTML = st.arrived ? '' : `${nx.final ? '<svg class="i"><use href="#i-flag"/></svg>' : '<svg class="i"><use href="#i-pin"/></svg>'}<span>${esc(nx.name || '')}</span>${batHtml(socAt(st.nextD))}`;
     $('#nvDone').hidden = !st.arrived;
     if (!sheets.nav.classList.contains('expanded')) return;
-    // panneau déplié : prochain arrêt en avant, les autres repliés (« N arrêts de plus »), puis l'arrivée
-    const rest = st.stops, mid = rest.slice(1, -1);
+    renderSoc();
+    // panneau déplié (comme ABRP) : « N arrêts » (ouvre la liste), puis l'arrivée avec son heure et la batterie prévue
+    const rest = st.stops, mid = rest.filter(q => !q.final);
     let h = '';
     if (rest.length && !st.arrived) {
-      const q = rest[0];
-      h += `<div class="nv-row hl">${stopIcon(q, num)}<div class="nm"><b>${esc(q.name)}</b><small>Arrivée ${hhmm(now + q.inT * 1000)} · dans ${GD.fmtDist(q.inD)}</small></div>
-        ${q.final ? '' : '<button class="sq-btn" data-nv-skip aria-label="Passer cette étape"><svg class="i sm"><use href="#i-chev"/></svg></button>'}</div>`;
-      if (mid.length) h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-pin"/></svg><div class="nm"><b>${mid.length} arrêt${mid.length > 1 ? 's' : ''} de plus</b></div><svg class="i sm"><use href="#i-down"/></svg></button>`;
-      if (!q.final) h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name)}</b><small>${GD.fmtDist(dest.inD)}</small></div><span class="tm">${hhmm(now + dest.inT * 1000)}</span></button>`;
+      if (mid.length) h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-pin"/></svg><div class="nm"><b>${mid.length} arrêt${mid.length > 1 ? 's' : ''}</b></div><svg class="i sm"><use href="#i-down"/></svg></button>`;
+      h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name)}</b><small>${batHtml(socAt(dest.inD))}</small></div><span class="tm">${hhmm(now + dest.inT * 1000)}</span></button>`;
     } else h = `<div class="nv-row"><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name || '')}</b><small>Arrivé à ${hhmm(now)}</small></div></div>`;
     if ($('#nvCard').innerHTML !== h) $('#nvCard').innerHTML = h;
   }
@@ -3820,6 +3891,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
       const p = st.stops[k - 1], leg = k ? `<div class="nv-leg">${fmtDur((q.inT - p.inT) * 1000)} · ${GD.fmtDist(q.inD - p.inD)}</div>` : '';
       return leg + `<div class="nv-stop"><div class="t">${q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : '<svg class="i"><use href="#i-pin"/></svg>'}<span>${esc(q.name)}</span><b>${hhmm(now + q.inT * 1000)}</b></div>
         <small>${q.final ? 'Arrivée' : 'Étape ' + (num0 + k)} · dans ${GD.fmtDist(q.inD)}</small>
+        <small>${batHtml(socAt(q.inD))}</small>
         ${q.final ? '' : `<button class="x" data-nv-del="${k}">Retirer l'étape</button>`}</div>`;
     }).join('');
   }
@@ -3841,7 +3913,6 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   }
   map.on('click', () => { if (nav && sheets.nav.classList.contains('expanded')) setNavExpanded(false); });
   $('#nvCard').addEventListener('click', e => {
-    if (e.target.closest('[data-nv-skip]')) return navSkip(0);
     if (e.target.closest('[data-nv-stops]')) { renderNavStops(); openOv('sheetNavStops'); }
   });
   $('#btnNavStopsX').addEventListener('click', closeOv);

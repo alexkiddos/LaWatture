@@ -180,6 +180,12 @@ position sur ce tracé, sans requête, sauf les recalculs.
   requête depuis la position vers les étapes restantes, avec le cap (`headings`) pour ne pas proposer de
   demi-tour ; revenu sur le tracé avant la réponse : recalcul abandonné. Échec : nouvel essai 10 s plus tard.
   Ajout / retrait d'étape et changement d'options : même recalcul depuis la position.
+- **Batterie** (comme ABRP) : pastille du niveau actuel sous le bandeau ; la toucher ouvre « Batterie du véhicule »
+  (−, barre verte à glisser, +). Panneau replié : prochain arrêt avec la batterie prévue à son arrivée ; déplié :
+  « N arrêts », arrivée (heure, batterie prévue), même barre de réglage. Pas encore de profil véhicule : consommation
+  moyenne fixe (0,18 kWh/km sur 52 kWh, `BAT_KWH_KM` / `BAT_KWH`), le niveau baisse avec la distance roulée ;
+  dernier niveau réglé gardé (`ve:navSoc`).
+- **Consigne suivante** : si la manœuvre d'après est à moins de 150 m, bande « Puis ↰ rue … à 80 m » en bas du bandeau.
 - **Étapes** : « Étape atteinte » à 30 m ; **arrivée** : bandeau vert, « Terminer ». Écran maintenu allumé (`wakeLock`).
 - **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé.
   `?sim=auto` : vitesse réelle autour des manœuvres (les ~25 s avant, 100 m après), ×20 ailleurs (`?sim=auto40` : ×40),
