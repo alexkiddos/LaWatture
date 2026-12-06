@@ -66,6 +66,9 @@
     for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + hav(c[i - 1], c[i]);
     for (let i = 0; i < n - 1; i++) brg[i] = bearing(c[i], c[i + 1]);
     brg[n - 1] = brg[n - 2] || 0;
+    // segments de moins de 1 m (points confondus) : cap du segment voisin, sinon cap 0 parasite
+    for (let i = 1; i < n - 1; i++) if (cum[i + 1] - cum[i] < 1) brg[i] = brg[i - 1];
+    for (let i = n - 3; i >= 0; i--) if (cum[i + 1] - cum[i] < 1) brg[i] = brg[i + 1];
     // temps : chaque consigne couvre un intervalle de points, sa durée est répartie selon les longueurs
     const ins = (path.instructions || []).map((x, k) => ({ k, sign: x.sign, text: x.text || '', street: x.street_name || '',
       ref: x.street_ref || '', exit: x.exit_number || 0, a: x.interval[0], b: x.interval[1], time: x.time / 1000, dist: x.distance }));
@@ -107,6 +110,19 @@
     const i = segAt(R, s), j = Math.min(i + 1, R.n - 1), L = R.cum[j] - R.cum[i], t = L ? (s - R.cum[i]) / L : 0;
     const a = R.c[i], b = R.c[j];
     return { ll: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], brg: R.brg[i], t: R.tcum[i] + (R.tcum[j] - R.tcum[i]) * t, i };
+  }
+
+  // Cap de la flèche : celui du segment sous le curseur, sans regard devant (la flèche reste dans l'axe de la
+  // route jusqu'au virage). À moins de r mètres d'un sommet, on passe en douceur au cap du segment voisin :
+  // rotation continue, qui ne commence qu'au carrefour (reprise de LaWatture, roadbook.html).
+  function roadHeading(R, s, r) {
+    s = clamp(s, 0, R.total);
+    const i = segAt(R, s), h = R.brg[i];
+    let out = h;
+    const dNext = R.cum[i + 1] - s, dPrev = s - R.cum[i];
+    if (dNext < r && i + 1 < R.n - 1) out += (((R.brg[i + 1] - h) % 360 + 540) % 360 - 180) * .5 * (1 - dNext / r);
+    if (dPrev < r && i > 0) out += (((R.brg[i - 1] - h) % 360 + 540) % 360 - 180) * .5 * (1 - dPrev / r);
+    return (out % 360 + 360) % 360;
   }
 
   // projection d'une position sur le tracé, entre les distances s0 et s1 (tout le tracé par défaut)
@@ -270,9 +286,11 @@
       const nx = real.find(x => x.d > this.s + 1), pv = [...real].reverse().find(x => x.d <= this.s + 1);
       const slow = Math.max(300, v * 25);
       const toNext = nx ? nx.d - this.s : Infinity, since = pv ? this.s - pv.d : Infinity;
-      if (toNext <= slow || since < 100) { this.cur = 1; return v; }
-      this.cur = this.f.fast;
-      return Math.max(v, Math.min(v * this.f.fast, toNext - slow));     // s'arrête au début de la zone lente
+      if (toNext <= slow || since < 100) { this.cur = 1; this.step_ = v; return v; }
+      // accélère et freine progressivement (×2,5 par seconde au plus ; moitié de la distance restante avant la zone lente)
+      const d = Math.max(v, Math.min(v * this.f.fast, (this.step_ || v) * 2.5, (toNext - slow) / 2 + v));
+      this.cur = Math.max(1, Math.round(d / v)); this.step_ = d;
+      return Math.min(d, toNext - slow + v);
     }
     start() { this.t = setInterval(() => this.step(), 1000); this.step(); }
     stop() { clearInterval(this.t); }
@@ -344,14 +362,20 @@
       this.offN = m.off > thr ? this.offN + 1 : 0;
       this.wrongN = wrong && m.off < thr ? this.wrongN + 1 : 0;
       this.onRoute = this.offN < 2;
-      const now = performance.now();
-      // intervalle entre deux positions (≈ 1 s), moyenné : durée du glissement de la flèche vers la nouvelle position
-      if (this.tFix) this.period = clamp(this.period ? this.period * .7 + clamp((now - this.tFix) / 1000, .3, 2.5) * .3 : (now - this.tFix) / 1000, .3, 2.5);
+      const now = performance.now(), dtf = this.tFix ? (now - this.tFix) / 1000 : 0;
+      // hors tracé : la flèche glisse de sa position affichée vers la nouvelle position pendant l'intervalle entre deux positions
+      if (dtf > .2) this.period = clamp(this.period ? this.period * .7 + Math.min(dtf, 2.5) * .3 : Math.min(dtf, 2.5), .25, 2.5);
       if (this.onRoute) {
-        this.sFix = Math.max(this.sFix - 30, m.s);
-        this.from = this.disp.s; this.to = this.sFix;                 // la flèche part d'où elle est affichée
-      } else { this.llFrom = this.disp.ll; }
-      this.tFix = now;
+        const s1 = Math.max(this.sFix - 30, m.s);
+        // vitesse le long du tracé (sert à la prédiction) : déduite des positions successives, sinon vitesse GPS
+        const vt = this.wasOn && dtf > .2 && dtf < 5 ? Math.max(0, (s1 - this.sFix) / dtf) : this.v;
+        this.vTrack = this.vTrack == null ? vt : this.vTrack * .4 + vt * .6;
+        this.vLast = vt;          // dernière vitesse mesurée : borne la prédiction quand on ralentit
+        // retour sur le tracé ou grand saut : raccord en douceur depuis la position affichée (0,4 s)
+        if (!this.wasOn || Math.abs(s1 - this.disp.s) > 300) { this.blend = { ll: this.disp.ll.slice(), t0: now }; this.disp.s = s1; }
+        this.sFix = s1;
+      } else this.llFrom = this.disp.ll.slice();
+      this.wasOn = this.onRoute; this.tFix = now;
       // revenu sur le tracé, dans le bon sens, pendant un recalcul dû à un écart : on l'abandonne
       // (pas pour un demi-tour ni pour un ajout / retrait d'étape)
       if (this.rerouting && this.rrWhy === 'off' && this.onRoute && !wrong && m.off < thr / 2) {
@@ -401,24 +425,42 @@
         stops: R.stops.slice(this.reached).map(q => ({ ...q, inT: Math.max(0, q.t - P.t), inD: Math.max(0, q.d - s) })),
       });
     }
-    // position affichée à l'image près (flèche fluide entre deux positions) et cap lissé
+    // Position affichée à chaque image (reprise de LaWatture, roadbook.html) :
+    //  - sur le tracé : la flèche avance à la vitesse mesurée le long du tracé et se corrige en douceur (0,4 s)
+    //    vers la position prédite depuis la dernière position reçue. Aucun retard ; jamais de recul visible
+    //    (en avance, elle attend). Sans nouvelle position, la prédiction s'arrête après 2 s.
+    //  - hors du tracé : glissement de la position affichée vers la dernière position reçue.
+    //  - cap de la flèche : segment sous le curseur, arrondi sur 5 à 15 m autour des sommets, lissé (0,1 s) ;
+    //  - cap de la caméra (D.cam) : vers un point du tracé 100 à 250 m devant (≈ 5 s), lissé (0,3 s) :
+    //    la carte anticipe le virage pendant que la flèche reste collée à la route.
     display(dt) {
-      // La flèche glisse à vitesse constante de sa position affichée vers la dernière position reçue, pendant
-      // l'intervalle habituel entre deux positions : mouvement continu, sans dépassement ni retour en arrière
-      // (environ une seconde de retard sur le GPS). Position en retard (tunnel) : elle continue à la vitesse mesurée, 3 s au plus.
-      const R = this.R, D = this.disp, f = this.lastFix, P0 = this.period || 1;
-      const u = this.tFix ? (performance.now() - this.tFix) / 1000 / P0 : 1;
+      const R = this.R, D = this.disp, f = this.lastFix, now = performance.now();
+      const ease = tau => 1 - Math.exp(-dt / tau);
+      if (D.cam == null) D.cam = D.brg;
       if (this.onRoute || !f) {
-        const from = this.from ?? D.s, to = this.to ?? this.sFix;
-        let s = this.arrived ? to : u <= 1 ? from + (to - from) * u : to + Math.min((u - 1) * P0, 3) * Math.min(this.v, 45);
-        if (Math.abs(to - from) > 3000) s = to;                       // saut (recalcul, reprise) : pas de glissement
-        D.s = clamp(s, 0, R.total);
-        const P = pointAt(R, D.s), A = pointAt(R, Math.min(R.total, D.s + 30));
-        D.ll = P.ll; D.brg = angLerp(D.brg, bearing(P.ll, A.ll) || P.brg, Math.min(1, dt * 3));
+        // vitesse moyennée, mais jamais beaucoup plus que la dernière mesurée (freinage : pas d'avance à rattraper)
+        const vt = this.arrived ? 0 : Math.max(0, Math.min(this.vTrack ?? this.v, (this.vLast ?? this.v) * 1.3 + 2)), since = this.tFix ? (now - this.tFix) / 1000 : 0;
+        const pred = this.sFix + vt * Math.min(since, 2);
+        const adv = D.s + (since < 2 ? vt * dt : 0);
+        let next = adv + (pred - adv) * ease(.4);
+        if (next < D.s) next = D.s;
+        D.s = clamp(next, 0, R.total);
+        let ll = pointAt(R, D.s).ll;
+        if (this.blend) {
+          const b = (now - this.blend.t0) / 400;
+          if (b >= 1) this.blend = null;
+          else { const e = b * (2 - b), a = this.blend.ll; ll = [a[0] + (ll[0] - a[0]) * e, a[1] + (ll[1] - a[1]) * e]; }
+        }
+        D.ll = ll;
+        const v = Math.max(this.v, 0);
+        D.brg = angLerp(D.brg, roadHeading(R, D.s, clamp(v * .4, 5, 15)), ease(.1));
+        const ahead = Math.min(R.total, D.s + clamp(v * 5, 100, 250));
+        if (ahead - D.s > 5) D.cam = angLerp(D.cam, bearing(D.ll, pointAt(R, ahead).ll), ease(.3));
       } else {
-        const a = this.llFrom || D.ll, k = Math.min(1, u);
+        const a = this.llFrom || D.ll, k = Math.min(1, this.tFix ? (now - this.tFix) / 1000 / (this.period || 1) : 1);
         D.ll = [a[0] + (f.lon - a[0]) * k, a[1] + (f.lat - a[1]) * k];
-        if (f.heading != null && !isNaN(f.heading) && this.v > 2) D.brg = angLerp(D.brg, f.heading, Math.min(1, dt * 3));
+        if (f.heading != null && !isNaN(f.heading) && this.v > 2) D.brg = angLerp(D.brg, f.heading, ease(.3));
+        D.cam = angLerp(D.cam, D.brg, ease(.3));
       }
       return D;
     }
@@ -438,7 +480,7 @@
         const path = await route([[f.lon, f.lat], ...stops.map(q => [q.lon, q.lat])], head, this.o.routeOpts);
         if (seq !== this.rrSeq || this.stopped) return;
         this.R = prepare(path, stops.map((q, j) => ({ ...q, wp: j + 1 })));
-        this.sFix = 0; this.disp.s = 0; this.from = this.to = 0; this.reached = 0; this.mi = -1; this.offN = 0; this.wrongN = 0; this.onRoute = true;
+        this.sFix = 0; this.disp.s = 0; this.blend = { ll: this.disp.ll.slice(), t0: performance.now() }; this.reached = 0; this.mi = -1; this.offN = 0; this.wrongN = 0; this.onRoute = true;
         this.rerouting = false; this.rerouted = true;
         this.onEvent('rerouted', { path }); this.update(true);
       } catch (e) {

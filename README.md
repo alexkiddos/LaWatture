@@ -156,7 +156,12 @@ position sur ce tracé, sans requête, sauf les recalculs.
 
 - **Position** : GPS haute précision (`watchPosition`) ; positions trop imprécises (> 80 m) ignorées. Projection
   sur le tracé dans une fenêtre autour de la dernière position (un tracé qui repasse près de lui-même ne fait pas
-  sauter la flèche). Entre deux positions, la flèche avance le long du tracé à la vitesse mesurée (60 images/s).
+  sauter la flèche). Comme dans LaWatture (`roadbook.html`) : à chaque image, la flèche avance le long du tracé à la
+  vitesse mesurée et se corrige en douceur vers la position prédite (pas de retard, jamais de recul ; raccord de
+  0,4 s en revenant sur le tracé). Cap de la flèche : celui de la route sous elle, arrondi au passage des virages ;
+  la caméra vise un point 100 à 250 m devant et anticipe les virages.
+- **Partie parcourue** : grisée par-dessus le tracé bleu, coupée exactement sous la flèche par un dégradé
+  (`line-gradient`, tronçons de 10 km pour la précision), sans renvoyer de géométrie à chaque image.
 - **Bandeau** (comme ABRP, bleu nuit) : pictogramme de la manœuvre (n° de sortie au rond-point), distance,
   cartouche de route (A/N rouge, D jaune, E vert) et nom de la rue ; la consigne suivante glisse à sa place.
   Pastilles : vitesse (et limitation quand le serveur la donne), « Puis ↰ » si deux manœuvres se suivent
@@ -177,7 +182,8 @@ position sur ce tracé, sans requête, sauf les recalculs.
   Ajout / retrait d'étape et changement d'options : même recalcul depuis la position.
 - **Étapes** : « Étape atteinte » à 30 m ; **arrivée** : bandeau vert, « Terminer ». Écran maintenu allumé (`wakeLock`).
 - **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé.
-  `?sim=auto` : vitesse réelle autour des manœuvres (les ~25 s avant, 100 m après), ×20 ailleurs (`?sim=auto40` : ×40).
+  `?sim=auto` : vitesse réelle autour des manœuvres (les ~25 s avant, 100 m après), ×20 ailleurs (`?sim=auto40` : ×40),
+  avec accélération et freinage progressifs.
   Une pastille indique la vitesse de simulation ; les annonces s'affichent aussi en sous-titre, et
   « Simulation : sortir du trajet » (panneau déplié) teste le recalcul.
 - Limites : sur iPhone, une appli web n'a pas le GPS écran éteint ou en arrière-plan ; pas d'info trafic ;

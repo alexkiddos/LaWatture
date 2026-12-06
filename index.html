@@ -1985,6 +1985,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     bookmarks: $('#sheetBookmarks'), bmplace: $('#sheetBmPlace'), pin: $('#sheetPin'), route: $('#sheetRoute'), nav: $('#sheetNav') };
   let current = 'home';
   let nav = null;                    // guidage en cours (voir « Guidage » plus bas)
+  let navTraceData = { type: 'FeatureCollection', features: [] };   // tronçons du tracé pour la partie parcourue (navLine)
   const sheetH = () => sheets[current].offsetHeight || 0;
   // hauteur de la feuille visible (sert à placer le bouton « i » juste au-dessus)
   function syncPad() { requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet-h', (sheets[current]?.offsetHeight || 0) + 'px')); }
@@ -2699,12 +2700,13 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     lay('rt-casing', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(5, 8), 'line-opacity': .9 });
     lay('rt-line', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#7fb2ff' : '#5b9cf2', 'line-width': w(3, 5) });
     lay('rt-hit', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
-    // guidage : partie parcourue, grise par-dessus le tracé bleu. « nav-done » (long, mis à jour rarement)
-    // + « nav-tail » (quelques points jusqu'à la flèche, mis à jour à chaque image) : la limite suit la flèche sans à-coups
-    for (const id of ['nav-done', 'nav-tail']) {
-      if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: FC([]) });
-      lay(id, id, ['==', ['geometry-type'], 'LineString'], { 'line-color': night ? '#6b7375' : '#a3abad', 'line-width': w(4.6, 8.2) });
-    }
+    // guidage : partie parcourue en gris par-dessus le tracé bleu (voir navTrail). Tronçons de 10 km avec line-progress :
+    // « nav-past » (tronçons déjà roulés, gris) + « nav-cur » (tronçon en cours, dégradé gris → transparent coupé sous la flèche)
+    if (!map.getSource('nav-trace')) map.addSource('nav-trace', { type: 'geojson', lineMetrics: true, data: navTraceData });
+    const grey = night ? '#6b7375' : '#a3abad';
+    lay('nav-past', 'nav-trace', ['<', ['get', 'i'], -1], { 'line-color': grey, 'line-width': w(4.6, 8.2) });
+    lay('nav-cur', 'nav-trace', ['==', ['get', 'i'], -1], { 'line-width': w(4.6, 8.2), 'line-gradient': ['step', ['line-progress'], grey, 0, 'rgba(0,0,0,0)'] }, { 'line-cap': 'butt' });
+    if (nav?.trail) { nav.trail.cur = -1; nav.trail.s = -1; }    // style rechargé (thème) : filtre et dégradé réappliqués
     lineStyle.on = null; lineStyle();
   });
   // tracé estimé : fin et bleu clair ; trajet planifié : tracé choisi épais et bleu soutenu, variantes plus visibles (comme ABRP)
@@ -3613,7 +3615,8 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     const N = nav; nav = null;
     N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.freeT); N.car.remove(); N.marks?.forEach(m => m.remove());
     N.lock?.release?.().catch(() => {});
-    map.getSource('nav-done')?.setData(FC([])); map.getSource('nav-tail')?.setData(FC([]));
+    navTraceData = FC([]); map.getSource('nav-trace')?.setData(navTraceData);
+    ['nav-past', 'nav-cur'].forEach(id => map.getLayer(id) && map.setFilter(id, ['==', ['get', 'i'], -1]));
     document.body.classList.remove('nav', 'nv-exp');
     nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden');
     closeOv();
@@ -3646,7 +3649,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
       let z = v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8;
       if (st && !st.arrived && st.dist < 220) z = Math.max(z, 16.8);       // on se rapproche avant une manœuvre
       nav.zoom += (z - nav.zoom) * Math.min(1, dt * .8);
-      map.jumpTo({ center: D.ll, bearing: D.brg, pitch: 52, zoom: nav.zoom });
+      map.jumpTo({ center: D.ll, bearing: D.cam, pitch: 52, zoom: nav.zoom });     // caméra : vise 100-250 m devant
     }
     nav.raf = requestAnimationFrame(navFrame);
   }
@@ -3689,26 +3692,52 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
     toast(n === 'tout' ? 'Toutes les annonces' : n === 'alertes' ? 'Alertes seulement (recalcul, étapes, arrivée)' : 'Annonces coupées');
   });
 
-  // tracé : tout le trajet en bleu (au départ et après un recalcul) ; la partie parcourue, grise, est
-  // dessinée par-dessus jusqu'à la flèche, à chaque image (navTrail)
+  // Tracé pendant le guidage : tout le trajet en bleu (source « rt », au départ et après un recalcul) ; la partie
+  // parcourue est grisée par-dessus, coupée exactement sous la flèche par la carte graphique (reprise de LaWatture) :
+  // un dégradé (line-gradient sur line-progress) au lieu de renvoyer de la géométrie à chaque image. Le dégradé est
+  // dessiné dans une texture de taille limitée : sur une ligne de plusieurs centaines de km la coupure tomberait tous
+  // les ~100 m ; d'où des tronçons de 10 km, chacun avec son propre line-progress (précision ≈ 1-2 m).
+  // line-progress est proportionnel à la longueur en projection Mercator : la fraction est calculée sur ces longueurs.
+  const NAV_CHUNK = 10000;
   function navLine() {
     if (!nav) return;
-    rtData = FC([line(nav.S.R.c, 'main')]);
+    const R = nav.S.R, n = R.c.length;
+    rtData = FC([line(R.c, 'main')]);
     map.getSource('rt')?.setData(rtData);
-    nav.trail = { R: nav.S.R, i: 0, s: -1 };
-    map.getSource('nav-done')?.setData(FC([])); map.getSource('nav-tail')?.setData(FC([]));
+    // longueurs Mercator cumulées
+    const merc = new Float64Array(n);
+    for (let i = 1, px, py; i < n; i++) {
+      const q = k => { const p = R.c[k], s = Math.sin(p[1] * Math.PI / 180); return [(p[0] + 180) / 360, .5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
+      if (i === 1) [px, py] = q(0);
+      const [x, y] = q(i); merc[i] = merc[i - 1] + Math.hypot(x - px, y - py); px = x; py = y;
+    }
+    // tronçons [a, b] (indices de points ; le dernier point d'un tronçon est le premier du suivant)
+    const chunks = [];
+    for (let a = 0; a < n - 1;) {
+      let b = a + 1; while (b < n - 1 && R.cum[b] - R.cum[a] < NAV_CHUNK) b++;
+      chunks.push({ i: chunks.length, a, b, d0: R.cum[a] }); a = b;
+    }
+    navTraceData = FC(chunks.map(ch => ({ type: 'Feature', properties: { i: ch.i }, geometry: { type: 'LineString', coordinates: R.c.slice(ch.a, ch.b + 1) } })));
+    map.getSource('nav-trace')?.setData(navTraceData);
+    nav.trail = { R, merc, chunks, cur: -1, s: -1 };
   }
   function navTrail(D) {
     const T = nav.trail; if (!T || T.R !== nav.S.R) return navLine();
-    if (Math.abs(D.s - T.s) < .3) return;                      // immobile : rien à redessiner
-    const R = T.R, i = GD.pointAt(R, D.s).i;
-    if (i < T.i) T.i = 0;                                       // retour en arrière (rare) : on repart du début
-    if (i - T.i > 30) {                                         // la partie longue n'avance que par paquets de points
-      T.i = i; map.getSource('nav-done')?.setData(FC([line(R.c.slice(0, i + 1), 'done')]));
+    if (!map.getLayer('nav-cur')) return;
+    let k = T.chunks.length - 1; while (k > 0 && T.chunks[k].d0 > D.s) k--;
+    const ch = T.chunks[k];
+    if (k !== T.cur) {                                          // passage au tronçon suivant : filtres seulement
+      map.setFilter('nav-past', ['<', ['get', 'i'], k]); map.setFilter('nav-cur', ['==', ['get', 'i'], k]);
+      T.cur = k; T.s = -1;
     }
-    const tail = R.c.slice(T.i, i + 1).concat([D.ll]);
-    map.getSource('nav-tail')?.setData(FC(tail.length > 1 ? [line(tail, 'done')] : []));
+    // recoloriage seulement si la coupure a bougé d'au moins ~1,5 px à l'écran
+    const mpp = 156543.03 * Math.cos(D.ll[1] * Math.PI / 180) / 2 ** map.getZoom();
+    if (T.s >= 0 && Math.abs(D.s - T.s) < Math.max(.5, 1.5 * mpp)) return;
     T.s = D.s;
+    const P = GD.pointAt(T.R, D.s), i = Math.min(P.i, T.R.c.length - 2), L = T.R.cum[i + 1] - T.R.cum[i], t = L ? (D.s - T.R.cum[i]) / L : 0;
+    const m = T.merc[i] + (T.merc[i + 1] - T.merc[i]) * t, m0 = T.merc[ch.a], m1 = T.merc[ch.b];
+    const frac = m1 > m0 ? Math.max(0, Math.min(1, (m - m0) / (m1 - m0))) : 0;
+    map.setPaintProperty('nav-cur', 'line-gradient', ['step', ['line-progress'], mode() === 'night' ? '#6b7375' : '#a3abad', frac, 'rgba(0,0,0,0)']);
   }
   // repères des étapes restantes (même bulle que le trajet planifié)
   function navMarkers() {
