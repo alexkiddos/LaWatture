@@ -159,9 +159,19 @@ Choisis sur l'accueil (carte sous les favoris, à la place du choix de véhicule
 | **VE** | batterie prévue à chaque étape, à l'arrivée et à chaque borne de la liste « Bornes sur le trajet » ; alerte « Batterie vide vers le km N » ; les prévisions deviennent négatives (« −12 % », en rouge) quand l'autonomie ne suffit pas ; les recharges sont choisies par l'utilisateur (« + » d'une borne) |
 | **Planificateur** | arrêts de recharge calculés automatiquement, recalculés pendant le guidage |
 
-- **Véhicule** (`ve:car`) : batterie utile (kWh), consommation (kWh/100 km), puissance de charge max (kW) ;
-  demandé au premier passage en mode VE ou planificateur. Batterie au départ : barre verte de l'accueil (`ve:navSoc`,
-  même réglage que la pastille batterie du guidage).
+- **Profils véhicule** (`ve:cars`, comme LaWatture) : un bouton par voiture, « Nouveau » (copie du profil affiché),
+  nom modifiable, suppression en deux appuis (un profil au moins). Chaque profil : batterie utile (kWh), charge rapide
+  max (kW) et le tableau **« Real Energy Consumption »** d'[EV Database](https://ev-database.org/) (Wh/km) : ville,
+  autoroute (110 km/h), mixte, par temps froid (−10 °C, chauffage) et doux (23 °C, sans clim). Demandé au premier
+  passage en mode VE ou planificateur ; l'ancien réglage unique (`ve:car`, kWh/100 km) devient le premier profil.
+  Batterie au départ : barre verte de l'accueil (`ve:navSoc`, même réglage que la pastille batterie du guidage).
+- **Consommation selon la vitesse** : pour la **température extérieure** réglée dans la fiche Véhicule (`ve:temp`),
+  valeurs interpolées entre froid et doux ; puis Wh/km(v) = A + B·v², courbe qui passe par la valeur ville à 35 km/h
+  et la valeur autoroute à 110 km/h (sous 35 km/h : valeur ville ; au-delà de 110 : la part aérodynamique continue de
+  croître). Vitesse de chaque tronçon = durées GraphHopper, plafonnées par la **vitesse maximale** des options
+  (Libre / 120 / 110 / 100 / 90, `ve:plan.vmax`, aussi envoyée au routage : itinéraire et heures en tiennent compte).
+  Sans durée : valeur mixte ; détours vers les bornes comptés à 50 km/h. Mêmes calculs pour la planification, la liste
+  des bornes et le guidage (batterie actuelle = dernier niveau réglé − conso des tronçons parcourus).
 - **Planificateur** : roule tant que la batterie suffit, sinon choisit parmi les bornes rapides (≥ 50 kW, filtres de
   réseaux respectés) à moins de 3 km du tracé et atteignables avec 10 % la plus lointaine, en favorisant 150 kW et plus et
   les bornes libres ; charge ce qu'il faut pour la suite + 3 %, plafonné selon « Arrêts recharge » (Optimal 80 %,
@@ -246,7 +256,7 @@ position sur ce tracé, sans requête, sauf les recalculs.
 - **Batterie** (modes VE, comme ABRP) : pastille du niveau actuel sous le bandeau ; la toucher ouvre « Batterie du véhicule »
   (−, barre verte à glisser, +). Panneau replié : prochain arrêt avec la batterie prévue à son arrivée (et le niveau
   visé pour une recharge) ; déplié : « N arrêts », arrivée (heure avec les temps de charge, batterie prévue), même barre.
-  Consommation : profil du véhicule (`ve:car`) ; le niveau baisse avec la distance roulée ; dernier niveau réglé gardé (`ve:navSoc`).
+  Consommation : profil du véhicule actif, selon la vitesse de chaque tronçon parcouru (voir « Modes ») ; dernier niveau réglé gardé (`ve:navSoc`).
 - **Consigne suivante** : si la manœuvre d'après est à moins de 150 m, bande « Puis ↰ rue … à 80 m » en bas du bandeau.
 - **Étapes** : « Étape atteinte » à 30 m ; **arrivée** : bandeau vert, « Terminer ». Écran maintenu allumé (`wakeLock`).
 - **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé.
