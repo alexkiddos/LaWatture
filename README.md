@@ -101,6 +101,8 @@ servent qu'au calcul complet de « Planifier ».
 - **Repère sur la carte** (clic droit, appui long) : « + Ajouter au trajet » insère une étape au
   meilleur endroit. L'étape (goutte blanche à pictogramme noir, comme ABRP) se **déplace** en la faisant glisser, comme un point de
   passage : le tracé la suit, appliqué au lâcher, et la liste affiche sa nouvelle adresse.
+  Le **départ** et l'**arrivée** se déplacent de la même façon (un seul tronçon recalculé) ; « Ma position » glissée
+  devient l'adresse du point lâché.
 - **Tactile** : pour ajouter ou déplacer un point de passage ou une étape, rester appuyé sur le tracé
   ou le repère jusqu'à la vibration (~0,45 s ; le repère se soulève), glisser sans lever le doigt,
   relâcher à l'endroit voulu. Un doigt qui bouge avant la vibration fait défiler la carte.

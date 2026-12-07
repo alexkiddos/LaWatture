@@ -496,6 +496,7 @@ svg.i.sm { width: 18px; height: 18px; }
 /* bulle de confirmation sur la carte (ajout / retrait d'un point de passage) */
 .rt-stop { width: 24px; height: 28px; cursor: grab; }
 .rt-stop.rt-end { cursor: default; }
+.rt-stop.rt-end.rt-drag { cursor: grab; }
 .rt-drag, .rt-mk.v { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
 .rt-stop.lifted { transform-origin: 50% 100%; }
 .rt-stop.lifted svg { transform: scale(1.3) translateY(-2px); transform-origin: 50% 100%; filter: drop-shadow(0 6px 6px rgba(0,0,0,.35)); transition: transform .12s; }
@@ -3341,8 +3342,14 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     pts.forEach((p, i) => {
       if (p.missing) return;
       if (!p.via && (i === 0 || i === pts.length - 1)) {      // départ / arrivée : même bulle, autre pictogramme
-        const el = document.createElement('div'); el.className = 'rt-stop rt-end'; el.innerHTML = i === 0 ? START_SVG : END_SVG;
-        rtMk.pts.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(xy(p)).addTo(map));
+        // déplaçables comme une étape (souris : glisser ; tactile : rester appuyé puis glisser)
+        const el = document.createElement('div'); el.className = 'rt-stop rt-end rt-drag'; el.innerHTML = i === 0 ? START_SVG : END_SVG;
+        el.dataset.rtType = 'stop'; el.dataset.rtI = i;
+        const m = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(xy(p)).addTo(map);
+        el._marker = m;
+        el.addEventListener('mouseenter', e => { if (!rtDrag) showTip(i === 0 ? 'Glisser pour déplacer le départ' : 'Glisser pour déplacer l\'arrivée', e.clientX, e.clientY); });
+        el.addEventListener('mouseleave', hideTip);
+        rtMk.pts.push(m);
         return;
       }
       if (!p.via) {                       // étape : repère noir, déplaçable
@@ -3557,9 +3564,13 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     return { kind, i, stop, a: kind === 'add' ? i : i - 1, b: i + 1, ll: null, busy: false, last: null, parts: null, partsAt: null };
   }
   const viaPoint = ll => ({ lon: ll.lng, lat: ll.lat, via: true, kind: 'stop' });
+  // points à recalculer autour du point glissé : voisin d'avant (sauf départ), point, voisin d'après (sauf arrivée)
+  const segList = (d, v) => [d.a >= 0 ? rt.pts[d.a] : null, v, d.b < rt.pts.length ? rt.pts[d.b] : null].filter(Boolean);
+  const bothSides = d => d.a >= 0 && d.b < rt.pts.length;
+  const segLegs = (d, v) => bothSides(d) ? legsThrough(rt.pts[d.a], v, rt.pts[d.b]) : legsFor(segList(d, v));
   const dragPoint = (d, ll) => d.stop ? { ...rt.pts[d.i], lon: ll.lng, lat: ll.lat, kind: 'stop' } : viaPoint(ll);
   function withVia(d, v) { const pts = [...rt.pts]; d.kind === 'add' ? pts.splice(d.i + 1, 0, v) : pts.splice(d.i, 1, v); return pts; }
-  function withParts(d, parts) { const legs = [...rt.legs]; legs.splice(d.a, d.kind === 'add' ? 1 : 2, ...parts); return legs; }
+  function withParts(d, parts) { const legs = [...rt.legs]; legs.splice(Math.max(0, d.a), d.kind === 'add' ? 1 : bothSides(d) ? 2 : 1, ...parts); return legs; }
   async function viaLive(d) {
     if (d.busy || !d.ll || !rt) return;
     const p = map.project(d.ll);
@@ -3567,7 +3578,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     d.busy = true; d.last = p;
     const ll = d.ll, v = dragPoint(d, ll);
     try {
-      const parts = await legsFor([rt.pts[d.a], v, rt.pts[d.b]]);
+      const parts = await legsFor(segList(d, v));
       if (rt && rtDrag === d) { d.parts = parts; d.partsAt = ll; setLines(withParts(d, parts)); rtMk.label?.remove(); }
     } catch {}
     d.busy = false;
@@ -3584,12 +3595,12 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       if (near && near.d < 30 && near.k > 0 && near.k < leg.length - 1) parts = [leg.slice(0, near.k + 1), leg.slice(near.k)];   // déjà sur le tracé : 0 requête
       else if (d.parts && d.partsAt && Math.hypot(map.project(d.partsAt).x - map.project(d.ll).x, map.project(d.partsAt).y - map.project(d.ll).y) < 8) {
         parts = d.parts; v.lon = d.partsAt.lng; v.lat = d.partsAt.lat;                                                         // déjà calculé pendant le glissé
-        if (uTurn(parts[0], parts[1])) parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
-      } else parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
+        if (bothSides(d) && uTurn(parts[0], parts[1])) parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
+      } else parts = await segLegs(d, v);
       if (where) { const w = await where; v.name = w.name; v.label = w.label; v.icon = undefined; }
       if (!rt || seq !== rt.seq) return;
       rt.legs = withParts(d, parts); rt.pts = pts;
-    } catch (e) { if (rt) toast(errMsg(e, d.stop ? 'Impossible de déplacer cette étape' : 'Impossible de passer par ce point')); }
+    } catch (e) { if (rt) toast(errMsg(e, !d.stop ? 'Impossible de passer par ce point' : d.a < 0 ? 'Impossible de déplacer le départ' : d.b >= rt.pts.length ? 'Impossible de déplacer l\'arrivée' : 'Impossible de déplacer cette étape')); }
     if (!rt) return;
     rt.lock = false; rt.busy = false; setLines(rt.legs); placePoints(); renderRoute();
     if (rt.plan) planRoute({ keepSel: true });
