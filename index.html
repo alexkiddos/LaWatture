@@ -750,11 +750,6 @@ body.m-nav .nv-bat, body.m-nav #sheetNav .nv-socrow, body.m-nav #btnNavAddCh { d
 .mode-card .mode-seg { background: var(--btn); }
 .mode-desc { color: var(--text-2); font-size: 14px; line-height: 1.35; margin: 9px 10px 0; min-height: 19px; }
 .mode-card .ev-only { padding: 0 6px; }
-.mode-card .nv-socrow { margin-top: 8px; }
-.mode-card .nv-socrow .sq, .mode-card .nv-soc { height: 44px; }
-.mode-card .nv-socrow .sq { width: 44px; font-size: 22px; }
-.mode-card .nv-soc b { font-size: 18px; }
-.mode-card .nv-soc i { min-width: 44px; }
 .veh-btn { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 10px; padding: 0 4px; height: 34px; color: var(--text); font-size: 15px; font-weight: 500; text-align: left; }
 .veh-btn span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .veh-btn svg.i { color: var(--text-2); }
@@ -1040,7 +1035,6 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
         <button class="veh-btn" data-open-veh><svg class="i sm"><use href="#i-car"/></svg><span data-veh-sum></span><svg class="i sm"><use href="#i-chev"/></svg></button>
         <!-- véhicule pas encore confirmé (conso de référence, température, batterie) : ouvre la fiche « Avant de partir » -->
         <button class="veh-chk-hint" data-open-chk hidden><svg class="i sm"><use href="#i-alert"/></svg><span>À confirmer avant de tracer</span><svg class="i sm"><use href="#i-chev"/></svg></button>
-        <div class="nv-socrow"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie au départ" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
       </div>
     </div>
     <div class="results-wrap">
