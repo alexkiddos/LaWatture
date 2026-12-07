@@ -260,8 +260,11 @@ position sur ce tracé, sans requête, sauf les recalculs.
   vitesse mesurée et se corrige en douceur vers la position prédite (pas de retard, jamais de recul ; raccord de
   0,4 s en revenant sur le tracé). Cap de la flèche : celui de la route sous elle, arrondi au passage des virages ;
   la caméra vise un point 100 à 250 m devant et anticipe les virages.
-- **Partie parcourue** : grisée par-dessus le tracé bleu, coupée exactement sous la flèche par un dégradé
-  (`line-gradient`, tronçons de 10 km pour la précision), sans renvoyer de géométrie à chaque image.
+- **Partie parcourue** : elle disparaît. Pendant le guidage, la trace principale est dessinée en tronçons de 10 km :
+  tronçons passés masqués, tronçon en cours coupé exactement sous la flèche par un dégradé transparent → bleu
+  (`line-gradient`), sans renvoyer de géométrie à chaque image. Coupure calée sur la trace principale (aussi après une
+  sortie manquée ou un détour retiré) ; sortie vers une borne prise : la portion contournée par le détour disparaît.
+  Détour vert en cours (vers la borne, puis retour) : raccourci à chaque position.
 - **Bandeau** (comme ABRP, bleu nuit) : pictogramme de la manœuvre (n° de sortie au rond-point), distance,
   cartouche de route (A/N rouge, D jaune, E vert) et nom de la rue ; la consigne suivante glisse à sa place.
   Bande « Puis ↰ » en bas du bandeau si deux manœuvres se suivent de près. Sous le bandeau : pastille batterie
