@@ -148,7 +148,7 @@ Batterie et recharges selon le mode (voir « Modes » plus haut).
 - Modifier une étape, un point de passage ou les options du trajet recalcule les variantes en
   gardant la variante choisie si elle existe encore. « Retour » revient à la fiche « Destinations ».
 
-## Modes : guidage seul, VE, planificateur VE
+## Modes : guidage seul, VE
 
 Choisis sur l'accueil (carte sous les favoris, à la place du choix de véhicule d'ABRP) ou en tête des
 « Options du trajet » ; gardé dans le navigateur (`ve:mode`).
@@ -156,20 +156,44 @@ Choisis sur l'accueil (carte sous les favoris, à la place du choix de véhicule
 | Mode | Ce qui change |
 |---|---|
 | **Guidage** | aucune notion électrique : bornes masquées sur la carte, pas de batterie, pas de bornes sur le trajet |
-| **VE** | batterie prévue à chaque étape, à l'arrivée et à chaque borne de la liste « Bornes sur le trajet » ; alerte « Batterie vide vers le km N » ; les prévisions deviennent négatives (« −12 % », en rouge) quand l'autonomie ne suffit pas ; les recharges sont choisies par l'utilisateur (« + » d'une borne) |
-| **Planificateur** | arrêts de recharge calculés automatiquement, recalculés pendant le guidage |
+| **VE** | batterie prévue à chaque étape, à l'arrivée et à chaque borne de la liste « Bornes sur le trajet » ; alerte « Batterie vide vers le km N » avec **« Ajouter les recharges »** (arrêts proposés) et « Bornes » (choix à la main) ; les prévisions deviennent négatives (« −12 % », en rouge) quand l'autonomie ne suffit pas |
 
-- **Véhicule** (`ve:car`) : batterie utile (kWh), consommation (kWh/100 km), puissance de charge max (kW) ;
-  demandé au premier passage en mode VE ou planificateur. Batterie au départ : barre verte de l'accueil (`ve:navSoc`,
-  même réglage que la pastille batterie du guidage).
-- **Planificateur** : roule tant que la batterie suffit, sinon choisit parmi les bornes rapides (≥ 50 kW, filtres de
+L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) est supprimé : `ve:mode = plan` devient VE.
+
+- **Profils véhicule** (`ve:cars`, comme LaWatture) : un bouton par voiture, « Nouveau » (copie du profil affiché),
+  nom modifiable, suppression en deux appuis (un profil au moins). Chaque profil : batterie utile (kWh), courbe de recharge
+  et le tableau **« Real Energy Consumption »** d'[EV Database](https://ev-database.org/) (Wh/km) : ville,
+  autoroute (110 km/h), mixte, par temps froid (−10 °C, chauffage) et doux (23 °C, sans clim). Demandé au premier
+  passage en mode VE ; l'ancien réglage unique (`ve:car`, kWh/100 km) devient le premier profil.
+  Batterie au départ : barre verte de l'accueil (`ve:navSoc`, même réglage que la pastille batterie du guidage).
+- **Conso de référence calibrée** (comme ABRP) : Wh/km à 110 km/h par temps doux, au départ la ligne « Highway - Mild
+  Weather » d'EV Database ; tout le tableau est multiplié par le rapport référence / valeur EV Database. Pendant le
+  guidage, chaque saisie manuelle du % (4 s après le dernier réglage) compare les % consommés depuis le repère précédent
+  (départ ou saisie précédente ; pas après une recharge supposée) aux % prévus : mesure retenue à partir de 20 km et 5 %,
+  rapport entre 0,5 et 2 ; cumul pondéré par l'énergie avec un a priori de 20 kWh, oubli progressif au-delà de 100 kWh
+  (`cal` du profil). Message « Conso de référence : 163 → 171 Wh/km », prévisions et recharges recalculées. Réglable à
+  la main (− / +) et « Revenir à la valeur EV Database » dans la fiche Véhicule.
+- **Courbe de recharge** (profil, `curve`) : puissance acceptée tous les 10 % (0 à 100 %), relevée sur la courbe
+  [EVKX](https://evkx.net/) ; nuage de points à glisser (ou point touché puis − / +), puissances moyennes 10–80 %, 10–100 %,
+  0–100 % (énergie / temps, comme EVKX) pour comparer. Durée de charge : par tranche de 1 %, la plus faible de la borne et
+  de la courbe, + 3 min. Les anciens profils (puissance max seule) reçoivent une courbe type.
+- **Consommation selon la vitesse** : pour la **température extérieure** réglée dans la fiche Véhicule (`ve:temp`),
+  valeurs interpolées entre froid et doux ; puis Wh/km(v) = A + B·v², courbe qui passe par la valeur ville à 35 km/h
+  et la valeur autoroute à 110 km/h (sous 35 km/h : valeur ville ; au-delà de 110 : la part aérodynamique continue de
+  croître). Vitesse de chaque tronçon = durées GraphHopper, plafonnées par la **vitesse maximale** des options
+  (Libre / 120 / 110 / 100 / 90, `ve:plan.vmax`, aussi envoyée au routage : itinéraire et heures en tiennent compte).
+  Sans durée : valeur mixte ; détours vers les bornes comptés à 50 km/h. Mêmes calculs pour les recharges proposées, la liste
+  des bornes et le guidage (batterie actuelle = dernier niveau réglé − conso des tronçons parcourus).
+- **« Ajouter les recharges »** (fin du choix de l'itinéraire, dans l'alerte batterie du trajet calculé) : une fois, sur la
+  variante choisie, roule tant que la batterie suffit, sinon choisit parmi les bornes rapides (≥ 50 kW, filtres de
   réseaux respectés) à moins de 3 km du tracé et atteignables avec 10 % la plus lointaine, en favorisant 150 kW et plus et
-  les bornes libres ; charge ce qu'il faut pour la suite + 3 %, plafonné selon « Arrêts recharge » (Optimal 80 %,
-  Moins 90 %, Minimum 100 %) ; « Charge à l'arrivée » est le niveau visé à destination. Durée de charge : puissance
-  de la borne plafonnée par la voiture, qui baisse au-delà de 50 puis 80 %.
+  les bornes libres ; charge ce qu'il faut pour la suite + 3 %, plafonné selon « Recharges proposées » des options
+  (Optimal 80 %, Moins 90 %, Minimum 100 %) ; « Charge à l'arrivée » est le niveau visé à destination. Les bornes déjà
+  choisies sont gardées. Les bornes proposées deviennent des recharges ordinaires (détours en trace secondaire, niveau
+  visé gardé, `rt.chSoc`) : rien n'est recalculé ensuite, ni avant ni pendant le guidage.
 - **Recharge dans le trajet planifié** : carte verte dans la frise (heures, % à l'arrivée → % au départ, durée, détour),
-  repère éclair vert sur la carte ; la toucher : « Choisir une autre borne » ou « Retirer » (le planificateur en
-  cherche alors une autre). Les bornes choisies sont gardées d'une variante à l'autre et dans les trajets enregistrés.
+  repère éclair vert sur la carte ; la toucher : « Choisir une autre borne » ou « Retirer ». Les bornes sont gardées
+  d'une variante à l'autre et dans les trajets enregistrés (avec leur niveau visé).
 
 ### Recharges en détour (trace secondaire)
 
@@ -178,8 +202,7 @@ Ajouter une borne ne modifie jamais la trace principale : un détour est calcul�
 vraiment le tracé (sortie calée sur la manœuvre « serrez à droite… »). Il est dessiné en **trace secondaire** (vert,
 pointillé, liseré blanc). Le guidage suit le tracé recomposé (principal → détour → principal) avec les consignes du
 détour ; ajouter une borne pendant le guidage ne recalcule rien d'autre, en retirer une ne fait aucune requête.
-En mode planificateur, changer la batterie pendant le guidage (ou retirer / ajouter une borne) recalcule les recharges
-à venir depuis la position ; à une borne atteinte, la batterie est comptée au niveau prévu (réglable).
+À une borne atteinte, la batterie est comptée au niveau prévu (réglable).
 Sortir du tracé ne recalcule rien : voir « Hors du tracé » dans la section Guidage.
 La projection GPS tient compte du cap : un aller-retour dans la même rue (borne en impasse) n'est pas pris pour un
 contresens.
@@ -234,19 +257,17 @@ position sur ce tracé, sans requête, sauf les recalculs.
 - **Recalcul complet seulement sur demande** : étape ajoutée par recherche, étape retirée, options du trajet changées
   (bandeau « Recalcul de l'itinéraire… », depuis la position, avec le cap). Les bornes restantes sont alors des étapes
   de la nouvelle trace principale.
-- **Détour de recharge commencé** (on roule sur le détour) : figé, ni retiré ni remplacé par le planificateur.
+- **Détour de recharge commencé** (on roule sur le détour) : figé, ne peut plus être retiré.
 - **Sortie vers une borne manquée** (modes VE) : on continue sur la trace principale après la sortie du prochain détour.
   Reconnu dès la 1re ou 2e position (pas de « Hors du tracé ») : le détour est retiré, le guidage continue sur la trace
   principale sans recalcul, et un bandeau propose **« Revenir à la borne »** (1 requête : position → borne → trace
-  principale ~3 km plus loin, temps supplémentaire affiché) ou **« Autre borne »** (planificateur : meilleure borne
-  suivante, avec sa distance et la batterie à l'arrivée ; mode VE : liste des bornes à venir). Le choix par défaut
-  (Options du trajet → « Sortie vers une borne manquée » : Autre borne / Revenir / Demander, `ve:missDef`) est
-  appliqué sans réponse au bout de 15 s (barre de compte à rebours) ; « Autre borne » ne s'applique seul qu'en mode
-  planificateur, et devient « Revenir » si aucune autre borne n'est atteignable.
+  principale ~3 km plus loin, temps supplémentaire affiché) ou **« Autre borne »** (liste des bornes à venir).
+  Choix par défaut (Options du trajet → « Sortie vers une borne manquée » : Autre borne / Revenir / Demander,
+  `ve:missDef`) : « Revenir » est appliqué sans réponse au bout de 15 s (barre de compte à rebours).
 - **Batterie** (modes VE, comme ABRP) : pastille du niveau actuel sous le bandeau ; la toucher ouvre « Batterie du véhicule »
   (−, barre verte à glisser, +). Panneau replié : prochain arrêt avec la batterie prévue à son arrivée (et le niveau
   visé pour une recharge) ; déplié : « N arrêts », arrivée (heure avec les temps de charge, batterie prévue), même barre.
-  Consommation : profil du véhicule (`ve:car`) ; le niveau baisse avec la distance roulée ; dernier niveau réglé gardé (`ve:navSoc`).
+  Consommation : profil du véhicule actif, selon la vitesse de chaque tronçon parcouru (voir « Modes ») ; dernier niveau réglé gardé (`ve:navSoc`).
 - **Consigne suivante** : si la manœuvre d'après est à moins de 150 m, bande « Puis ↰ rue … à 80 m » en bas du bandeau.
 - **Étapes** : « Étape atteinte » à 30 m ; **arrivée** : bandeau vert, « Terminer ». Écran maintenu allumé (`wakeLock`).
 - **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé.

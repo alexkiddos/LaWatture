@@ -263,7 +263,10 @@
     if (o.eviterPeages) priority.push({ if: 'toll == ALL', multiply_by: '0.1' });
     if (o.eviterAutoroutes) priority.push({ if: 'road_class == MOTORWAY', multiply_by: '0.1' });
     if (o.eviterFerries) priority.push({ if: 'road_environment == FERRY', multiply_by: '0' });
-    if (priority.length) p.custom_model = { priority };
+    const cm = {};
+    if (priority.length) cm.priority = priority;
+    if (o.limite > 0) cm.speed = [{ if: 'true', limit_to: String(o.limite) }];   // vitesse maximale des options
+    if (cm.priority || cm.speed) p.custom_model = cm;
     const post = async q => { const r = await fetch(GH + '/route', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) });
       let d = {}; try { d = await r.json(); } catch (e) {} return { ok: r.ok && d.paths?.length, d }; };
     // cap au départ : évite le demi-tour (le serveur peut refuser les caps : on réessaie sans)
