@@ -89,6 +89,9 @@ servent qu'au calcul complet de « Planifier ».
 - **Fiche « Destinations »** (façon ABRP) : ouverte par un résultat de recherche, Domicile / Travail
   ou les boutons Itinéraire. Départ : ma position si elle est en France, sinon le domicile.
   « + Ajouter une étape », « Inverser », « Planifier » (calcul complet avec les variantes, voir plus bas).
+  Trois lieux ou plus : **poignée ⠿** sur chaque ligne, glisser pour changer l'ordre (la ligne suit le doigt, les autres
+  se décalent) ; au lâcher, le trajet est recalculé (les points de passage ajoutés en glissant le tracé sont retirés).
+  Échec du calcul : un second essai automatique, puis le message donne la cause (réponse du serveur, erreur de l'appli).
 - **Tracé estimé** fin, bleu clair, avec son étiquette.
 - **Repères** (comme ABRP) : même bulle blanche pour le départ (flèche bleue), les étapes (repère noir)
   et l'arrivée (drapeau noir).
