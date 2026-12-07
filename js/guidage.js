@@ -309,8 +309,8 @@
       if (S.o.simPath && !this.alt) this.alt = prepare(S.o.simPath, []);
       const R = this.alt || S.R; if (!R) return;
       if (S.rerouted) { this.s = 0; this.base = null; this.off = 0; S.rerouted = false; this.alt = null; S.o.simPath = null; }
-      // à une borne (arrêt en cours) : la voiture attend « Je repars », immobile
-      if (S.hold) { const P = pointAt(R, this.s); S.fix({ lon: P.ll[0], lat: P.ll[1], acc: 5, speed: 0, heading: P.brg, t: Date.now(), sim: true }); return; }
+      // à une borne (arrêt en cours) : la voiture attend « Je repars », immobile ; idem en pause (pastille « Simulation »)
+      if (S.hold || this.paused) { const P = pointAt(R, this.s); S.fix({ lon: P.ll[0], lat: P.ll[1], acc: 5, speed: 0, heading: P.brg, t: Date.now(), sim: true }); return; }
       const P = pointAt(R, this.s), Q = pointAt(R, Math.min(R.total, this.s + 50));
       const v = clamp((Q.t - P.t) > 0 ? 50 / (Q.t - P.t) : 14, 4, 37);
       let ll = P.ll, h = P.brg;

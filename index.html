@@ -696,7 +696,11 @@ body.nv-on .recenter { left: 104px; }
 .nv-soc.drag i { transition: none; }
 .nv-soc b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; font-weight: 600; color: #0f3311; pointer-events: none; }
 #sheetNavBat .nv-socrow { margin: 4px 0 6px; }
-.nv-simtag { font-size: 13px; color: var(--text-2); }
+.nv-simtag { font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 5px; }
+.nv-simtag svg { width: 14px; height: 14px; }
+.nv-simtag.paused { background: #e3ecff; color: #1a4fb0; }
+#sheetSim .seg { flex-wrap: wrap; }
+#sheetSim .opt-note { margin-top: 10px; }
 .nv-simtag.fast { background: #fff3c4; color: #6b4e00; }
 .nv-fab { position: fixed; z-index: 6; right: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); display: flex; flex-direction: column; gap: 10px; transition: opacity .25s; }
 .nv-fab.hidden, body.nv-exp .nv-fab, body.nv-exp #nvRecenter { opacity: 0; pointer-events: none; }
@@ -1422,6 +1426,17 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     <button class="link-btn" id="btnChkProfile">Modifier le profil</button>
   </div>
 </section>
+<!-- simulation (?sim=…) : vitesse de la voiture simulée, pause -->
+<section class="sheet hidden ov-sheet" id="sheetSim">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Simulation</h2>
+    <button class="sq-btn" id="btnSimX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="section-title" style="margin-top:4px">Vitesse</div>
+  <div class="seg" id="segSim"><button data-v="1">×1</button><button data-v="2">×2</button><button data-v="5">×5</button><button data-v="10">×10</button></div>
+  <div class="seg" id="segSimAuto" style="margin-top:8px"><button data-v="auto20">Auto ×20</button><button data-v="auto40">Auto ×40</button></div>
+  <div class="opt-note">Auto : vitesse réelle autour des manœuvres (les ~25 s avant), accélérée ailleurs.</div>
+  <button class="wide-btn" id="btnSimPause"></button>
+</section>
 <!-- arrêt de recharge (trajet planifié ou guidage) -->
 <section class="sheet hidden ov-sheet" id="sheetCharge">
   <div class="handle-zone"><div class="handle"></div></div>
@@ -1446,7 +1461,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   </div>
   <div class="nv-pills">
     <button class="nv-pill nv-bat" id="nvBat" aria-label="Batterie du véhicule"></button>
-    <div class="nv-pill nv-simtag" id="nvSimTag" hidden></div>
+    <button class="nv-pill nv-simtag" id="nvSimTag" hidden aria-label="Vitesse de simulation"></button>
     <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
   </div>
 </div>
@@ -4757,8 +4772,14 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     $('#nvBat').innerHTML = batHtml(socNow(), true);
     $('#nvGps').hidden = !st.gpsWeak || st.arrived || !!nav.at;      // à la borne : à l'arrêt, sans importance
     $('#nvSpeed').hidden = !!st.arrived;
-    $('#nvSimTag').hidden = !SIM || st.arrived; $('#nvSimTag').textContent = `Simulation ×${st.sim || 1}`;
-    $('#nvSimTag').classList.toggle('fast', st.sim > 1);
+    $('#nvSimTag').hidden = !SIM || st.arrived;
+    if (SIM) {
+      const sm = nav.S.sim, paused = !!sm?.paused, wait = !paused && !!nav.at;
+      const h = `<svg viewBox="0 0 24 24" fill="currentColor">${paused || wait ? '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>' : '<path d="M7 5v14l12-7z"/>'}</svg>`
+        + (paused ? 'Simulation en pause' : wait ? 'Pause : à la borne' : `Simulation ×${st.sim || 1}${sm && typeof sm.f === 'object' ? ' · auto' : ''}`);
+      if ($('#nvSimTag').innerHTML !== h) $('#nvSimTag').innerHTML = h;
+      $('#nvSimTag').classList.toggle('fast', !paused && !wait && st.sim > 1); $('#nvSimTag').classList.toggle('paused', paused || wait);
+    }
   }
   const stopIcon = (q, k) => q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : `<span class="nv-num">${k}</span>`;
   function renderNavSheet() {
@@ -4859,6 +4880,23 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   });
   $('#nvOpts').addEventListener('click', () => openSheet('options'));
   nvBan.addEventListener('click', e => { if (e.target.closest('[data-join]')) navRejoin(); });
+  // ----- Simulation : vitesse et pause (pastille « Simulation ») -----
+  const simKey = f => typeof f === 'object' ? 'auto' + f.fast : String(f);
+  function renderSim() {
+    const sm = nav?.S.sim; if (!sm) return;
+    const k = simKey(sm.f);
+    [$('#segSim'), $('#segSimAuto')].forEach(g => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === k)));
+    $('#btnSimPause').textContent = sm.paused ? 'Reprendre' : 'Mettre en pause';
+  }
+  $('#nvSimTag').addEventListener('click', () => { if (!nav?.S.sim) return; renderSim(); openOv('sheetSim'); });
+  $('#btnSimX').addEventListener('click', closeOv);
+  for (const g of ['#segSim', '#segSimAuto']) $(g).addEventListener('click', e => {
+    const b = e.target.closest('button'), sm = nav?.S.sim; if (!b || !sm) return;
+    const v = b.dataset.v;
+    sm.f = /^auto/.test(v) ? { auto: true, fast: +v.slice(4) } : +v; sm.step_ = null; sm.paused = false;
+    renderSim(); renderBanner(); setTimeout(closeOv, 200);
+  });
+  $('#btnSimPause').addEventListener('click', () => { const sm = nav?.S.sim; if (!sm) return; sm.paused = !sm.paused; renderSim(); renderBanner(); setTimeout(closeOv, 200); });
   $('#nvSimOff').addEventListener('click', () => { nav?.S.sim?.offRoad(); setNavExpanded(false); toast('Simulation : la voiture quitte le trajet'); });
   $('#nvEnd').addEventListener('click', stopNav);
   $('#nvDone').addEventListener('click', stopNav);
