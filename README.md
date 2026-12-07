@@ -192,8 +192,11 @@ L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) es
   choisies sont gardées. Les bornes proposées deviennent des recharges ordinaires (détours en trace secondaire, niveau
   visé gardé, `rt.chSoc`) : rien n'est recalculé ensuite, ni avant ni pendant le guidage.
 - **Recharge dans le trajet planifié** : carte verte dans la frise (heures, % à l'arrivée → % au départ, durée, détour),
-  repère éclair vert sur la carte ; la toucher : « Choisir une autre borne » ou « Retirer ». Les bornes sont gardées
-  d'une variante à l'autre et dans les trajets enregistrés (avec leur niveau visé).
+  repère éclair vert sur la carte ; la toucher : niveau visé au départ réglable (− / + par 5 %, 20 à 100 %), « Choisir une
+  autre borne » (liste des bornes du trajet triée par distance à la recharge ; « + » la remplace en gardant le niveau visé,
+  fermer la liste la garde) ou « Retirer ». Même fiche pendant le guidage. Dans la frise, le tronçon est coupé à chaque
+  recharge (temps et distance avant / après). Les bornes sont gardées d'une variante à l'autre et dans les trajets
+  enregistrés (avec leur niveau visé).
 
 ### Recharges en détour (trace secondaire)
 
