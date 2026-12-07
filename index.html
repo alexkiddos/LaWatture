@@ -4592,7 +4592,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       clearTimeout(calT); if (auto) nav.calA = null; else calT = setTimeout(calCheck, 4000);
     }
     renderSoc();
-    if (nav) { $('#nvBat').innerHTML = batHtml(socNow(), true); if (nav.at) renderBanner(); renderNavSheet(); if (!$('#sheetNavStops').classList.contains('hidden')) renderNavStops(); }
+    if (nav) { $('#nvBat').innerHTML = batHtml(socNow(), true); if (nav.at) { renderBanner(); chkHint(); } renderNavSheet(); if (!$('#sheetNavStops').classList.contains('hidden')) renderNavStops(); }
     if (!quiet) evChanged();
   }
   let calT = 0;
@@ -4658,8 +4658,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       // à la borne : niveau à atteindre pour l'arrêt suivant (recharge ou arrivée), bouton de départ
       const T = chgTarget();
       h = `<div class="nv-icw">${appIc('bolt')}</div>
-        <div class="nv-txt"><div class="nv-dist sm">${T.ok ? 'Recharge facultative' : `Recharge jusqu'à ${T.t} %`}</div>
-        <div class="nv-road"><span>${T.ok ? `${Math.round(socNow())} % suffisent pour ${esc(T.name)}` : T.need > 100 ? `insuffisant pour ${esc(T.name)} : autre recharge à prévoir` : `pour atteindre ${esc(T.name)}`}</span></div></div>
+        <div class="nv-txt"><div class="nv-dist sm">${T.ok ? 'Recharge suffisante' : `Recharge jusqu'à ${T.t} %`}</div>
+        <div class="nv-road"><span>${T.ok ? `${pct(T.at)} prévus à ${esc(T.name)}` : T.need > 100 ? `insuffisant pour ${esc(T.name)} : autre recharge à prévoir` : `pour atteindre ${esc(T.name)}`}</span></div></div>
         <button class="nv-join" data-depart>Je<br>repars</button>`;
     } else if (M) {
       h = `<div class="nv-icw">${appIc('alert')}</div>
@@ -4701,7 +4701,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       $('#nvThenD').textContent = 'à ' + GD.fmtDist(Math.max(0, a.d - st.x.d));
     }
     $('#nvBat').innerHTML = batHtml(socNow(), true);
-    $('#nvGps').hidden = !st.gpsWeak || st.arrived;
+    $('#nvGps').hidden = !st.gpsWeak || st.arrived || !!nav.at;      // à la borne : à l'arrêt, sans importance
     $('#nvSpeed').hidden = !!st.arrived;
     $('#nvSimTag').hidden = !SIM || st.arrived; $('#nvSimTag').textContent = `Simulation ×${st.sim || 1}`;
     $('#nvSimTag').classList.toggle('fast', st.sim > 1);
@@ -5491,7 +5491,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const S = nav.S, q = S.remainingStops()[0], d0 = nav.at?.d ?? S.sFix;
     if (!q) return { t: 80, need: 0, name: '' };
     const need = pctR(S.R, d0, q.d) + (q.charge ? RESERVE : saved.soc) + 3;
-    return { t: Math.min(100, Math.ceil(need)), need, name: q.name, ok: socNow() >= Math.ceil(need) };
+    return { t: Math.min(100, Math.ceil(need)), need, name: q.name, ok: socNow() >= Math.ceil(need), at: socNow() - pctR(S.R, d0, q.d) };
   }
   function batSheet(title, hint) {
     $('#nvBatT').textContent = title || 'Batterie du véhicule';
@@ -5499,15 +5499,22 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     renderSoc(); openOv('sheetNavBat');
   }
   $('#nvBat').addEventListener('click', () => batSheet());
+  // fiche batterie à la borne : objectif et niveau prévu à l'arrêt suivant, mis à jour à chaque saisie
+  function chkHint() {
+    if (!nav?.at || $('#sheetNavBat').classList.contains('hidden') || $('#nvBatT').textContent !== 'Batterie à la borne') return;
+    const T = chgTarget();
+    $('#nvBatHint').textContent = T.ok ? `Recharge suffisante pour atteindre ${T.name} : ${pct(T.at)} prévus.`
+      : `Objectif : ${T.t} % pour atteindre ${T.name} (${pct(T.at)} prévus avec le niveau actuel).`;
+  }
   function navArrive(q) {
     const S = nav.S, r = S.R.stops.find(x => x.sid === q.sid);
     nav.at = { sid: q.sid, name: q.name, lon: q.lon, lat: q.lat, d: r ? r.d : S.sFix };
     if (nav.dets.some(x => x.stop.sid === q.sid)) { nav.ph[q.sid] = 'at'; navDetLines(); }
     S.hold = true;                                          // à l'arrêt : ni annonces ni « Hors du tracé » (parking)
     const T = chgTarget();
-    GD.voice.say(T.ok ? 'Vous êtes arrivé à la borne' : `Vous êtes arrivé à la borne. Rechargez jusqu'à ${T.t} %`, true);
+    GD.voice.say(T.ok ? 'Vous êtes arrivé à la borne. Recharge suffisante' : `Vous êtes arrivé à la borne. Rechargez jusqu'à ${T.t} %`, true);
     navMarkers(); renderBanner(); renderNavSheet();
-    batSheet('Batterie à l\'arrivée', `${q.name} : indiquez le niveau actuel. Objectif : ${T.t} % pour atteindre ${T.name}.`);
+    batSheet('Batterie à la borne', ' '); chkHint();
   }
   function navDepart(auto) {
     const A = nav?.at; if (!A) return;

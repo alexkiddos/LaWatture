@@ -287,8 +287,10 @@ position sur ce tracé, sans requête, sauf les recalculs.
   plus de 40 m de la trace principale) : **trait plein vert jusqu'à la borne**, la partie retour est masquée.
   **À la borne** (étape atteinte) : la zone de manœuvre devient verte, **« Recharge jusqu'à X % pour atteindre … »**
   (consommation jusqu'à l'arrêt suivant + réserve : 10 % avant une recharge, « Charge à l'arrivée » avant l'arrivée,
-  + 3 % ; « Recharge facultative » si le niveau actuel suffit), avec le bouton **« Je repars »** ; la fiche batterie
-  s'ouvre (« Batterie à l'arrivée ») pour saisir le niveau actuel (saisie utile au calibrage de la conso). Ni annonces
+  + 3 %), avec le bouton **« Je repars »** ; la fiche batterie s'ouvre (« Batterie à la borne ») pour saisir le niveau
+  actuel, à mettre à jour pendant la charge (saisie utile au calibrage de la conso) : à chaque saisie, le % prévu à
+  l'arrêt suivant (panneau du bas, fiche) est recalculé, et dès que le niveau suffit le bandeau devient **« Recharge
+  suffisante · 32 % prévus à … »**. Ni annonces
   ni « Hors du tracé » pendant l'arrêt (manœuvres de parking). **« Je repars »** : batterie comptée au niveau visé
   (au moins le niveau saisi), fiche « Batterie au départ » pour l'ajuster, **retour vers la trace principale en trait
   plein vert** ; il disparaît une fois la trace principale rejointe. Départ aussi reconnu sans le bouton (plus de
