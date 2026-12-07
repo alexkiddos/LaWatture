@@ -188,6 +188,12 @@ svg.i.sm { width: 18px; height: 18px; }
 #sheetHome.searching .chip { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 8px; }
 #sheetHome.searching .chip svg { flex: none; }
 #sheetHome.searching [data-place="saved"] { display: none; }
+/* position basse de l'accueil (classe collapsed : il ne reste que le champ de recherche, la carte se libère) :
+   glisser la feuille vers le bas / le haut, ou toucher la poignée */
+#sheetHome:not(.searching) { touch-action: none; }
+#sheetHome:not(.searching) .chips { touch-action: pan-x; }
+#sheetHome:not(.searching) .handle-zone { cursor: grab; }
+#sheetHome.dragging { transition: none; }
 /* mode « choisir une adresse » (pour un favori) : pas de puces ni de titre « Destinations… » */
 #sheetHome.picking .chips, #sheetHome.picking .saved-title { display: none !important; }
 .result b { display: block; font-weight: 500; }
@@ -2314,10 +2320,45 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   }, true);
   $('#scrim').addEventListener('click', e => { if ($('#scrim').classList.contains('ov')) { e.stopImmediatePropagation(); closeOv(); } }, true);
   $('#scrim').addEventListener('click', closeAll);
-  $('[data-toggle]').addEventListener('click', () => {
-    if (sheets.home.classList.contains('searching')) return exitSearch();
-    sheets.home.classList.toggle('collapsed'); syncPad();
-  });
+  // ----- Accueil : position haute / position basse -----
+  // Position basse (classe collapsed) : seul le champ de recherche reste, pour laisser la place à la carte.
+  // Glisser la feuille vers le bas l'y range, vers le haut la redéploie ; un simple toucher sur la poignée bascule.
+  {
+    const sheet = sheets.home; let drag = null, noClick = false;
+    const setLow = on => { sheet.classList.toggle('collapsed', on); syncPad(); };
+    sheet.addEventListener('pointerdown', e => {
+      noClick = false;
+      if (e.button > 0 || sheet.classList.contains('searching')) return;
+      if (e.target.closest('input, button, [data-soc-track], .chips')) return;
+      drag = { y: e.clientY, dy: 0, id: e.pointerId };
+    });
+    // suivi sur toute la page : à la souris, le pointeur sort vite de la feuille (pas de capture implicite)
+    addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.dy = e.clientY - drag.y;
+      if (!sheet.classList.contains('dragging')) {
+        if (Math.abs(drag.dy) < 6) return;
+        sheet.classList.add('dragging'); noClick = true;
+      }
+      const low = sheet.classList.contains('collapsed');            // la feuille suit le doigt (freinée en butée)
+      const max = low ? 24 : sheet.offsetHeight - 80;
+      sheet.style.transform = `translateY(${Math.max(low ? -40 : -24, Math.min(max, low && drag.dy > 0 ? drag.dy / 4 : drag.dy))}px)`;
+    });
+    const up = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dy = drag.dy, moved = sheet.classList.contains('dragging'); drag = null;
+      sheet.classList.remove('dragging'); sheet.style.transform = '';
+      if (!moved || e.type === 'pointercancel') return;
+      if (dy > 40) setLow(true); else if (dy < -30) setLow(false);
+    };
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    // après un glissement, pas de clic (il ouvrirait la recherche via le libellé du champ)
+    sheet.addEventListener('click', e => { if (noClick) { noClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
+    $('[data-toggle]').addEventListener('click', () => {
+      if (sheet.classList.contains('searching')) return exitSearch();
+      setLow(!sheet.classList.contains('collapsed'));
+    });
+  }
   $('#btnChargers').addEventListener('click', () => { const was = current === 'chargers' && !chMode; chMode = null; was ? closeAll() : openSheet('chargers'); });
   $('#btnOptions').addEventListener('click', () => openSheet('options'));
   $('#btnMenu').addEventListener('click', () => $('#menu').classList.toggle('hidden'));
