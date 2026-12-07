@@ -522,6 +522,32 @@ svg.i.sm { width: 18px; height: 18px; }
 .pl-tag { font-size: 13px; font-weight: 500; color: #9a5b00; background: #fff1d6; padding: 3px 9px; border-radius: 999px; }
 [data-theme="night"] .pl-tag { color: #ffd08a; background: #4a3a1c; }
 .pl-tag.ok { color: var(--text-2); background: var(--btn); }
+/* péages : portions payantes (contour orange sur la carte, bloc dans la fiche dépliée) */
+.rt-toll-tag { background: #fff1d6; color: #7a4a00; border: 1.5px solid #e8901a; border-radius: 999px; padding: 3px 9px; font-size: 12.5px; font-weight: 600;
+  box-shadow: var(--map-shadow); cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rt-toll-tag.sel { background: #e8901a; color: #fff; }
+[data-theme="night"] .rt-toll-tag { background: #1d1f1f; color: #ffd08a; border-color: #f2a93b; }
+[data-theme="night"] .rt-toll-tag.sel { background: #f2a93b; color: #2a1d00; }
+.pl-toll { background: var(--card); border-radius: 16px; padding: 14px 16px 10px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pl-toll .pt-h { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.pl-toll .pt-h .i { color: #c77700; }
+[data-theme="night"] .pl-toll .pt-h .i, [data-theme="night"] .pl-toll .pt-h b { color: #ffd08a; }
+.pl-toll .pt-h span { flex: 1; }
+.pl-toll .pt-h b { font-size: 18px; color: #9a5b00; font-variant-numeric: tabular-nums; }
+.pl-toll .pt-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.pl-toll .pt-bar i { background: var(--btn); }
+.pl-toll .pt-bar i.on { background: #f2a93b; }
+.pl-toll .pt-ax { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-2); }
+.pl-toll .pt-ax span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-toll .pt-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; text-align: left; width: 100%; }
+.pl-toll .pt-row .dot { width: 8px; height: 8px; border-radius: 50%; background: #f2a93b; flex: none; }
+.pl-toll .pt-row .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 15px; }
+.pl-toll .pt-row .nm small { font-size: 12.5px; color: var(--text-2); }
+.pl-toll .pt-row b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.pl-toll .pt-row.sel .nm > span:first-child { font-weight: 600; }
+.pl-toll .pt-note { font-size: 12px; color: var(--text-3); }
+.tl-leg .toll { color: #9a5b00; }
+[data-theme="night"] .tl-leg .toll { color: #ffd08a; }
 /* carrousel : une carte par variante, on glisse pour changer (aimanté) */
 .pl-car { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -18px; padding: 0 18px; scroll-padding: 0 18px;
   scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -1281,6 +1307,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       <div class="pl-scroll">
         <div id="plSum"></div>
         <div id="plWarn"></div>
+        <div id="plToll"></div>
         <div class="tl" id="plTl"></div>
       </div>
       <div class="pl-act">
@@ -1481,6 +1508,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5"/></symbol>
   <symbol id="i-toll" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5M4 4l16 16"/></symbol>
   <symbol id="i-highway" viewBox="0 0 24 24"><path d="M5 3v18M19 3v18M12 4v3M12 10.5v3M12 17v3"/></symbol>
   <symbol id="i-ship" viewBox="0 0 24 24"><path d="M3 18c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0M5 15l-1-4h16l-1 4M7 11V7h10v4M10 7V4h4v3"/></symbol>
@@ -3189,11 +3217,14 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     // recharges (modes VE) : la trace principale ne change pas, chaque borne est rejointe par une mini trace secondaire
     const V = P && !P.busy && !rtDrag && !oldLegs && mainLegs && isEV() ? P.vars[P.sel] : null;
     const dets = V ? (V.ch || []).filter(c => c.det).map(c => line(c.det.geo, 'det')) : [];
-    rtData = FC([...alts, oldLegs && line(geom(oldLegs), 'old'), mainLegs && line(geom(mainLegs), 'main'), ...dets].filter(Boolean));
+    const T = P && !P.busy && !rtDrag && !oldLegs && mainLegs ? P.vars[P.sel] : null, cs = T?.path?.points?.coordinates;
+    const tolls = T && cs ? tollParts(T).map((x, k) => line(cs.slice(x.a, x.b + 1), 'toll', P.tollSel === k ? 1 : 0)) : [];
+    rtData = FC([...alts, oldLegs && line(geom(oldLegs), 'old'), ...tolls, mainLegs && line(geom(mainLegs), 'main'), ...dets].filter(Boolean));
     map.getSource('rt')?.setData(rtData);
     lineStyle(); syncPeek();
     placeLabel(mainLegs && !oldLegs ? geom(mainLegs) : null);
     placeAltTags(alts.length ? mainLegs : null);
+    placeTollTags(T);
   }
   map.on('style.load', () => {
     const night = mode() === 'night';
@@ -3208,6 +3239,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     lay('rt-done', 'rt', ['==', ['get', 'k'], 'done'], { 'line-color': night ? '#6b7375' : '#9aa3a5', 'line-width': w(4.5, 8) });   // guidage : partie parcourue
     lay('rt-old', 'rt', ['==', ['get', 'k'], 'old'], { 'line-color': night ? '#9aa3a5' : '#7b8485', 'line-width': w(2.5, 4), 'line-dasharray': [1.5, 1.6] });
     lay('rt-casing', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(5, 8), 'line-opacity': .9 });
+    // portions à péage : contour orange (plus large, plus clair à la portion choisie) sous le trait bleu
+    lay('rt-toll', 'rt', ['==', ['get', 'k'], 'toll'], { 'line-color': ['case', ['==', ['get', 'v'], 1], night ? '#ffd08a' : '#f5b04a', night ? '#f2a93b' : '#e8901a'],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['==', ['get', 'v'], 1], 9, 7], 13, ['case', ['==', ['get', 'v'], 1], 14, 11]] });
     lay('rt-line', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#7fb2ff' : '#5b9cf2', 'line-width': w(3, 5) });
     // détour vers une borne : trace secondaire, plus fine et pointillée, sur un liseré blanc
     lay('rt-det-casing', 'rt', ['==', ['get', 'k'], 'det'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(4.5, 7.5), 'line-opacity': .9 });
@@ -3781,11 +3815,94 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // choisir une variante : tracé, bulles, carrousel, frise, liste des bornes
   function applyVar(k, { fit = false, scroll = true } = {}) {
     const P = rt?.plan; if (!P || !P.vars[k]) return;
-    P.sel = k; rt.legs = P.vars[k].legs.slice(); chargesAll();
+    P.sel = k; P.tollSel = null; rt.legs = P.vars[k].legs.slice(); chargesAll();
     setLines(rt.legs); placePoints(); renderPlan({ scroll }); updateRouteChargers();
     if (fit) fitRoute(); else if (!sheets.route.classList.contains('expanded') && !routeVisible()) fitRoute();
     if (current === 'chargers' && chMode?.route) renderCards();
   }
+
+  // ----- Péages : portions payantes du tracé choisi et estimation du prix -----
+  // GraphHopper indique seulement si chaque tronçon est payant (details.toll). Prix estimé = km × tarif moyen au km de la
+  // société d'autoroute (voiture, classe 1, ordre de grandeur 2026), choisie d'après le numéro d'autoroute le plus présent
+  // sur la portion (details.street_ref). Affiché « ≈ », arrondi à l'euro supérieur. À remplacer par les tarifs exacts
+  // entrée → sortie quand une source couvrira toutes les sociétés (data.gouv : APRR seul pour l'instant).
+  const TOLL_RATE = {};
+  [[.095, 'A5 A6 A19 A31 A36 A39 A40 A42 A71 A77'], [.12, 'A41 A43 A48 A49 A51'], [.095, 'A7 A9 A20 A54 A61 A62 A63 A64 A66 A68 A72 A83 A87 A89'],
+   [.12, 'A8 A50 A52 A57'], [.11, 'A10 A11 A28 A81 A85'], [.10, 'A1 A2 A4 A16 A26 A29'], [.13, 'A13 A14'], [.17, 'A65'], [.15, 'A88 A150']]
+    .forEach(([r, l]) => l.split(' ').forEach(a => { TOLL_RATE[a] = r; }));
+  const TOLL_DEF = .105;
+  const tollRate = ref => { const m = /\bA\s?(\d+)/.exec(ref || ''); return (m && TOLL_RATE['A' + m[1]]) || TOLL_DEF; };
+  const eurUp = x => Math.max(1, Math.ceil(x - 1e-6)) + ' €';
+  // portions payantes : tronçons « toll » contigus (trous de moins de 3 km comblés), au moins 1 km
+  function tollParts(v) {
+    if (v.tolls) return v.tolls;
+    const p = v.path, R = vR(v), N = R.n - 1, refs = p?.details?.street_ref || [], parts = [];
+    const segs = (p?.details?.toll || []).filter(([, , x]) => x && !/^no$/i.test(x)).map(([a, b]) => [Math.min(a, N), Math.min(b, N)]).sort((x, y) => x[0] - y[0]);
+    for (const [a, b] of segs) { const l = parts[parts.length - 1]; if (l && R.cum[a] - R.cum[l.b] < 3000) l.b = Math.max(l.b, b); else parts.push({ a, b }); }
+    v.tolls = parts.map(x => ({ ...x, da: R.cum[x.a], db: R.cum[x.b] })).filter(x => x.db - x.da > 1000).map(x => {
+      const w = new Map();
+      for (const [a, b, r] of refs) {
+        const lo = Math.max(a, x.a), hi = Math.min(b, x.b); if (!r || hi <= lo) continue;
+        const k = String(r).split(/[;,]/)[0].trim(); w.set(k, (w.get(k) || 0) + R.cum[Math.min(hi, N)] - R.cum[Math.min(lo, N)]);
+      }
+      const ref = [...w].sort((m, n) => n[1] - m[1])[0]?.[0] || '', km = (x.db - x.da) / 1000;
+      return { ...x, ref, km, eur: km * tollRate(ref), ll: GD.pointAt(R, (x.da + x.db) / 2).ll, from: null, to: null };
+    });
+    return v.tolls;
+  }
+  const tollSum = v => tollParts(v).reduce((t, x) => t + x.eur, 0);
+  const tollKm = (v, a, b) => tollParts(v).reduce((t, x) => t + Math.max(0, Math.min(b, x.db) - Math.max(a, x.da)), 0);
+  // noms des entrées / sorties (géocodage inverse, une fois par portion), pour la liste de la fiche
+  function tollNames(v) {
+    const R = vR(v), city = async d => { const ll = GD.pointAt(R, d).ll; const g = await revGeo(ll[0], ll[1]); return (g?.label || '').split(',').slice(-2, -1)[0]?.replace(/^\s*\d{5}\s*/, '').trim() || g?.name || ''; };
+    tollParts(v).forEach(x => {
+      if (x.from !== null) return;
+      x.from = ''; x.to = '';
+      Promise.all([city(x.da), city(x.db)]).then(([f, t]) => { x.from = f; x.to = t; if (rt?.plan?.vars?.[rt.plan.sel] === v) renderToll(); }).catch(() => {});
+    });
+  }
+  let tollTags = [];
+  function placeTollTags(v) {
+    tollTags.forEach(m => m.remove()); tollTags = [];
+    if (!v) return;
+    tollParts(v).forEach((x, k) => {
+      if (x.km < 3) return;
+      const el = document.createElement('div'); el.className = 'rt-toll-tag' + (rt.plan.tollSel === k ? ' sel' : '');
+      el.textContent = eurUp(x.eur);
+      el.addEventListener('click', e => { e.stopPropagation(); selectToll(k, true); });
+      tollTags.push(new maplibregl.Marker({ element: el }).setLngLat(x.ll).addTo(map));
+    });
+  }
+  // une portion choisie (bulle ou ligne de la liste) : mise en avant, carte cadrée dessus ; re-toucher la désélectionne
+  function selectToll(k, fromMap = false) {
+    const P = rt?.plan; if (!P) return;
+    P.tollSel = P.tollSel === k ? null : k;
+    setLines(rt.legs); renderToll();
+    const v = P.vars[P.sel], x = tollParts(v)[k], cs = v.path?.points?.coordinates;
+    if (P.tollSel != null && x && cs) {
+      const seg = cs.slice(x.a, x.b + 1), b = seg.reduce((B, c) => B.extend(c), new maplibregl.LngLatBounds(seg[0], seg[0]));
+      map.fitBounds(b, { padding: { top: 90, left: 50, right: 50, bottom: (sheets.route.offsetHeight || 300) + 30 }, duration: 600, maxZoom: 12 });
+      if (fromMap) toast(`${x.ref || 'Péage'} · ${Math.round(x.km)} km · ≈ ${eurUp(x.eur)}`);
+    }
+  }
+  function renderToll() {
+    const P = rt?.plan, v = P?.vars?.[P.sel], el = $('#plToll'); if (!el) return;
+    const parts = v && !P.busy ? tollParts(v) : [];
+    if (!parts.length) { el.innerHTML = ''; return; }
+    tollNames(v);
+    const tot = v.dist || vR(v).total, paid = parts.reduce((t, x) => t + x.km, 0);
+    let bar = '', pos = 0;
+    for (const x of parts) { if (x.da > pos) bar += `<i style="flex:${x.da - pos}"></i>`; bar += `<i class="on" style="flex:${x.db - x.da}"></i>`; pos = x.db; }
+    if (pos < tot) bar += `<i style="flex:${tot - pos}"></i>`;
+    const nm = x => [x.ref, x.from && x.to && x.from !== x.to ? `${x.from} → ${x.to}` : `km ${Math.round(x.da / 1000)} → ${Math.round(x.db / 1000)}`].filter(Boolean).join(' · ');
+    el.innerHTML = `<section class="pl-toll" aria-label="Péages du trajet">
+      <div class="pt-h"><svg class="i"><use href="#i-coin"/></svg><span>Péages</span><b>≈ ${eurUp(tollSum(v))}</b></div>
+      <div class="pt-bar" role="img" aria-label="${Math.round(paid)} km à péage sur ${Math.round(tot / 1000)} km">${bar}</div>
+      <div class="pt-ax"><span>${esc(rt.pts[0]?.name || 'Départ')}</span><span>${Math.round(paid)} km payants sur ${Math.round(tot / 1000)}</span><span>${esc(rt.pts[rt.pts.length - 1]?.name || 'Arrivée')}</span></div>
+      ${parts.map((x, k) => `<button class="pt-row${P.tollSel === k ? ' sel' : ''}" data-toll="${k}"><span class="dot"></span><span class="nm"><span>${esc(nm(x))}</span><small>${Math.round(x.km)} km</small></span><b>≈ ${eurUp(x.eur)}</b></button>`).join('')}
+      <div class="pt-note">Voiture (classe 1) · estimation d'après la distance, le tarif exact est affiché au péage</div></section>`;
+  }
+  $('#plToll').addEventListener('click', e => { const b = e.target.closest('[data-toll]'); if (b) selectToll(+b.dataset.toll); });
 
   // ----- Carte : bulles d'écart sur les autres variantes -----
   let altTags = [];
@@ -3818,6 +3935,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   map.on('mouseleave', 'rt-alt-hit', () => { if (!rtDrag) map.getCanvas().style.cursor = ''; });
 
   // ----- Fiche : carrousel des variantes, frise des étapes -----
+  // étiquette « Péages ≈ 37 € » (total estimé, arrondi à l'euro supérieur)
+  const tollTag = v => { if (!v.toll) return ''; const e = tollSum(v); return `<span class="pl-tag">Péages${e > 0 ? ' ≈ ' + eurUp(e) : ''}</span>`; };
   function varHead(v, s, k, extra = '') {
     const P = rt.plan, d = Math.round((v.time - P.vars[0].time) / 60000), last = s[s.length - 1], via = topRefs(v.refs, 1)[0];
     const badge = k === 0 ? '<span class="pl-badge">Le plus rapide</span>' : `<span class="pl-badge grey">${d < 1 ? 'Même durée' : '+' + d + ' min'}</span>`;
@@ -3838,11 +3957,12 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     }
     chargesAll();
     const sch = P.vars.map(schedule);
-    car.innerHTML = P.vars.map((v, k) => `<button class="pl-card" data-var="${k}">${varHead(v, sch[k], k, (v.toll ? '<span class="pl-tag">Péages</span>' : '') + evMeta(v, sch[k]))}</button>`).join('');
+    car.innerHTML = P.vars.map((v, k) => `<button class="pl-card" data-var="${k}">${varHead(v, sch[k], k, tollTag(v) + evMeta(v, sch[k]))}</button>`).join('');
     $('#plPager').innerHTML = P.vars.length > 1 ? P.vars.map((_, k) => `<i class="${k === P.sel ? 'on' : ''}"></i>`).join('') : '';
     if (scroll && !busy) carGo(P.sel);
     const v = P.vars[P.sel], s = sch[P.sel];
-    $('#plSum').innerHTML = `<div class="pl-card">${varHead(v, s, P.sel, `<span class="pl-tag${v.toll ? '' : ' ok'}">${v.toll ? 'Péages' : 'Sans péage'}</span>` + evMeta(v, s))}</div>`;
+    $('#plSum').innerHTML = `<div class="pl-card">${varHead(v, s, P.sel, (v.toll ? tollTag(v) : '<span class="pl-tag ok">Sans péage</span>') + evMeta(v, s))}</div>`;
+    renderToll();
     const warn = evWarn(v, s);
     $('#plWarn').innerHTML = warn; $('#plWarnPeek').innerHTML = warn;
     const chRow = x => `<button class="tl-chg${x.c.user ? '' : ' auto'}" data-chg="${x.c.s.id}"><svg class="i ic"><use href="#i-bolt"/></svg>
@@ -3855,17 +3975,19 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       const sub = [stay, x.soc != null && !first ? batHtml(x.soc) : '', esc(subOf(p))].filter(Boolean).join(' · ');
       const tm = first ? `${hhmm(x.dep)}<small>départ</small>` : last ? `${hhmm(x.arr)}<small>arrivée</small>`
         : stay ? `${hhmm(x.arr)}<small>→ ${hhmm(x.dep)}</small>` : hhmm(x.arr);
-      const legDiv = (T, D, via) => `<div class="tl-leg"><span>${fmtLong(T)} · ${fmtKm(D)}</span>${via.length ? `<span class="via">par ${esc(via.join(', '))}</span>` : ''}</div>`;
+      const R = vR(v), dOf = i => R.cum[Math.min(R.n - 1, v.idx[i])];
+      // « dont N km à péage » sur le morceau [a, b] du tracé
+      const tk = (a, b) => { const m = tollKm(v, a, b) / 1000; return m >= 1 ? ` · <span class="toll">dont ${Math.round(m)} km à péage</span>` : ''; };
+      const legDiv = (T, D, via, a, b) => `<div class="tl-leg"><span>${fmtLong(T)} · ${fmtKm(D)}${tk(a, b)}</span>${via.length ? `<span class="via">par ${esc(via.join(', '))}</span>` : ''}</div>`;
       let leg = '';
       if (!first) {
         // tronçon coupé à chaque recharge : temps de route (détour compris) et distance de chaque morceau
         const cs = s.ch.filter(c => c.leg === k);
-        if (!cs.length) leg = legDiv(x.legT, x.legD, x.via);
+        if (!cs.length) leg = legDiv(x.legT, x.legD, x.via, dOf(s[k - 1].i), dOf(x.i));
         else {
-          const R = vR(v), dOf = i => R.cum[Math.min(R.n - 1, v.idx[i])];
           let t0 = s[k - 1].dep, d0 = dOf(s[k - 1].i);
-          for (const c of cs) { leg += legDiv(c.arr - t0, c.c.d - d0, leg ? [] : x.via) + chRow(c); t0 = c.dep; d0 = c.c.d; }
-          leg += legDiv(x.arr - t0, dOf(x.i) - d0, []);
+          for (const c of cs) { leg += legDiv(c.arr - t0, c.c.d - d0, leg ? [] : x.via, d0, c.c.d) + chRow(c); t0 = c.dep; d0 = c.c.d; }
+          leg += legDiv(x.arr - t0, dOf(x.i) - d0, [], d0, dOf(x.i));
         }
       }
       return leg + `<button class="tl-stop" data-stop="${x.i}"><svg class="i ic${icon === 'locate' ? ' blue' : ''}"><use href="#i-${icon}"/></svg>
