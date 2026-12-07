@@ -168,12 +168,12 @@ L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) es
   autoroute (110 km/h), mixte, par temps froid (−10 °C, chauffage) et doux (23 °C, sans clim). Demandé au premier
   passage en mode VE ; l'ancien réglage unique (`ve:car`, kWh/100 km) devient le premier profil.
   Batterie au départ : barre verte de l'accueil (`ve:navSoc`, même réglage que la pastille batterie du guidage).
-- **Confirmation avant de tracer** (mode VE, profil déjà créé) : après la sélection du véhicule (et à chaque lancement
-  de l'appli), l'accueil affiche sous le véhicule un bloc « À confirmer pour … avant de tracer » : **conso de référence**
-  (− / +, même réglage que la fiche Véhicule) et **température extérieure** (− / +, `ve:temp`), conso mixte et autonomie
-  qui en découlent, bouton « Confirmer ». Tant que ce n'est pas confirmé, lancer un itinéraire (recherche, favori, trajet
-  enregistré, « Planifier ») ouvre d'abord la fiche « Avant de tracer » (mêmes réglages, accès à la fiche Véhicule) ;
-  « Confirmer et tracer » lance alors l'itinéraire demandé. Confirmation gardée pour la session, par véhicule.
+- **Fiche « Avant de partir »** (mode VE, profil déjà créé) : s'ouvre à la sélection d'un véhicule dans la fiche
+  Véhicule ; **conso de référence** (− / +, même réglage que la fiche Véhicule), **température extérieure** (− / +,
+  `ve:temp`), conso mixte et autonomie qui en découlent, **batterie au départ** (barre verte, `ve:navSoc`), bouton
+  « Confirmer ». Tant que ce n'est pas confirmé (aussi à chaque lancement de l'appli), l'accueil affiche « À confirmer
+  avant de tracer » sous le véhicule (ouvre la fiche), et lancer un itinéraire (recherche, favori, trajet enregistré,
+  « Planifier ») ouvre d'abord la fiche, avec « Confirmer et tracer ». Confirmation gardée pour la session, par véhicule.
 - **Conso de référence calibrée** (comme ABRP) : Wh/km à 110 km/h par temps doux, au départ la ligne « Highway - Mild
   Weather » d'EV Database ; tout le tableau est multiplié par le rapport référence / valeur EV Database. Pendant le
   guidage, chaque saisie manuelle du % (4 s après le dernier réglage) compare les % consommés depuis le repère précédent
