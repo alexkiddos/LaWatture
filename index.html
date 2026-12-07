@@ -324,7 +324,7 @@ svg.i.sm { width: 18px; height: 18px; }
 .st-meta .stalls.busy::before { background: var(--busy); }
 .st-meta .age { color: var(--text-3); font-size: 14px; }
 .st-meta .stale { opacity: .5; }
-.nav-btn { width: 100%; height: 56px; border-radius: 28px; background: var(--accent); color: var(--accent-text);
+.nav-btn { flex-shrink: 0; width: 100%; height: 56px; border-radius: 28px; background: var(--accent); color: var(--accent-text);
   display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 18px; font-weight: 500; }
 .nav-btn:active { transform: scale(.98); }
 
@@ -537,8 +537,8 @@ svg.i.sm { width: 18px; height: 18px; }
 .pl-toll .pt-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
 .pl-toll .pt-bar i { background: var(--btn); }
 .pl-toll .pt-bar i.on { background: #f2a93b; }
-.pl-toll .pt-ax { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-2); }
-.pl-toll .pt-ax span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-toll .pt-ax { font-size: 12.5px; color: var(--text-2); }
+.pl-brk { flex-basis: 100%; height: 0; }
 .pl-toll .pt-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; text-align: left; width: 100%; }
 .pl-toll .pt-row .dot { width: 8px; height: 8px; border-radius: 50%; background: #f2a93b; flex: none; }
 .pl-toll .pt-row .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 15px; }
@@ -3854,7 +3854,13 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   const tollKm = (v, a, b) => tollParts(v).reduce((t, x) => t + Math.max(0, Math.min(b, x.db) - Math.max(a, x.da)), 0);
   // noms des entrées / sorties (géocodage inverse, une fois par portion), pour la liste de la fiche
   function tollNames(v) {
-    const R = vR(v), city = async d => { const ll = GD.pointAt(R, d).ll; const g = await revGeo(ll[0], ll[1]); return (g?.label || '').split(',').slice(-2, -1)[0]?.replace(/^\s*\d{5}\s*/, '').trim() || g?.name || ''; };
+    // nom de commune seulement (jamais un numéro ou des coordonnées) : Géoplateforme, sinon Photon
+    const ok = t => t && !/^[\d\s.,°-]+$/.test(t) ? t : '';
+    const R = vR(v), city = async d => {
+      const [lon, lat] = GD.pointAt(R, d).ll;
+      try { const p = (await (await fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`)).json()).features?.[0]?.properties; const c = ok(p?.city || p?.municipality); if (c) return c; } catch {}
+      try { const p = (await (await fetch(`https://photon.komoot.io/reverse?lon=${lon}&lat=${lat}&lang=fr&limit=1`)).json()).features?.[0]?.properties; return ok(p?.city || p?.town || p?.village || p?.county); } catch { return ''; }
+    };
     tollParts(v).forEach(x => {
       if (x.from !== null) return;
       x.from = ''; x.to = '';
@@ -3898,7 +3904,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     el.innerHTML = `<section class="pl-toll" aria-label="Péages du trajet">
       <div class="pt-h"><svg class="i"><use href="#i-coin"/></svg><span>Péages</span><b>≈ ${eurUp(tollSum(v))}</b></div>
       <div class="pt-bar" role="img" aria-label="${Math.round(paid)} km à péage sur ${Math.round(tot / 1000)} km">${bar}</div>
-      <div class="pt-ax"><span>${esc(rt.pts[0]?.name || 'Départ')}</span><span>${Math.round(paid)} km payants sur ${Math.round(tot / 1000)}</span><span>${esc(rt.pts[rt.pts.length - 1]?.name || 'Arrivée')}</span></div>
+      <div class="pt-ax">${Math.round(paid)} km payants sur ${Math.round(tot / 1000)} km</div>
       ${parts.map((x, k) => `<button class="pt-row${P.tollSel === k ? ' sel' : ''}" data-toll="${k}"><span class="dot"></span><span class="nm"><span>${esc(nm(x))}</span><small>${Math.round(x.km)} km</small></span><b>≈ ${eurUp(x.eur)}</b></button>`).join('')}
       <div class="pt-note">Voiture (classe 1) · estimation d'après la distance, le tarif exact est affiché au péage</div></section>`;
   }
@@ -4132,7 +4138,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       const s = schedule(v);
       const rows = s.slice(1).map((x, j) => `<div class="al-r"><svg class="i"><use href="#i-${j === s.length - 2 ? 'flag' : 'pin'}"/></svg><span>${esc(x.p.name || x.p.label)}</span><b>${hhmm(x.arr)}</b></div>`).join('');
       const via = topRefs(v.refs, 2);
-      return `<button class="pl-card al${k === P.sel ? ' on' : ''}" data-var="${k}">${varHead(v, s, k).replace(/<span>par [^<]*<\/span>/, via.length ? `<span>par ${esc(via.join(', '))}</span>` : '')}${rows}</button>`;
+      return `<button class="pl-card al${k === P.sel ? ' on' : ''}" data-var="${k}">${varHead(v, s, k, `<span class="pl-brk"></span>${v.toll ? tollTag(v) : '<span class="pl-tag ok">Sans péage</span>'}`).replace(/<span>par [^<]*<\/span>/, via.length ? `<span>par ${esc(via.join(', '))}</span>` : '')}${rows}</button>`;
     }).join('');
   }
   $('#btnPlVars').addEventListener('click', () => { if (!rt?.plan?.vars.length) return; renderVars(); openOv('sheetVars'); });
