@@ -310,6 +310,8 @@ position sur ce tracé, sans requête, sauf les recalculs.
 - **Consigne suivante** : si la manœuvre d'après est à moins de 150 m, bande « Puis ↰ rue … à 80 m » en bas du bandeau.
 - **Étapes** : « Étape atteinte » à 30 m ; **arrivée** : bandeau vert, « Terminer ». Écran maintenu allumé (`wakeLock`).
 - **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé.
+  À une borne de recharge, la voiture attend « Je repars ». `&manque` (ex. `?sim=auto&manque`) : la voiture reste sur la
+  trace principale et ne prend pas les sorties vers les bornes (test de la sortie manquée).
   `?sim=auto` : vitesse réelle autour des manœuvres (les ~25 s avant, 100 m après), ×20 ailleurs (`?sim=auto40` : ×40),
   avec accélération et freinage progressifs.
   Une pastille indique la vitesse de simulation ; les annonces s'affichent aussi en sous-titre, et

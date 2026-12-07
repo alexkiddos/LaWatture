@@ -304,8 +304,13 @@
     stop() { clearInterval(this.t); }
     offRoad() { this.off = 40; }          // s'écarte ~40 s (jusqu'à ce qu'on demande le retour au tracé)
     step() {
-      const S = this.S, R = S.R; if (!R) return;
-      if (S.rerouted) { this.s = 0; this.base = null; this.off = 0; S.rerouted = false; }
+      const S = this.S;
+      // simPath (« ?sim=…&manque ») : la voiture suit la trace principale sans prendre les sorties vers les bornes
+      if (S.o.simPath && !this.alt) this.alt = prepare(S.o.simPath, []);
+      const R = this.alt || S.R; if (!R) return;
+      if (S.rerouted) { this.s = 0; this.base = null; this.off = 0; S.rerouted = false; this.alt = null; S.o.simPath = null; }
+      // à une borne (arrêt en cours) : la voiture attend « Je repars », immobile
+      if (S.hold) { const P = pointAt(R, this.s); S.fix({ lon: P.ll[0], lat: P.ll[1], acc: 5, speed: 0, heading: P.brg, t: Date.now(), sim: true }); return; }
       const P = pointAt(R, this.s), Q = pointAt(R, Math.min(R.total, this.s + 50));
       const v = clamp((Q.t - P.t) > 0 ? 50 / (Q.t - P.t) : 14, 4, 37);
       let ll = P.ll, h = P.brg;
