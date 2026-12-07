@@ -167,7 +167,7 @@ L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) es
   et le tableau **« Real Energy Consumption »** d'[EV Database](https://ev-database.org/) (Wh/km) : ville,
   autoroute (110 km/h), mixte, par temps froid (−10 °C, chauffage) et doux (23 °C, sans clim). Demandé au premier
   passage en mode VE ; l'ancien réglage unique (`ve:car`, kWh/100 km) devient le premier profil.
-  Batterie au départ : barre verte de l'accueil (`ve:navSoc`, même réglage que la pastille batterie du guidage).
+  Batterie au départ : fiche « Avant de partir » et fiche Véhicule (`ve:navSoc`, même réglage que la pastille batterie du guidage).
 - **Fiche « Avant de partir »** (mode VE, profil déjà créé) : s'ouvre à la sélection d'un véhicule dans la fiche
   Véhicule ; **conso de référence** (− / +, même réglage que la fiche Véhicule), **température extérieure** (− / +,
   `ve:temp`), conso mixte et autonomie qui en découlent, **batterie au départ** (barre verte, `ve:navSoc`), bouton
