@@ -788,15 +788,15 @@ body.m-nav .nv-bat, body.m-nav #sheetNav .nv-socrow, body.m-nav #btnNavAddCh { d
 #btnVehDel { margin-top: 6px; font-size: 15px; }
 #sheetVeh .section-title a.link { color: var(--blue); text-decoration: none; }
 #btnVehRefReset { margin: 4px 0 0; font-size: 15px; }
-/* confirmation conso de référence + température : accueil (après sélection du véhicule) et avant de tracer */
-.veh-chk { margin-top: 10px; }
-.veh-chk-t { font-size: 14.5px; color: var(--text-2); margin: 0 4px 8px; }
+/* fiche « Avant de partir » : conso de référence, température et batterie au départ à confirmer (mode VE) */
+.veh-chk-t { font-size: 14.5px; color: var(--text-2); margin: 4px 2px 10px; }
 .veh-chk-t b { color: var(--text); font-weight: 600; }
-.mode-card .veh-chk .veh-rows { background: transparent; border: 1px solid var(--line); }
-.mode-card .veh-chk .veh-row { padding-left: 12px; }
-.mode-card .veh-chk .wide-btn { height: 46px; margin-top: 8px; }
-.mode-card .veh-chk { margin-bottom: 6px; }
 .veh-chk-note { color: var(--text-3); font-size: 13px; margin: 8px 4px 0; }
+.veh-chk-hint { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 4px; margin-top: 2px; color: var(--busy); font-size: 14.5px; font-weight: 500; text-align: left; }
+.veh-chk-hint[hidden] { display: none; }
+.veh-chk-hint span { flex: 1; }
+#sheetVehChk .section-title { margin: 18px 2px 10px; }
+#sheetVehChk .nv-socrow { margin-top: 0; }
 #sheetVehChk .veh-btn { margin-top: 0; }
 #sheetVehChk .wide-btn { margin-top: 14px; }
 /* courbe de recharge : nuage de points (0 à 100 % tous les 10 %) */
@@ -1038,16 +1038,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       <div class="mode-desc" data-mode-desc></div>
       <div class="ev-only">
         <button class="veh-btn" data-open-veh><svg class="i sm"><use href="#i-car"/></svg><span data-veh-sum></span><svg class="i sm"><use href="#i-chev"/></svg></button>
-        <!-- véhicule sélectionné : conso de référence et température à confirmer avant de tracer un itinéraire -->
-        <div class="veh-chk" id="vehChk" data-chk hidden>
-          <div class="veh-chk-t">À confirmer pour <b data-chk-name></b> avant de tracer</div>
-        <div class="veh-rows"><div class="veh-row"><div class="lb">Conso de référence<small data-chk-refsub></small></div>
-          <button class="sq" data-chk-ref="-1" aria-label="Moins">−</button><b data-chk-refv></b><button class="sq" data-chk-ref="1" aria-label="Plus">+</button></div>
-        <div class="veh-row"><div class="lb">Température extérieure<small>aujourd'hui, sur le trajet</small></div>
-          <button class="sq" data-chk-temp="-1" aria-label="Moins">−</button><b data-chk-tempv></b><button class="sq" data-chk-temp="1" aria-label="Plus">+</button></div></div>
-        <div class="veh-chk-note" data-chk-note></div>
-          <button class="wide-btn primary" data-chk-ok>Confirmer</button>
-        </div>
+        <!-- véhicule pas encore confirmé (conso de référence, température, batterie) : ouvre la fiche « Avant de partir » -->
+        <button class="veh-chk-hint" data-open-chk hidden><svg class="i sm"><use href="#i-alert"/></svg><span>À confirmer avant de tracer</span><svg class="i sm"><use href="#i-chev"/></svg></button>
         <div class="nv-socrow"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie au départ" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
       </div>
     </div>
@@ -1408,20 +1400,23 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <div class="section-title">Batterie au départ</div>
   <div class="nv-socrow" style="margin-top:0"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie au départ" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
 </section>
-<!-- avant de tracer (mode VE) : conso de référence et température du véhicule sélectionné à confirmer -->
+<!-- avant de partir (mode VE) : à la sélection du véhicule et avant de tracer, conso de référence, température et
+     batterie au départ à confirmer -->
 <section class="sheet hidden ov-sheet" id="sheetVehChk">
   <div class="handle-zone"><div class="handle"></div></div>
-  <div class="sheet-head"><span></span><h2>Avant de tracer</h2>
+  <div class="sheet-head"><span></span><h2>Avant de partir</h2>
     <button class="sq-btn" id="btnVehChkX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
   <button class="veh-btn" data-open-veh><svg class="i sm"><use href="#i-car"/></svg><span data-veh-sum></span><svg class="i sm"><use href="#i-chev"/></svg></button>
   <div class="veh-chk" data-chk>
-    <div class="veh-chk-t">Vérifiez ces deux valeurs pour <b data-chk-name></b> : les prévisions de batterie en dépendent.</div>
+    <div class="veh-chk-t">Vérifiez ces valeurs pour <b data-chk-name></b> : les prévisions de batterie en dépendent.</div>
     <div class="veh-rows"><div class="veh-row"><div class="lb">Conso de référence<small data-chk-refsub></small></div>
-          <button class="sq" data-chk-ref="-1" aria-label="Moins">−</button><b data-chk-refv></b><button class="sq" data-chk-ref="1" aria-label="Plus">+</button></div>
-        <div class="veh-row"><div class="lb">Température extérieure<small>aujourd'hui, sur le trajet</small></div>
-          <button class="sq" data-chk-temp="-1" aria-label="Moins">−</button><b data-chk-tempv></b><button class="sq" data-chk-temp="1" aria-label="Plus">+</button></div></div>
-        <div class="veh-chk-note" data-chk-note></div>
-    <button class="wide-btn primary" data-chk-ok>Confirmer et tracer</button>
+        <button class="sq" data-chk-ref="-1" aria-label="Moins">−</button><b data-chk-refv></b><button class="sq" data-chk-ref="1" aria-label="Plus">+</button></div>
+      <div class="veh-row"><div class="lb">Température extérieure<small>aujourd'hui, sur le trajet</small></div>
+        <button class="sq" data-chk-temp="-1" aria-label="Moins">−</button><b data-chk-tempv></b><button class="sq" data-chk-temp="1" aria-label="Plus">+</button></div></div>
+    <div class="veh-chk-note" data-chk-note></div>
+    <div class="section-title">Batterie au départ</div>
+    <div class="nv-socrow"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie au départ" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
+    <button class="wide-btn primary" data-chk-ok id="btnChkOk">Confirmer</button>
   </div>
 </section>
 <!-- arrêt de recharge (trajet planifié ou guidage) -->
@@ -1632,8 +1627,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   const saveCars = () => { cars.active = veh.id; store.set('cars', cars); };
   // température extérieure (°C) : entre froid (−10 °C) et doux (23 °C), conso interpolée
   let tempC = store.get('temp', 15);
-  // véhicule confirmé (conso de référence + température) pour cette session : à refaire à chaque lancement de l'appli
-  // et à chaque changement de véhicule ; chkRun = itinéraire en attente de la confirmation
+  // véhicule confirmé (conso de référence, température, batterie au départ) pour cette session : à refaire à chaque
+  // lancement de l'appli et à chaque changement de véhicule ; chkRun = itinéraire en attente de la confirmation
   let vehOkId = null, chkRun = null;
 
   // ----- Consommation selon la vitesse -----
@@ -4827,10 +4822,11 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     $$('[data-veh-sum]').forEach(x => { x.textContent = `${veh.name} · ${num(veh.kwh)} kWh · ${Math.round(m.comb)} Wh/km`; });
     renderChk();
   }
-  // ----- Confirmation avant de tracer (mode VE) -----
-  // Après la sélection d'un véhicule déjà créé, l'accueil demande de confirmer sa conso de référence et la température
-  // extérieure ; tant que ce n'est pas fait, lancer un itinéraire ouvre d'abord la fiche « Avant de tracer ».
-  // Pas de profil enregistré (premier passage en VE) : c'est la fiche Véhicule qui s'ouvre (askVehOnce).
+  // ----- Confirmation avant de partir (mode VE) -----
+  // À la sélection d'un véhicule déjà créé, la fiche « Avant de partir » s'ouvre : conso de référence, température
+  // extérieure et batterie au départ, bouton « Confirmer ». Tant que ce n'est pas fait (aussi à chaque lancement de
+  // l'appli), l'accueil le signale sous le véhicule et lancer un itinéraire ouvre d'abord cette fiche
+  // (« Confirmer et tracer »). Pas de profil enregistré (premier passage en VE) : fiche Véhicule (askVehOnce).
   const vehOk = () => !isEV() || vehOkId === veh.id || !store.get('cars', null);
   function renderChk() {
     const m = consModel();
@@ -4841,13 +4837,18 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       x.querySelector('[data-chk-tempv]').innerHTML = `${tempC}<small>°C</small>`;
       x.querySelector('[data-chk-note]').textContent = `À ${tempC} °C : ≈ ${Math.round(m.comb)} Wh/km en mixte, autonomie ≈ ${Math.round(veh.kwh * 1000 / m.comb)} km.`;
     });
-    $('#vehChk').hidden = vehOk();
+    $$('[data-open-chk]').forEach(x => { x.hidden = vehOk(); });
     syncPad();
   }
-  // run : action reportée (itinéraire) ; renvoie true si la confirmation est demandée d'abord
+  // run : itinéraire à lancer après la confirmation (sinon simple confirmation)
+  function openChk(run = null) {
+    chkRun = run; $('#btnChkOk').textContent = run ? 'Confirmer et tracer' : 'Confirmer';
+    renderChk(); renderSoc(); openOv('sheetVehChk'); $('#sheetVehChk').scrollTop = 0;
+  }
+  // renvoie true si la confirmation est demandée d'abord
   function needChk(run) {
     if (vehOk()) return false;
-    chkRun = run; renderChk(); openOv('sheetVehChk');
+    openChk(run);
     return true;
   }
   function setRef(d) {    // réglage à la main : nouveau point de départ du calibrage (km gardés)
@@ -4858,12 +4859,12 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   document.addEventListener('click', e => {
     const r = e.target.closest('[data-chk-ref]'); if (r) setRef(+r.dataset.chkRef);
     const t = e.target.closest('[data-chk-temp]'); if (t) setTemp(+t.dataset.chkTemp);
+    if (e.target.closest('[data-open-chk]')) openChk();
     if (e.target.closest('[data-chk-ok]')) {
       navigator.vibrate?.(10);
-      // l'itinéraire en attente n'est lancé que depuis la fiche « Avant de tracer » (pas depuis l'accueil)
-      const run = !$('#sheetVehChk').classList.contains('hidden') ? chkRun : null;
+      const run = chkRun;
       vehOkId = veh.id; chkRun = null; closeOv(); renderChk();
-      if (run) run(); else toast(`${veh.name} : ${refWh()} Wh/km, ${tempC} °C`);
+      if (run) run(); else toast(`${veh.name} : ${refWh()} Wh/km, ${tempC} °C, ${Math.round(socStart)} % au départ`);
     }
   });
   $('#btnVehChkX').addEventListener('click', () => { chkRun = null; closeOv(); });
@@ -4950,7 +4951,10 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const t = e.target.closest('[data-temp]');
     if (t) setTemp(+t.dataset.temp);
     const c = e.target.closest('[data-car]');
-    if (c && c.dataset.car !== veh.id) { veh = cars.list.find(x => x.id === c.dataset.car) || veh; renderVeh(); vehChanged(); }
+    if (c && c.dataset.car !== veh.id) {
+      veh = cars.list.find(x => x.id === c.dataset.car) || veh; renderVeh(); vehChanged();
+      if (!vehOk()) openChk(chkRun);          // véhicule sélectionné : valeurs du jour à confirmer (itinéraire en attente gardé)
+    }
     if (e.target.closest('[data-car-new]')) {
       // nouveau profil : part des valeurs du profil affiché, à ajuster
       veh = newCar(`Voiture ${cars.list.length + 1}`, { kwh: veh.kwh, wh: { ...veh.wh }, curve: veh.curve }); cars.list.push(veh);
@@ -4972,7 +4976,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     renderVeh(); vehChanged(); toast(`Profil « ${name} » supprimé`);
   });
   // ouverte depuis « Avant de tracer » : on y revient (itinéraire toujours en attente)
-  $('#btnVehOk').addEventListener('click', () => { if (chkRun && !vehOk()) { renderChk(); openOv('sheetVehChk'); } else closeOv(); });
+  $('#btnVehOk').addEventListener('click', () => { if (chkRun && !vehOk()) openChk(chkRun); else closeOv(); });
 
   // ----- Calculs : bornes le long d'un tracé, durée de charge, planification -----
   const vR = v => v.R || (v.R = GD.prepare(v.path, []));     // tracé préparé (distances et temps cumulés)
