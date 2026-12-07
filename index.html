@@ -468,6 +468,10 @@ svg.i.sm { width: 18px; height: 18px; }
 .rt-row .lbl.muted { color: var(--text-2); }
 .rt-row .x { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--text-2); flex: none; }
 .rt-row .x:hover { background: var(--btn); }
+/* poignée ⠿ (3 lieux ou plus) : glisser pour changer l'ordre des lieux */
+.rt-row.grip { padding-left: 2px; }
+.rt-grip { display: grid; place-items: center; width: 30px; height: 48px; flex: none; color: var(--text-3); cursor: grab; touch-action: none; }
+.rt-row.dragging { position: relative; z-index: 2; background: var(--card); box-shadow: var(--shadow); border-radius: 12px; opacity: .95; }
 .rt-tools { display: flex; justify-content: space-between; padding: 12px 4px 14px; }
 .rt-tools { gap: 8px; }
 .rt-tools button { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500; color: var(--text); padding: 4px 6px; min-height: 40px; min-width: 0; }
@@ -3164,7 +3168,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (/out of bounds/i.test(m)) return 'Un des lieux est hors de la zone couverte par le calcul d\'itinéraire.';
     if (/cannot find point|not find point|connection between locations not found|no path/i.test(m)) return 'Aucune route trouvée entre ces lieux.';
     if (/failed to fetch|networkerror|load failed/i.test(m)) return 'Serveur d\'itinéraire injoignable : vérifiez la connexion.';
-    return def;
+    // cause inconnue : on la montre (réponse du serveur ou erreur de l'appli), pour pouvoir la signaler
+    const why = e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError ? `erreur de l'appli : ${m}` : m;
+    return why && !def.includes(why) ? `${def} (${why.slice(0, 120)})` : def;
   }
   const geom = legs => legs.flatMap((l, i) => i ? l.slice(1) : l);
 
@@ -3371,7 +3377,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   const stopsOf = () => rt.pts.map((p, i) => ({ p, i })).filter(x => !x.p.via);
   function renderRoute() {
     const stops = stopsOf(), canDel = stops.length > 2;
-    $('#rtList').innerHTML = stops.map(({ p, i }, n) => `<div class="rt-row">
+    const grip = stops.length > 2 && !rt.lock;      // 3 lieux ou plus : poignée pour réordonner (avec 2, « Inverser »)
+    $('#rtList').innerHTML = stops.map(({ p, i }, n) => `<div class="rt-row${grip ? ' grip' : ''}">
+        ${grip ? '<span class="rt-grip" aria-label="Déplacer"><svg class="i sm"><use href="#i-grip"/></svg></span>' : ''}
         <svg class="i"><use href="#i-${p.missing ? 'search' : p.icon || 'pin'}"/></svg>
         <button class="lbl${p.missing ? ' muted' : ''}" data-rt-end="${n === 0 ? 'a' : n === stops.length - 1 ? 'b' : ''}">${esc(p.missing ? 'Choisir le départ' : p.name || p.label)}</button>
         ${canDel ? `<button class="x" data-rt-del="${i}" aria-label="Retirer l'étape"><svg class="i sm"><use href="#i-x"/></svg></button>` : ''}</div>`).join('');
@@ -3431,7 +3439,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       .flyTo({ center: [dest.lon, dest.lat], zoom: Math.max(map.getZoom(), 9), padding: { top: 80, bottom: sheetH(), left: 0, right: 0 } }));
   }
   // calcul de tout le trajet : ouverture, inversion, options, « Planifier »
-  async function computeAll({ fit = false } = {}) {
+  async function computeAll({ fit = false, retry = 0 } = {}) {
     if (!rt || rt.pts[0].missing) return;
     const seq = ++rt.seq; rt.err = ''; rt.busy = true; renderRoute(); placePoints();
     try {
@@ -3441,6 +3449,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       if (fit) fitRoute();
     } catch (e) {
       if (!rt || seq !== rt.seq) return;
+      console.error('Calcul de l\'itinéraire', e);
+      // échec passager (serveur occupé…) : un second essai, sans rien afficher
+      if (!retry && !/aucune route|hors de la zone/i.test(errMsg(e))) { setTimeout(() => { if (rt && seq === rt.seq) computeAll({ fit, retry: 1 }); }, 900); return; }
       rt.busy = false; rt.err = errMsg(e); rt.legs = null; setLines(null); renderRoute();
     }
   }
@@ -3457,6 +3468,36 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // « Planifier » : calcul complet du trajet avec ses variantes (voir « Trajet planifié » plus bas)
   $('#btnRtPlan').addEventListener('click', () => { if (rt && rt.legs && !rt.lock && !needChk(() => planRoute())) planRoute(); });
   $('#btnRtAdd').addEventListener('click', () => { if (rt && rt.legs) pickAddress('Ajouter une étape', x => { openSheet('route'); insertStop(x); }, 'route'); });
+  // glisser la poignée ⠿ : la ligne suit le doigt, les autres se décalent pour montrer la place d'arrivée ; au lâcher,
+  // les lieux sont réordonnés (les points de passage ajoutés en glissant le tracé sont retirés) et le trajet recalculé
+  $('#rtList').addEventListener('pointerdown', e => {
+    const grip = e.target.closest('.rt-grip'); if (!grip || !rt || rt.lock) return;
+    e.preventDefault(); e.stopPropagation();
+    const items = [...$('#rtList').querySelectorAll('.rt-row')], item = grip.closest('.rt-row'), from = items.indexOf(item);
+    const mids = items.map(x => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; });
+    const step = items.length > 1 ? mids[1] - mids[0] : item.offsetHeight;
+    const y0 = e.clientY; let to = from;
+    item.classList.add('dragging'); grip.setPointerCapture(e.pointerId); navigator.vibrate?.(10);
+    const move = ev => {
+      const dy = ev.clientY - y0, y = mids[from] + dy;
+      item.style.transform = `translateY(${dy}px)`;
+      to = Math.max(0, Math.min(items.length - 1, Math.round((y - mids[0]) / step)));
+      items.forEach((x, i) => {
+        if (x === item) return;
+        const shift = from < to && i > from && i <= to ? -step : from > to && i >= to && i < from ? step : 0;
+        x.style.transition = 'transform .15s'; x.style.transform = shift ? `translateY(${shift}px)` : '';
+      });
+    };
+    const up = () => {
+      grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+      if (to === from || !rt) return renderRoute();
+      const l = stopsOf().map(x => x.p); const [m] = l.splice(from, 1); l.splice(to, 0, m);
+      rt.pts = l.map(p => { const { kind, ...q } = p; return q; });
+      if (rt.plan) { rt.plan = null; leavePlanned(); }
+      renderRoute(); placePoints(); computeAll({ fit: true });
+    };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
   $('#rtList').addEventListener('click', e => {
     if (!rt || rt.lock) return;
     const del = e.target.closest('[data-rt-del]');

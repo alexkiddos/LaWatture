@@ -56,6 +56,7 @@
     const r = await fetch(GH + '/route', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     let data = {};
     try { data = await r.json(); } catch (e) {}
+    if (!r.ok && !(data && data.message)) data = { ...data, message: `réponse du serveur ${r.status}` };
     return { ok: r.ok, data };
   }
   async function chemins(points, o = {}, variante = 'rapide') {
