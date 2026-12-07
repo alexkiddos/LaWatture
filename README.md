@@ -314,6 +314,10 @@ position sur ce tracé, sans requête, sauf les recalculs.
   Consommation : profil du véhicule actif, selon la vitesse de chaque tronçon parcouru (voir « Modes ») ; dernier niveau réglé gardé (`ve:navSoc`).
 - **Consigne suivante** : si la manœuvre d'après est à moins de 150 m, bande « Puis ↰ rue … à 80 m » en bas du bandeau.
 - **Étapes** : « Étape atteinte » à 30 m ; **arrivée** : bandeau vert, « Terminer ». Écran maintenu allumé (`wakeLock`).
+- **Carte perdue** (mobile : mémoire graphique reprise par le système, carte vide et figée) : si le contexte WebGL ne
+  revient pas au bout de 3 s (2 s au retour dans l'appli), la page est rechargée ; le trajet en cours (lieux, recharges,
+  confirmation « Avant de partir ») est rouvert, message « Carte relancée : trajet restauré » (pendant un guidage :
+  « touchez Démarrer pour reprendre »).
 - **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé.
   À une borne de recharge, la voiture attend « Je repars » (pastille « Pause : à la borne »). `&manque` (ex.
   `?sim=auto&manque`) : la voiture reste sur la trace principale et ne prend pas les sorties vers les bornes (test de
