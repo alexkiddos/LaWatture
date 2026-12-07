@@ -1746,15 +1746,18 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // disparaissent) : à la restauration, on reconstruit entièrement le style. Si le contexte
   // n'est toujours pas revenu 2 s après le retour dans l'appli, on recharge la page
   // (la vue est conservée dans le navigateur).
+  // Perdu pendant qu'on utilise l'appli (mémoire graphique reprise par le système, carte vide et figée) : si le contexte
+  // n'est pas revenu au bout de 3 s, on recharge aussi la page ; le trajet en cours est gardé et rouvert (reloadKeep).
   let glLost = false;
-  map.on('webglcontextlost', () => { glLost = true; });
+  const glReload = ms => setTimeout(() => { if (glLost && document.visibilityState === 'visible') { reloadKeep(); location.reload(); } }, ms);
+  map.on('webglcontextlost', () => { glLost = true; if (document.visibilityState === 'visible') glReload(3000); });
   map.on('webglcontextrestored', () => {
     glLost = false;
     currentStyle = styleUrl();
     map.setStyle(currentStyle, { diff: false });
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') setTimeout(() => { if (glLost && document.visibilityState === 'visible') location.reload(); }, 2000);
+    if (document.visibilityState === 'visible') glReload(2000);
   });
   applyTheme(false);
 
@@ -2515,7 +2518,10 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   let navTraceData = { type: 'FeatureCollection', features: [] };   // tronçons du tracé pour la partie parcourue (navLine)
   const sheetH = () => sheets[current].offsetHeight || 0;
   // hauteur de la feuille visible (sert à placer le bouton « i » juste au-dessus)
-  function syncPad() { requestAnimationFrame(() => {
+  // une seule mesure par image (chaque mesure force la mise en page ; les appels arrivent souvent en rafale)
+  let padQ = 0;
+  function syncPad() { if (padQ) return; padQ = requestAnimationFrame(() => {
+    padQ = 0;
     const h = sheets[current]?.offsetHeight || 0;
     document.documentElement.style.setProperty('--sheet-h', h + 'px');
     // place libre entre les boutons du haut et la feuille : sous ~110 px (60 px sans le bouton « œil »),
@@ -4253,6 +4259,10 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   function updateRouteChargers() {
     const on = !!(rt?.plan?.vars?.length && !rt.plan.busy && stations.length) && isEV();
     const list = on ? alongRoute().map(x => x.s) : [];
+    // mêmes bornes, mêmes filtres, mêmes disponibilités : la carte a déjà tout (évite de redécouper les 37 000 bornes)
+    const sig = [on, list.map(s => s.id).join(), JSON.stringify(filters), stations.length, statusAt, mode()].join('|');
+    if (sig === updateRouteChargers.sig) return;
+    updateRouteChargers.sig = sig;
     const had = rtChIds.size > 0; rtChIds = new Set(list.map(s => s.id));
     rtChData = on ? toGeoJSON(list, RT_CH) : { type: 'FeatureCollection', features: [] };
     map.getSource('rt-ch')?.setData(rtChData);
@@ -5717,6 +5727,25 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   document.addEventListener('pointerdown', e => { if (!lpop.classList.contains('hidden') && !e.target.closest('#nvLayerPop, #nvLayers')) closeLayers(); }, true);
 
   setMode(appMode);
+  // ----- Relance de la page (carte perdue) : le trajet en cours est rouvert -----
+  function reloadKeep() {
+    try {
+      if (!rt || rt.pts[0]?.missing) return;
+      sessionStorage.setItem('ve:reload', JSON.stringify({ pts: rt.pts.filter(p => !p.via).map(({ name, label, lon, lat, icon, kind, stay }) => ({ name, label, lon, lat, icon, kind, stay })),
+        ch: (rt.chUser || []).map(s => [s.lon, s.lat, rt.chSoc?.get(s.id) ?? 80]), planned: !!rt.plan, nav: !!nav, ok: vehOk() }));
+    } catch {}
+  }
+  { let k = null; try { k = JSON.parse(sessionStorage.getItem('ve:reload') || 'null'); sessionStorage.removeItem('ve:reload'); } catch {}
+    if (k?.pts?.length > 1) {
+      if (k.ok) vehOkId = veh.id;                         // valeurs du jour déjà confirmées avant la relance
+      const t0 = Date.now(), go = async () => {
+        if (!stations.length && k.ch.length && Date.now() - t0 < 15000) return setTimeout(go, 500);   // bornes du trajet : base chargée
+        await openSavedPlan({ pts: k.pts, ch: k.ch });
+        toast(k.nav ? 'Carte relancée : trajet restauré, touchez « Démarrer » pour reprendre' : 'Carte relancée : trajet restauré');
+      };
+      setTimeout(go, 800);
+    }
+  }
   if (SIM) window.__dbg = { rt: () => rt, detDone, detourFor, GD, vR };       // simulation : accès pour les tests
 
   renderBookmarks();
