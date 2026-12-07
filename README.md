@@ -227,7 +227,7 @@ Ajouter une borne ne modifie jamais la trace principale : un détour est calcul�
 vraiment le tracé (sortie calée sur la manœuvre « serrez à droite… »). Il est dessiné en **trace secondaire** (vert,
 pointillé, liseré blanc). Le guidage suit le tracé recomposé (principal → détour → principal) avec les consignes du
 détour ; ajouter une borne pendant le guidage ne recalcule rien d'autre, en retirer une ne fait aucune requête.
-À une borne atteinte, la batterie est comptée au niveau prévu (réglable).
+Pendant le guidage, le détour change d'aspect : voir « Arrêt recharge » dans la section Guidage.
 Sortir du tracé ne recalcule rien : voir « Hors du tracé » dans la section Guidage.
 La projection GPS tient compte du cap : un aller-retour dans la même rue (borne en impasse) n'est pas pris pour un
 contresens.
@@ -283,12 +283,26 @@ position sur ce tracé, sans requête, sauf les recalculs.
   (bandeau « Recalcul de l'itinéraire… », depuis la position, avec le cap). Les bornes restantes sont alors des étapes
   de la nouvelle trace principale.
 - **Détour de recharge commencé** (on roule sur le détour) : figé, ne peut plus être retiré.
+- **Arrêt recharge** (modes VE) : avant la sortie, le détour est en pointillé vert. Sortie prise (sur le détour et à
+  plus de 40 m de la trace principale) : **trait plein vert jusqu'à la borne**, la partie retour est masquée.
+  **À la borne** (étape atteinte) : la zone de manœuvre devient verte, **« Recharge jusqu'à X % pour atteindre … »**
+  (consommation jusqu'à l'arrêt suivant + réserve : 10 % avant une recharge, « Charge à l'arrivée » avant l'arrivée,
+  + 3 %), avec le bouton **« Je repars »** ; la fiche batterie s'ouvre (« Batterie à la borne ») pour saisir le niveau
+  actuel, à mettre à jour pendant la charge (saisie utile au calibrage de la conso) : à chaque saisie, le % prévu à
+  l'arrêt suivant (panneau du bas, fiche) est recalculé, et dès que le niveau suffit le bandeau devient **« Recharge
+  suffisante · 32 % prévus à … »**. Ni annonces
+  ni « Hors du tracé » pendant l'arrêt (manœuvres de parking). **« Je repars »** : batterie comptée au niveau visé
+  (au moins le niveau saisi), fiche « Batterie au départ » pour l'ajuster, **retour vers la trace principale en trait
+  plein vert** ; il disparaît une fois la trace principale rejointe. Départ aussi reconnu sans le bouton (plus de
+  250 m de la borne en roulant), avec un message.
 - **Sortie vers une borne manquée** (modes VE) : on continue sur la trace principale après la sortie du prochain détour.
   Reconnu dès la 1re ou 2e position (pas de « Hors du tracé ») : le détour est retiré, le guidage continue sur la trace
-  principale sans recalcul, et un bandeau propose **« Revenir à la borne »** (1 requête : position → borne → trace
-  principale ~3 km plus loin, temps supplémentaire affiché) ou **« Autre borne »** (liste des bornes à venir).
-  Choix par défaut (Options du trajet → « Sortie vers une borne manquée » : Autre borne / Revenir / Demander,
-  `ve:missDef`) : « Revenir » est appliqué sans réponse au bout de 15 s (barre de compte à rebours).
+  principale sans recalcul. Batterie suffisante pour l'arrêt suivant (réserve de 10 % avant une recharge, « Charge à
+  l'arrivée » avant l'arrivée) : simple message « Recharge … retirée ». Sinon, la zone de manœuvre (orange) affiche
+  **« Sortie manquée · −18 % prévus à … : choisir une autre borne ? »** avec la manœuvre suivante en petit, et deux
+  boutons : **« Choisir »** ouvre la liste des bornes à venir (à 450 m au moins, les plus proches d'abord) ; la borne
+  touchée remplace l'ancienne comme arrêt de recharge (même niveau visé). **« Non »** : on continue ; la batterie prévue
+  aux arrêts suivants tient compte de la recharge en moins (négative, en rouge, si l'autonomie ne suffit pas).
 - **Batterie** (modes VE, comme ABRP) : pastille du niveau actuel sous le bandeau ; la toucher ouvre « Batterie du véhicule »
   (−, barre verte à glisser, +). Panneau replié : prochain arrêt avec la batterie prévue à son arrivée (et le niveau
   visé pour une recharge) ; déplié : « N arrêts », arrivée (heure avec les temps de charge, batterie prévue), même barre.

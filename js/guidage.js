@@ -392,7 +392,8 @@
       }
       // Jamais de recalcul automatique : hors du tracé (3 positions) ou à contresens (4 positions), on le signale
       // (événement 'lost') et l'interface propose un guidage de retour vers le tracé ; revenu dessus : 'found'
-      const lost = this.offN >= 3 ? 'off' : this.wrongN >= 4 ? 'wrong' : null;
+      // hold : arrêt prolongé (à une borne de recharge) : ni « Hors du tracé » ni « mauvais sens » (manœuvres de parking)
+      const lost = this.hold ? null : this.offN >= 3 ? 'off' : this.wrongN >= 4 ? 'wrong' : null;
       if (lost && !this.lost) { this.lost = lost; voice.say(lost === 'off' ? 'Vous avez quitté le tracé' : 'Vous roulez dans le mauvais sens', true); this.onEvent('lost', lost); }
       else if (!lost && this.lost && this.offN === 0 && this.wrongN === 0) { this.lost = null; this.onEvent('found'); }
       this.update();
@@ -406,11 +407,14 @@
         if (st.final) { this.arrived = true; voice.say('Vous êtes arrivé à destination' + (st.name ? ', ' + st.name : ''), true); this.onEvent('arrive', st); this.emit(); return; }
         voice.say(`Étape atteinte : ${st.name || ''}`, true); this.onEvent('stop', st);
       }
-      let mi = R.ins.findIndex(x => x.d > s + 2 && x.sign !== -6);
+      // la consigne « étape » d'un arrêt déjà compté comme atteint (à 30 m près) ne s'affiche plus : sinon, dans les
+      // derniers mètres, le bandeau montrait l'arrêt suivant (« 20 m · Arrivée »)
+      const lastD = this.reached ? R.stops[this.reached - 1].d : -Infinity;
+      let mi = R.ins.findIndex(x => x.d > s + 2 && x.sign !== -6 && !(x.sign === 5 && x.d <= lastD + 31));
       if (mi < 0) mi = R.ins.length - 1;
       const x = R.ins[mi];
       if (x && mi !== this.mi) { const firstOf = this.mi < 0; this.mi = mi; x.dStart = x.d - s; this.onEvent('maneuver', { x, first: firstOf }); }
-      if (x && !this.rerouting && !this.lost) this.announce(x, x.d - s, first);
+      if (x && !this.rerouting && !this.lost && !this.hold) this.announce(x, x.d - s, first);
       this.emit();
     }
     announce(x, dd, first) {
