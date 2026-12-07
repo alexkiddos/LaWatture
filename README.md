@@ -160,11 +160,22 @@ Choisis sur l'accueil (carte sous les favoris, à la place du choix de véhicule
 | **Planificateur** | arrêts de recharge calculés automatiquement, recalculés pendant le guidage |
 
 - **Profils véhicule** (`ve:cars`, comme LaWatture) : un bouton par voiture, « Nouveau » (copie du profil affiché),
-  nom modifiable, suppression en deux appuis (un profil au moins). Chaque profil : batterie utile (kWh), charge rapide
-  max (kW) et le tableau **« Real Energy Consumption »** d'[EV Database](https://ev-database.org/) (Wh/km) : ville,
+  nom modifiable, suppression en deux appuis (un profil au moins). Chaque profil : batterie utile (kWh), courbe de recharge
+  et le tableau **« Real Energy Consumption »** d'[EV Database](https://ev-database.org/) (Wh/km) : ville,
   autoroute (110 km/h), mixte, par temps froid (−10 °C, chauffage) et doux (23 °C, sans clim). Demandé au premier
   passage en mode VE ou planificateur ; l'ancien réglage unique (`ve:car`, kWh/100 km) devient le premier profil.
   Batterie au départ : barre verte de l'accueil (`ve:navSoc`, même réglage que la pastille batterie du guidage).
+- **Conso de référence calibrée** (comme ABRP) : Wh/km à 110 km/h par temps doux, au départ la ligne « Highway - Mild
+  Weather » d'EV Database ; tout le tableau est multiplié par le rapport référence / valeur EV Database. Pendant le
+  guidage, chaque saisie manuelle du % (4 s après le dernier réglage) compare les % consommés depuis le repère précédent
+  (départ ou saisie précédente ; pas après une recharge supposée) aux % prévus : mesure retenue à partir de 20 km et 5 %,
+  rapport entre 0,5 et 2 ; cumul pondéré par l'énergie avec un a priori de 20 kWh, oubli progressif au-delà de 100 kWh
+  (`cal` du profil). Message « Conso de référence : 163 → 171 Wh/km », prévisions et recharges recalculées. Réglable à
+  la main (− / +) et « Revenir à la valeur EV Database » dans la fiche Véhicule.
+- **Courbe de recharge** (profil, `curve`) : puissance acceptée tous les 10 % (0 à 100 %), relevée sur la courbe
+  [EVKX](https://evkx.net/) ; nuage de points à glisser (ou point touché puis − / +), puissances moyennes 10–80 %, 10–100 %,
+  0–100 % (énergie / temps, comme EVKX) pour comparer. Durée de charge : par tranche de 1 %, la plus faible de la borne et
+  de la courbe, + 3 min. Les anciens profils (puissance max seule) reçoivent une courbe type.
 - **Consommation selon la vitesse** : pour la **température extérieure** réglée dans la fiche Véhicule (`ve:temp`),
   valeurs interpolées entre froid et doux ; puis Wh/km(v) = A + B·v², courbe qui passe par la valeur ville à 35 km/h
   et la valeur autoroute à 110 km/h (sous 35 km/h : valeur ville ; au-delà de 110 : la part aérodynamique continue de

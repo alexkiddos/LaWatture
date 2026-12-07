@@ -742,7 +742,7 @@ body.m-nav .nv-bat, body.m-nav #sheetNav .nv-socrow, body.m-nav #btnNavAddCh { d
 .veh-row .lb small { display: block; color: var(--text-3); font-size: 12.5px; margin-top: 1px; }
 .veh-row b { min-width: 74px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 16px; }
 .veh-row b small { font-weight: 400; color: var(--text-2); font-size: 12.5px; display: block; }
-.veh-row .sq { width: 40px; height: 40px; border-radius: 50%; background: var(--btn); font-size: 22px; line-height: 1; flex: none; }
+.veh-row .sq, .veh-curve-pt .sq { width: 40px; height: 40px; border-radius: 50%; background: var(--btn); color: var(--text); font-size: 22px; line-height: 1; flex: none; }
 #sheetVeh .section-title { margin: 18px 2px 10px; }
 /* profils véhicule (comme LaWatture) : un bouton par voiture, « Nouveau » ; nom modifiable */
 .veh-cars { padding: 0 18px 10px; }
@@ -760,6 +760,23 @@ body.m-nav .nv-bat, body.m-nav #sheetNav .nv-socrow, body.m-nav #btnNavAddCh { d
 #vehCons { margin-top: 10px; }
 #btnVehDel { margin-top: 6px; font-size: 15px; }
 #sheetVeh .section-title a.link { color: var(--blue); text-decoration: none; }
+#btnVehRefReset { margin: 4px 0 0; font-size: 15px; }
+/* courbe de recharge : nuage de points (0 à 100 % tous les 10 %) */
+.veh-curve { background: var(--card); border-radius: 16px; padding: 10px 10px 12px; }
+#vehCurve { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
+#vehCurve .grid { stroke: var(--line); stroke-width: 1; }
+#vehCurve .ax { fill: var(--text-3); font-size: 10px; font-variant-numeric: tabular-nums; }
+#vehCurve .ln { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; }
+#vehCurve .pt { fill: var(--card); stroke: var(--blue); stroke-width: 2.5; }
+#vehCurve .pt.sel { fill: var(--blue); }
+#vehCurve .val { fill: var(--text); font-size: 11px; font-weight: 600; }
+.veh-curve-pt { display: flex; align-items: center; gap: 10px; padding: 8px 6px 4px; }
+.veh-curve-pt span { flex: 1; color: var(--text-2); }
+.veh-curve-pt b { min-width: 74px; text-align: center; font-size: 17px; font-variant-numeric: tabular-nums; }
+.veh-curve-pt b small { font-size: 12px; font-weight: 400; color: var(--text-3); margin-left: 3px; }
+.veh-curve-avg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 6px 0; text-align: center; }
+.veh-curve-avg div { background: var(--btn); border-radius: 10px; padding: 6px 2px; font-size: 12px; color: var(--text-2); }
+.veh-curve-avg b { display: block; font-size: 16px; color: var(--text); font-variant-numeric: tabular-nums; }
 #btnVehDel.confirm { font-weight: 600; }
 /* recharges dans le trajet planifié */
 .tl-chg { background: var(--green-soft); border-radius: 16px; padding: 10px 4px 10px 14px; display: grid; grid-template-columns: 24px 1fr auto 36px; gap: 2px 10px; align-items: center; text-align: left; width: 100%; }
@@ -1316,9 +1333,19 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     <span>Autoroute<small>110 km/h</small></span><input data-wh="hwyC" inputmode="numeric" aria-label="Autoroute, froid"><input data-wh="hwyM" inputmode="numeric" aria-label="Autoroute, doux">
     <span>Mixte</span><input data-wh="combC" inputmode="numeric" aria-label="Mixte, froid"><input data-wh="combM" inputmode="numeric" aria-label="Mixte, doux">
   </div>
+  <div class="veh-rows" style="margin-top:12px"><div class="veh-row"><div class="lb">Conso de référence<small id="vehRefSub"></small></div>
+    <button class="sq" data-ref="-1" aria-label="Moins">−</button><b id="vehRef"></b><button class="sq" data-ref="1" aria-label="Plus">+</button></div></div>
+  <button class="link-btn" id="btnVehRefReset" hidden>Revenir à la valeur EV Database</button>
   <div class="veh-rows" style="margin-top:12px"><div class="veh-row"><div class="lb">Température extérieure<small>conso interpolée entre froid et doux</small></div>
     <button class="sq" data-temp="-1" aria-label="Moins">−</button><b id="vehTemp"></b><button class="sq" data-temp="1" aria-label="Plus">+</button></div></div>
   <div class="opt-note" id="vehCons"></div>
+  <div class="section-title">Courbe de recharge <a class="link" href="https://evkx.net/" target="_blank" rel="noopener">EVKX ↗</a></div>
+  <div class="veh-intro" style="margin-bottom:8px">Puissance de charge rapide tous les 10 %, à relever sur la courbe EVKX de votre voiture : glissez un point vers le haut ou le bas, ou touchez-le puis réglez avec − / +.</div>
+  <div class="veh-curve">
+    <svg id="vehCurve" viewBox="0 0 340 210" role="img" aria-label="Courbe de recharge"></svg>
+    <div class="veh-curve-pt"><span id="vehPtLb"></span><button class="sq" data-pt="-1" aria-label="Moins">−</button><b id="vehPtV"></b><button class="sq" data-pt="1" aria-label="Plus">+</button></div>
+    <div class="veh-curve-avg" id="vehCurveAvg"></div>
+  </div>
   <button class="link-btn danger" id="btnVehDel">Supprimer ce profil</button>
   <div class="section-title">Batterie au départ</div>
   <div class="nv-socrow" style="margin-top:0"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie au départ" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
@@ -1509,8 +1536,11 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // (−10 °C, chauffage) et doux (23 °C, sans clim). Ancien réglage unique (ve:car, kWh/100 km) repris au 1er lancement.
   const WH_KEYS = ['cityC', 'hwyC', 'combC', 'cityM', 'hwyM', 'combM'];
   const WH_DEF = { cityC: 160, hwyC: 220, combC: 190, cityM: 110, hwyM: 170, combM: 140 };
+  // courbe de charge : puissance acceptée (kW) à 0, 10, … 100 % (relevée sur EVKX) ; par défaut, tirée d'une puissance max
+  const curveFromKw = kw => [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(x =>
+    Math.round(kw * (x <= 50 ? .95 : x <= 80 ? .95 - (x - 50) * .012 : Math.max(.15, .59 - (x - 80) * .022))));
   const newCar = (name, o = {}) => ({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name,
-    kwh: 52, kw: 100, ...o, wh: { ...WH_DEF, ...(o.wh || {}) } });
+    kwh: 52, ...o, wh: { ...WH_DEF, ...(o.wh || {}) }, curve: o.curve ? [...o.curve] : curveFromKw(o.kw || 100) });
   let cars = store.get('cars', null);
   if (!cars?.list?.length) {
     const old = store.get('car', null), c = newCar('Ma voiture');
@@ -1521,6 +1551,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     cars = { active: c.id, list: [c] };
     if (old) store.set('cars', cars);
   }
+  cars.list.forEach(c => { if (!c.curve) c.curve = curveFromKw(c.kw || 100); delete c.kw; });
   let veh = cars.list.find(c => c.id === cars.active) || cars.list[0];
   const saveCars = () => { cars.active = veh.id; store.set('cars', cars); };
   // température extérieure (°C) : entre froid (−10 °C) et doux (23 °C), conso interpolée
@@ -1533,13 +1564,24 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // des options) ; sans durée : valeur mixte. Détours hors tracé : comptés à 50 km/h.
   const V_CITY = 35, V_HWY = 110, T_COLD = -10, T_MILD = 23;
   function consModel() {
-    const w = veh.wh, f = Math.max(0, Math.min(1, (tempC - T_COLD) / (T_MILD - T_COLD))), mix = (c, m) => c + (m - c) * f;
+    // tout le tableau suit la conso de référence calibrée (facteur calF)
+    const w = veh.wh, f = Math.max(0, Math.min(1, (tempC - T_COLD) / (T_MILD - T_COLD))), F = calF(), mix = (c, m) => (c + (m - c) * f) * F;
     const city = mix(w.cityC, w.cityM), hwy = mix(w.hwyC, w.hwyM), comb = mix(w.combC, w.combM);
     const B = Math.max(0, (hwy - city) / (V_HWY ** 2 - V_CITY ** 2)), A = city - B * V_CITY ** 2;
     return { city, hwy, comb, at: v => v <= V_CITY ? city : A + B * v * v };
   }
   const vmaxKmh = () => saved.vmax || 0;
-  const eSig = () => JSON.stringify([veh.wh, tempC, vmaxKmh()]);
+  const eSig = () => JSON.stringify([veh.wh, calF(), tempC, vmaxKmh()]);
+
+  // ----- Conso de référence calibrée (comme ABRP) -----
+  // Référence = Wh/km à 110 km/h par temps doux (« Highway - Mild Weather » d'EV Database) × facteur appris.
+  // veh.cal = { e: Wh prévus avec le tableau brut, r: Wh réellement consommés, km } ; facteur = r / e (0,6 à 1,6).
+  // Une mesure = deux repères de batterie pendant le guidage (départ ou saisie manuelle) : retenue à partir de 20 km et
+  // 5 % consommés, si le rapport réel / prévu est entre 0,5 et 2. Cumul pondéré par l'énergie, avec un a priori de
+  // 20 kWh au facteur courant (pas de saut sur une seule mesure) et un oubli progressif au-delà de 100 kWh.
+  const CAL_PRIOR = 20000, CAL_MAX = 100000;
+  function calF(c = veh) { return c.cal ? Math.max(.6, Math.min(1.6, c.cal.r / c.cal.e)) : 1; }
+  const refWh = () => Math.round(veh.wh.hwyM * calF());
   const eCache = new WeakMap();
   // énergie cumulée (Wh) depuis le début du tracé R, point par point
   function eArr(R) {
@@ -4098,7 +4140,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const R0 = vR(v);
     const stops = after.map(({ p, i }, k) => ({ name: p.name || p.label || 'Étape', label: p.label, lon: p.lon, lat: p.lat, icon: p.icon, bi: Math.min(R0.n - 1, v.idx[i]), final: k === after.length - 1 }));
     nav = { follow: true, view: 'follow', st: null, zoom: Math.max(15, map.getZoom()), last: performance.now(), raf: 0, freeT: 0, mi: null,
-      odo: 0, used: 0, bat: { soc: socStart, used: 0 }, dets: [], chNo: new Set(rt.chNo || []), rpSeq: 0 };
+      odo: 0, used: 0, bat: { soc: socStart, used: 0 }, calA: { soc: socStart, used: 0, odo: 0 }, dets: [], chNo: new Set(rt.chNo || []), rpSeq: 0 };
     // trajet suivi = trace principale (variante choisie) + détours vers les bornes de recharge (modes VE)
     nav.base = { path: v.path, R: R0, stops };
     if (isEV()) for (const c of v.ch || []) {
@@ -4281,13 +4323,33 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   const BAT_SVG = p => `<svg viewBox="0 0 26 14" aria-hidden="true"><rect x="1" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="23" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="3.5" y="3.5" width="${Math.max(1, 15 * p / 100).toFixed(1)}" height="7" rx="1.2" fill="currentColor"/></svg>`;
   const batHtml = (p, pill = false) => !isEV() ? '' : pill ? `${BAT_SVG(p)}${Math.round(p)} %` : `<span class="nv-batv${p < 10 ? ' low' : ''}">${BAT_SVG(p)}${pct(p)}</span>`;
   // quiet : réglage automatique (recharge atteinte) : pas de nouvelle planification
-  function setSoc(v, { quiet = false } = {}) {
+  function setSoc(v, { quiet = false, auto = false } = {}) {
     v = Math.max(0, Math.min(100, Math.round(v)));
     socStart = v; store.set('navSoc', v);
-    if (nav) nav.bat = { soc: v, used: nav.used };
+    if (nav) {
+      nav.bat = { soc: v, used: nav.used };
+      // niveau supposé (arrivée à une borne) : pas de repère de calibrage ; saisie : mesure 4 s après le dernier réglage
+      clearTimeout(calT); if (auto) nav.calA = null; else calT = setTimeout(calCheck, 4000);
+    }
     renderSoc();
     if (nav) { $('#nvBat').innerHTML = batHtml(socNow(), true); renderNavSheet(); if (!$('#sheetNavStops').classList.contains('hidden')) renderNavStops(); }
     if (!quiet) evChanged();
+  }
+  let calT = 0;
+  function calCheck() {
+    const a = nav?.calA, b = nav?.bat; if (!b) return;
+    nav.calA = { soc: b.soc, used: b.used, odo: nav.odo };             // la saisie devient le repère suivant
+    if (!a) return;
+    const km = (nav.odo - a.odo) / 1000, real = a.soc - b.soc, pred = b.used - a.used;   // en %
+    if (km < 20 || real < 5 || pred <= 0) return;
+    const ratio = real / pred; if (ratio < .5 || ratio > 2) return;
+    const f0 = calF(), before = refWh(), c = veh.cal ? { ...veh.cal } : { e: CAL_PRIOR, r: CAL_PRIOR * f0, km: 0 };
+    c.e += pred * veh.kwh * 10 / f0; c.r += real * veh.kwh * 10; c.km = (c.km || 0) + km;
+    if (c.e > CAL_MAX) { const k = CAL_MAX / c.e; c.e *= k; c.r *= k; }
+    veh.cal = c; saveCars();
+    const after = refWh();
+    renderVehSum();
+    if (after !== before) { toast(`Conso de référence : ${before} → ${after} Wh/km`); evChanged(); }
   }
   function renderSoc() {
     const p = Math.round(socNow());
@@ -4475,7 +4537,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       navLine(); navMarkers(); if (nav.view === 'overview') { nav.view = 'follow'; $('#nvView').click(); } }
     if (type === 'lost' || type === 'found') { renderBanner(); renderNavSheet(); }
     if (type === 'stop' && data.charge && isEV()) {      // à la borne : batterie supposée chargée jusqu'au niveau prévu (réglable)
-      setSoc(Math.max(socNow(), data.charge.socB), { quiet: true });
+      setSoc(Math.max(socNow(), data.charge.socB), { quiet: true, auto: true });
       toast(`Recharge : batterie comptée à ${Math.round(socNow())} % (réglable)`); navMarkers();
     } else if (type === 'stop') { toast(`Étape atteinte : ${data.name}`); navMarkers(); }
     if (type === 'arrive') { navMarkers(); renderBanner(); renderNavSheet(); }
@@ -4520,7 +4582,6 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // ----- Véhicule -----
   const VEH_F = [
     { k: 'kwh', lb: 'Batterie utile', sub: 'capacité réellement utilisable', u: 'kWh', step: 1, min: 10, max: 200 },
-    { k: 'kw', lb: 'Charge rapide max', sub: 'puissance acceptée par la voiture', u: 'kW', step: 10, min: 20, max: 350 },
   ];
   const num = v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
   const WH_MIN = 50, WH_MAX = 600;
@@ -4531,6 +4592,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   function renderVehCons() {
     const m = consModel(), w = v => Math.round(m.at(v));
     $('#vehTemp').innerHTML = `${tempC}<small>°C</small>`;
+    $('#vehRef').innerHTML = `${refWh()}<small>Wh/km</small>`;
+    $('#vehRefSub').textContent = '110 km/h, 23 °C · ' + (veh.cal ? (veh.cal.km >= 1 ? `calibrée sur ${Math.round(veh.cal.km)} km` : 'réglée à la main') : 'EV Database, calibrée en roulant');
+    $('#btnVehRefReset').hidden = !veh.cal;
     $('#vehCons').textContent = `À ${tempC} °C : ${w(50)} Wh/km à 50 km/h, ${w(90)} à 90, ${w(110)} à 110, ${w(130)} à 130 km/h · autonomie ≈ ${Math.round(veh.kwh * 1000 / m.comb)} km en mixte.`;
   }
   function renderVeh() {
@@ -4541,8 +4605,56 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       <button class="sq" data-veh="${f.k}" data-d="-1" aria-label="Moins">−</button><b>${num(veh[f.k])}<small>${f.u}</small></b><button class="sq" data-veh="${f.k}" data-d="1" aria-label="Plus">+</button></div>`).join('');
     $$('#vehWh input').forEach(i => { i.value = veh.wh[i.dataset.wh]; i.classList.remove('bad'); });
     $('#btnVehDel').hidden = cars.list.length < 2; disarmVehDel();
-    renderVehCons();
+    renderVehCons(); renderCurve();
   }
+  // ----- courbe de recharge (édition) -----
+  const CV = { l: 34, r: 330, t: 14, b: 186 };          // zone du graphe dans le viewBox 340 × 210
+  let curvePt = 3, curveMax = 0, curveDrag = null;
+  const curveScale = () => Math.max(50, Math.ceil(Math.max(...veh.curve) * 1.15 / 50) * 50);
+  const cvX = i => CV.l + (CV.r - CV.l) * i / 10, cvY = v => CV.b - (CV.b - CV.t) * v / curveMax;
+  // puissance moyenne de a à b % (énergie / temps, comme EVKX)
+  const curveAvg = (a, b) => { let h = 0; for (let x = a; x < b; x++) h += 1 / Math.max(1, curveAt(x + .5)); return (b - a) / h; };
+  function renderCurve() {
+    if (!curveDrag) curveMax = curveScale();
+    const c = veh.curve, step = curveMax / 5;
+    let g = '';
+    for (let k = 0; k <= 5; k++) { const v = step * k, y = cvY(v); g += `<line class="grid" x1="${CV.l}" x2="${CV.r}" y1="${y}" y2="${y}"/><text class="ax" x="${CV.l - 5}" y="${y + 3.5}" text-anchor="end">${Math.round(v)}</text>`; }
+    for (let i = 0; i <= 10; i += 2) g += `<text class="ax" x="${cvX(i)}" y="${CV.b + 16}" text-anchor="${i === 10 ? 'end' : i ? 'middle' : 'start'}">${i * 10}%</text>`;
+    g += `<polyline class="ln" points="${c.map((v, i) => `${cvX(i)},${cvY(v)}`).join(' ')}"/>`;
+    g += c.map((v, i) => `<circle class="pt${i === curvePt ? ' sel' : ''}" cx="${cvX(i)}" cy="${cvY(v)}" r="${i === curvePt ? 6.5 : 5}"/>`).join('');
+    const sv = c[curvePt], sy = cvY(sv), sx = Math.max(CV.l + 14, Math.min(CV.r - 14, cvX(curvePt)));
+    g += `<text class="val" x="${sx}" y="${sy > CV.t + 18 ? sy - 11 : sy + 20}" text-anchor="middle">${sv}</text>`;
+    $('#vehCurve').innerHTML = g;
+    $('#vehPtLb').textContent = `À ${curvePt * 10} %`;
+    $('#vehPtV').innerHTML = `${sv}<small>kW</small>`;
+    $('#vehCurveAvg').innerHTML = [[10, 80], [10, 100], [0, 100]].map(([a, b]) => `<div>${a}–${b} %<b>${Math.round(curveAvg(a, b))} kW</b></div>`).join('');
+  }
+  const setCurve = (i, v) => { veh.curve[i] = Math.max(0, Math.min(400, Math.round(v))); renderCurve(); };
+  const curveCommit = () => { saveCars(); evChanged(); };
+  // toucher : choisit le point le plus proche (colonne) ; glisser : règle sa puissance
+  $('#vehCurve').addEventListener('pointerdown', e => {
+    const svg = $('#vehCurve'), r = svg.getBoundingClientRect(), k = 340 / r.width;
+    const x = (e.clientX - r.left) * k; curvePt = Math.max(0, Math.min(10, Math.round((x - CV.l) / (CV.r - CV.l) * 10)));
+    curveDrag = { id: e.pointerId, y: e.clientY, moved: false, k }; svg.setPointerCapture(e.pointerId); renderCurve();
+  });
+  $('#vehCurve').addEventListener('pointermove', e => {
+    if (!curveDrag || e.pointerId !== curveDrag.id) return;
+    if (!curveDrag.moved && Math.abs(e.clientY - curveDrag.y) < 4) return;
+    curveDrag.moved = true;
+    const r = $('#vehCurve').getBoundingClientRect(), y = (e.clientY - r.top) * curveDrag.k;
+    setCurve(curvePt, (CV.b - y) / (CV.b - CV.t) * curveMax);
+  });
+  const curveUp = e => { if (!curveDrag || e.pointerId !== curveDrag.id) return; const m = curveDrag.moved; curveDrag = null; renderCurve(); if (m) curveCommit(); };
+  $('#vehCurve').addEventListener('pointerup', curveUp); $('#vehCurve').addEventListener('pointercancel', curveUp);
+  $('#sheetVeh').addEventListener('click', e => {
+    const b = e.target.closest('[data-pt]'); if (b) { setCurve(curvePt, veh.curve[curvePt] + +b.dataset.pt); curveCommit(); }
+    const rb = e.target.closest('[data-ref]');
+    if (rb) {   // réglage à la main : nouveau point de départ du calibrage (km gardés)
+      const ref = Math.max(60, Math.min(500, refWh() + +rb.dataset.ref));
+      veh.cal = { e: CAL_PRIOR, r: CAL_PRIOR * ref / veh.wh.hwyM, km: veh.cal?.km || 0 }; vehChanged();
+    }
+  });
+  $('#btnVehRefReset').addEventListener('click', () => { delete veh.cal; vehChanged(); });
   function openVeh(intro) { saveCars(); $('#vehIntro').hidden = !intro; renderVeh(); renderSoc(); openOv('sheetVeh'); }
   const vehChanged = () => { saveCars(); renderVehSum(); renderVehCons(); evChanged(); };
   $('#vehRows').addEventListener('click', e => {
@@ -4567,7 +4679,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (c && c.dataset.car !== veh.id) { veh = cars.list.find(x => x.id === c.dataset.car) || veh; renderVeh(); vehChanged(); }
     if (e.target.closest('[data-car-new]')) {
       // nouveau profil : part des valeurs du profil affiché, à ajuster
-      veh = newCar(`Voiture ${cars.list.length + 1}`, { kwh: veh.kwh, kw: veh.kw, wh: { ...veh.wh } }); cars.list.push(veh);
+      veh = newCar(`Voiture ${cars.list.length + 1}`, { kwh: veh.kwh, wh: { ...veh.wh }, curve: veh.curve }); cars.list.push(veh);
       renderVeh(); vehChanged(); setTimeout(() => { $('#vehName').focus(); $('#vehName').select(); }, 50);
     }
   });
@@ -4590,12 +4702,12 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // ----- Calculs : bornes le long d'un tracé, durée de charge, planification -----
   const vR = v => v.R || (v.R = GD.prepare(v.path, []));     // tracé préparé (distances et temps cumulés)
   // durée de charge (min) de a % à b % : puissance de la borne plafonnée par la voiture, qui baisse au-delà de 50 puis 80 %
+  // puissance acceptée par la voiture à x % (courbe du profil, interpolée entre les points tous les 10 %)
+  function curveAt(x, c = veh.curve) { const i = Math.max(0, Math.min(9, Math.floor(x / 10))), t = (x - i * 10) / 10; return c[i] + (c[i + 1] - c[i]) * Math.max(0, Math.min(1, t)); }
+  // durée de charge (min) de a à b % : par tranche de 1 %, la plus faible de la borne et de la courbe ; + 3 min fixes
   function chargeMin(a, b, kw) {
-    const P = Math.max(7, Math.min(kw || 50, veh.kw)); let h = 0;
-    for (let x = Math.max(0, Math.floor(a)); x < b; x++) {
-      const f = x < 50 ? .95 : x < 80 ? .95 - (x - 50) * .012 : Math.max(.15, .59 - (x - 80) * .022);
-      h += veh.kwh / 100 / (P * f);
-    }
+    const st = kw || 50; let h = 0;
+    for (let x = Math.max(0, Math.floor(a)); x < b; x++) h += veh.kwh / 100 / Math.max(3, Math.min(st, curveAt(x + .5)));
     return Math.round(h * 60 + 3);
   }
   // stations (filtres de l'utilisateur) à moins de `corridor` m du tracé R entre les distances d0 et d1 : { s, d, off }
