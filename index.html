@@ -713,8 +713,8 @@ body.nv-on .recenter { left: 104px; }
 .nv-leg { color: var(--text-2); font-size: 14px; padding-left: 8px; }
 .nv-stop .x { align-self: flex-start; margin: 6px 0 0 30px; font-size: 14px; color: var(--busy); }
 
-/* ---------- Modes : guidage seul (m-nav), VE sans planification (m-ev), planificateur VE (m-plan) ---------- */
-body.m-nav .ev-only, body:not(.m-plan) .plan-only, body.m-nav #btnChargers, body.m-nav #btnPlChargers, body.m-nav #btnStopNear,
+/* ---------- Modes : guidage seul (m-nav), VE (m-ev) ---------- */
+body.m-nav .ev-only, body.m-nav #btnChargers, body.m-nav #btnPlChargers, body.m-nav #btnStopNear,
 body.m-nav .nv-bat, body.m-nav #sheetNav .nv-socrow, body.m-nav #btnNavAddCh { display: none !important; }
 .mode-card { background: var(--card); border-radius: 20px; padding: 6px 6px 12px; margin-top: 12px; }
 [data-theme="night"] .mode-card { background: #2a2c2c; }
@@ -799,6 +799,10 @@ body.m-nav .nv-bat, body.m-nav #sheetNav .nv-socrow, body.m-nav #btnNavAddCh { d
 .pl-warn svg.i { width: 18px; height: 18px; flex: none; }
 .pl-warn span { flex: 1; }
 .pl-warn button { flex: none; height: 32px; padding: 0 12px; border-radius: 16px; background: rgba(0,0,0,.08); font-size: 13.5px; font-weight: 600; color: inherit; }
+.pl-warn:has(.go) { flex-wrap: wrap; }
+.pl-warn:has(.go) span { flex: 1 1 70%; }
+.pl-warn button.go { background: #7a4a00; color: #fff; margin-left: auto; }
+[data-theme="night"] .pl-warn button.go { background: #ffd08a; color: #3a2a00; }
 #plWarnPeek .pl-warn { margin: 0 0 10px; }
 .chg-box { background: var(--card); border-radius: 16px; padding: 12px 14px; margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; text-align: center; }
 .chg-box b { display: block; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -861,7 +865,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
 .bt, .allbtn span, .nv-miss .b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-btn, .nv-act button { max-width: 100%; }
 .link-btn .bt { display: block; }
-/* sélecteur de mode : « Planificateur » doit tenir sans déborder sur « VE » */
+/* sélecteur de mode : libellés sur une ligne */
 @media (max-width: 419px) {
   .mode-seg button svg.i { display: none; }
 }
@@ -984,10 +988,10 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       <button class="chip" data-place="work"><svg class="i sm"><use href="#i-work"/></svg>Travail</button>
       <button class="chip" data-place="edit"><svg class="i sm"><use href="#i-edit"/></svg>Modifier</button>
     </div>
-    <!-- Mode d'utilisation (à la place du choix du véhicule d'ABRP) : guidage seul, VE sans planification, planificateur VE -->
+    <!-- Mode d'utilisation (à la place du choix du véhicule d'ABRP) : guidage seul ou VE (recharges proposées après le calcul) -->
     <div class="mode-card" id="modeCard">
       <div class="seg mode-seg" data-mode-seg>
-        <button data-v="nav"><svg class="i sm"><use href="#i-nav"/></svg>Guidage</button><button data-v="ev"><svg class="i sm"><use href="#i-bolt"/></svg>VE</button><button data-v="plan"><svg class="i sm"><use href="#i-route"/></svg>Planificateur</button>
+        <button data-v="nav"><svg class="i sm"><use href="#i-nav"/></svg>Guidage</button><button data-v="ev"><svg class="i sm"><use href="#i-bolt"/></svg>VE</button>
       </div>
       <div class="mode-desc" data-mode-desc></div>
       <div class="ev-only">
@@ -1013,16 +1017,17 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <div class="scroll">
     <div class="section-title" style="margin-top:4px">Mode</div>
     <div class="seg mode-seg" data-mode-seg>
-      <button data-v="nav"><svg class="i sm"><use href="#i-nav"/></svg>Guidage</button><button data-v="ev"><svg class="i sm"><use href="#i-bolt"/></svg>VE</button><button data-v="plan"><svg class="i sm"><use href="#i-route"/></svg>Planificateur</button>
+      <button data-v="nav"><svg class="i sm"><use href="#i-nav"/></svg>Guidage</button><button data-v="ev"><svg class="i sm"><use href="#i-bolt"/></svg>VE</button>
     </div>
     <div class="ev-only"><div class="section-title">Véhicule</div>
     <button class="veh-btn" data-open-veh><svg class="i sm"><use href="#i-car"/></svg><span data-veh-sum></span><svg class="i sm"><use href="#i-chev"/></svg></button></div>
-    <div class="plan-only">
-    <div class="section-title">Arrêts recharge</div>
+    <div class="ev-only">
+    <div class="section-title">Recharges proposées</div>
     <div class="seg" id="segStops"><button data-v="optimal">Optimal</button><button data-v="fewer">Moins</button><button data-v="fewest">Minimum</button></div>
 
     <div class="section-title">Charge à l'arrivée <span class="val" id="socVal">5 %</span></div>
     <div class="soc"><div class="fill" id="socFill"></div><div class="knob" id="socKnob"></div><input type="range" id="soc" min="0" max="80" step="1" value="5"></div>
+    <div class="opt-note">Pour « Ajouter les recharges » du trajet calculé : nombre d'arrêts (charge jusqu'à 80, 90 ou 100 % au plus) et niveau visé à destination.</div>
     </div>
 
     <div class="section-title">Vitesse maximale</div>
@@ -1039,7 +1044,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
 
     <div class="ev-only"><div class="section-title">Sortie vers une borne manquée</div>
     <div class="seg" id="segMiss"><button data-v="other">Autre borne</button><button data-v="back">Revenir</button><button data-v="ask">Demander</button></div>
-    <div class="opt-note">Choix appliqué sans réponse au bout de 15 s pendant le guidage (« Autre borne » : en mode planificateur ; en mode VE, la liste des bornes est proposée).</div></div>
+    <div class="opt-note">« Revenir » est appliqué sans réponse au bout de 15 s pendant le guidage ; « Autre borne » ouvre la liste des bornes à venir.</div></div>
     <div class="ev-only"><div class="section-title">Réseaux de recharge <button class="link" data-open-filter>Modifier</button></div>
     <div class="muted-box" id="prefNets">Aucun réseau préféré.</div></div>
   </div>
@@ -1316,7 +1321,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     <button class="sq-btn" id="btnVarsX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
   <div class="vlist" id="varList"></div>
 </section>
-<!-- véhicule : batterie utile, consommation, puissance de charge (modes VE et planificateur) -->
+<!-- véhicule : batterie utile, consommation, puissance de charge (mode VE) -->
 <section class="sheet hidden ov-sheet" id="sheetVeh">
   <div class="handle-zone"><div class="handle"></div></div>
   <div class="sheet-head"><span></span><h2>Véhicule</h2>
@@ -1525,10 +1530,11 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
 
   // Mode d'utilisation (choisi à l'accueil ou dans les options du trajet, gardé dans ve:mode) :
   //   'nav'  : guidage seul, aucune notion électrique (ni bornes, ni batterie)
-  //   'ev'   : voiture électrique sans planification : batterie prévue le long du trajet, recharges choisies par l'utilisateur
-  //   'plan' : planificateur : arrêts de recharge calculés, puis ajustés pendant le guidage
-  let appMode = store.get('mode', 'plan');
-  const isEV = () => appMode !== 'nav', isPlan = () => appMode === 'plan';
+  //   'ev'   : voiture électrique : batterie prévue le long du trajet ; une fois l'itinéraire calculé, « Ajouter les
+  //            recharges » propose des arrêts (petits détours en trace secondaire), ensuite modifiables comme des étapes
+  //            (l'ancien mode « planificateur », qui replanifiait pendant le guidage, est devenu ce mode)
+  let appMode = store.get('mode', 'ev') === 'nav' ? 'nav' : 'ev';
+  const isEV = () => appMode !== 'nav';
   // pourcentage de batterie prévu : négatif si l'autonomie ne suffit pas (« −12 % » : il manque 12 % pour y arriver)
   const pct = p => { const r = Math.round(p); return (r < 0 ? '−' + -r : r) + '\u00a0%'; };
   // Profils véhicule (ve:cars = { active, list }) : nom, batterie utile (kWh), puissance de charge max (kW) et
@@ -3899,7 +3905,10 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const c = e.target.closest('[data-chg]'); if (c) { const x = (curVar().ch || []).find(q => q.s.id === +c.dataset.chg); if (x) openCharge(x); return; }
     const b = e.target.closest('[data-stop]'); if (b) openStop(+b.dataset.stop);
   });
-  $('#rtPlan').addEventListener('click', e => { const b = e.target.closest('[data-warn-ch]'); if (b) { chMode = { route: true }; openSheet('chargers'); } });
+  $('#rtPlan').addEventListener('click', e => {
+    if (e.target.closest('[data-warn-auto]')) return proposeCharges();
+    if (e.target.closest('[data-warn-ch]')) { chMode = { route: true }; openSheet('chargers'); }
+  });
 
   // ----- Fiches posées par-dessus le trajet -----
   function openOv(id) { $$('.ov-sheet').forEach(x => x.classList.toggle('hidden', x.id !== id)); $('#scrim').classList.add('on', 'ov'); }
@@ -4066,7 +4075,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (list.some(x => x.key === key)) { store.set('plans', list.filter(x => x.key !== key)); toast('Trajet retiré des enregistrés'); }
     else {
       const pts = rt.pts.map(({ name, label, lon, lat, icon, via, kind, stay }) => ({ name, label, lon, lat, icon, via, kind, stay }));
-      const ch = (rt.chUser || []).map(s => [s.lon, s.lat]);
+      const ch = (rt.chUser || []).map(s => [s.lon, s.lat, rt.chSoc?.get(s.id) ?? 80]);
       store.set('plans', [{ key, title: planTitle(), pts, ch, t: Date.now() }, ...list].slice(0, 20));
       toast('Trajet enregistré : il apparaît dans la recherche');
     }
@@ -4077,7 +4086,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const pts = x.pts.map(p => ({ ...p }));
     if (pts[0].icon === 'locate' && me) Object.assign(pts[0], { lon: me.lng, lat: me.lat });
     rt = { pts, legs: null, err: '', seq: 0, ask: null, nReq: 0 };
-    rt.chUser = (x.ch || []).map(([lon, lat]) => stations.find(s => Math.abs(s.lon - lon) < 2e-4 && Math.abs(s.lat - lat) < 2e-4)).filter(Boolean);
+    rt.chSoc = new Map();
+    rt.chUser = (x.ch || []).map(([lon, lat, b]) => { const s = stations.find(s => Math.abs(s.lon - lon) < 2e-4 && Math.abs(s.lat - lat) < 2e-4); if (s && b) rt.chSoc.set(s.id, b); return s; }).filter(Boolean);
     sheets.route.classList.remove('collapsed'); openSheet('route'); renderRoute();
     await computeAll({ fit: true });
     if (rt?.legs) planRoute();
@@ -4140,7 +4150,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const R0 = vR(v);
     const stops = after.map(({ p, i }, k) => ({ name: p.name || p.label || 'Étape', label: p.label, lon: p.lon, lat: p.lat, icon: p.icon, bi: Math.min(R0.n - 1, v.idx[i]), final: k === after.length - 1 }));
     nav = { follow: true, view: 'follow', st: null, zoom: Math.max(15, map.getZoom()), last: performance.now(), raf: 0, freeT: 0, mi: null,
-      odo: 0, used: 0, bat: { soc: socStart, used: 0 }, calA: { soc: socStart, used: 0, odo: 0 }, dets: [], chNo: new Set(rt.chNo || []), rpSeq: 0 };
+      odo: 0, used: 0, bat: { soc: socStart, used: 0 }, calA: { soc: socStart, used: 0, odo: 0 }, dets: [] };
     // trajet suivi = trace principale (variante choisie) + détours vers les bornes de recharge (modes VE)
     nav.base = { path: v.path, R: R0, stops };
     if (isEV()) for (const c of v.ch || []) {
@@ -4544,19 +4554,18 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (type === 'denied') toast('Position refusée : le guidage a besoin de la localisation');
   }
 
-  // ---------- Modes, véhicule et recharges (VE sans planification, planificateur) ----------
+  // ---------- Modes, véhicule et recharges (mode VE, recharges proposées) ----------
   // Recharges : la trace principale (variante choisie) ne change jamais quand on ajoute ou retire une borne. Chaque borne
   // est rejointe par un détour calculé à part (1 requête : point du tracé avant la borne → borne → point après, avec les caps
   // pour ne pas faire demi-tour), réduit à la portion qui quitte réellement le tracé : c'est la « trace secondaire ».
   // Le guidage suit le tracé recomposé (principal jusqu'à la sortie, détour, principal après le retour) : ajouter ou retirer
   // une borne pendant le guidage ne recalcule rien d'autre (retrait : aucune requête).
   const MODE_TXT = { nav: 'Itinéraire et guidage, sans aucune notion de recharge.',
-    ev: 'Batterie prévue tout au long du trajet ; vous choisissez vos recharges.',
-    plan: 'Arrêts de recharge planifiés, puis ajustés pendant le trajet.' };
+    ev: 'Batterie prévue tout au long du trajet ; recharges proposées une fois l\'itinéraire calculé, modifiables ensuite.' };
   function setMode(m) {
     if (!MODE_TXT[m]) return;
     const was = appMode; appMode = m; store.set('mode', m);
-    document.body.classList.remove('m-nav', 'm-ev', 'm-plan'); document.body.classList.add('m-' + m);
+    document.body.classList.remove('m-nav', 'm-ev'); document.body.classList.add('m-' + m);
     $$('[data-mode-seg]').forEach(x => setSeg(x, m)); $$('[data-mode-desc]').forEach(x => { x.textContent = MODE_TXT[m]; });
     setChVis(); renderVehSum(); renderSoc();
     // première fois en mode VE : on demande les informations du véhicule
@@ -4573,7 +4582,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   function evChanged(now = false) {
     clearTimeout(evT);
     evT = setTimeout(() => {
-      if (nav) { renderNavSheet(); navMarkers(); if (!$('#sheetNavStops').classList.contains('hidden')) renderNavStops(); navReplanSoon(); }
+      if (nav) { renderNavSheet(); navMarkers(); if (!$('#sheetNavStops').classList.contains('hidden')) renderNavStops(); }
       else if (rt?.plan?.vars?.length && !rt.plan.busy) { renderPlan({ scroll: false }); setLines(rt.legs); placePoints(); updateRouteChargers(); }
       if (current === 'chargers' && chMode?.route) renderCards();
     }, now ? 0 : 400);
@@ -4735,7 +4744,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     alongCache.set(R, { key, list: out });
     return out;
   }
-  // Planificateur (comme ABRP, simplifié) : on roule tant que la batterie suffit ; sinon on choisit, parmi les bornes rapides
+  // Recharges proposées (comme ABRP, simplifié) : on roule tant que la batterie suffit ; sinon on choisit, parmi les bornes rapides
   // atteignables avec RESERVE % à l'arrivée, la plus lointaine en favorisant les fortes puissances et les bornes libres, puis on
   // charge juste ce qu'il faut pour la suite (+3 %), plafonné selon « Arrêts recharge » (Optimal 80 %, Moins 90 %, Minimum 100 %).
   // fixed : recharges choisies par l'utilisateur (gardées, leur niveau de charge est calculé) ; no : bornes écartées.
@@ -4847,8 +4856,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     icon: 'bolt', final: false, sid: c.s.id, charge: { socB: c.socB || 80, kw: c.s.kw, user: !!c.user } });
 
   // ----- Trajet planifié : recharges de chaque variante -----
-  // rt.chUser : bornes choisies par l'utilisateur (gardées d'une variante à l'autre) ; rt.chNo : bornes retirées (planificateur)
-  const chSig = () => JSON.stringify([appMode, socStart, veh, tempC, saved.vmax, saved.stops, saved.soc, (rt.chUser || []).map(s => s.id), [...(rt.chNo || [])],
+  // rt.chUser : bornes du trajet (choisies ou proposées, gardées d'une variante à l'autre) ; rt.chSoc : niveau visé par borne
+  const chSig = () => JSON.stringify([appMode, socStart, veh, tempC, saved.vmax, (rt.chUser || []).map(s => [s.id, rt.chSoc?.get(s.id)]),
     stations.length > 0, filters.nets, filters.netMode, filters.minStalls, rt.pts.length]);
   function chargesAll() {
     const P = rt?.plan; if (!P?.vars?.length || P.busy || !isEV()) return;
@@ -4861,8 +4870,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   function computeList(v) {
     const R = vR(v);
     const fixed = (rt.chUser || []).map(s => { const m = GD.project(R, [s.lon, s.lat]); return { s, d: m.s, off: m.off, user: true }; }).filter(c => c.off < 8000);
-    if (isPlan() && stations.length) { const r = planCharges(R, { soc0: socStart, fixed, no: rt.chNo || new Set() }); v.ch = r.list; v.chErr = r.err; }
-    else { v.ch = fixed.map(c => ({ ...c, socB: 80 })).sort((a, b) => a.d - b.d); v.chErr = ''; }
+    v.ch = fixed.map(c => ({ ...c, socB: rt.chSoc?.get(c.s.id) ?? 80 })).sort((a, b) => a.d - b.d);
     v.ch.forEach(c => { const k = detKey(R, c.s); if (detDone.has(k)) c.det = detDone.get(k); });
   }
   function stopBounds(v) {
@@ -4892,17 +4900,32 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   function evWarn(v, s) {
     if (!isEV()) return '';
     const box = (t, btn = true, cls = '') => `<div class="pl-warn${cls}">${cls ? '' : '<svg class="i"><use href="#i-alert"/></svg>'}<span>${t}</span>${btn ? '<button data-warn-ch>Bornes</button>' : ''}</div>`;
-    if (isPlan() && !stations.length) return box('Chargement des bornes…', false, ' busy');
     if (v.detBusy) return box('Calcul des détours vers les bornes…', false, ' busy');
-    if (isPlan() && v.chErr) return box(esc(v.chErr));
-    const last = s[s.length - 1];
-    if (s.zero != null) return box(`Batterie vide vers le km ${Math.round(s.zero / 1000)}${last.soc < 0 ? ` (arrivée à ${pct(last.soc)})` : ''} : ajoutez une recharge.`);
-    if (last.soc < 5) return box(`Arrivée avec ${pct(last.soc)} seulement.`);
+    const last = s[s.length - 1], auto = '<button class="go" data-warn-auto>Ajouter les recharges</button>';
+    const box2 = t => `<div class="pl-warn"><svg class="i"><use href="#i-alert"/></svg><span>${t}</span>${auto}<button data-warn-ch>Bornes</button></div>`;
+    if (s.zero != null) return box2(`Batterie vide vers le km ${Math.round(s.zero / 1000)}${last.soc < 0 ? ` (arrivée à ${pct(last.soc)})` : ''}.`);
+    if (last.soc < saved.soc - .5) return box2(`Arrivée avec ${pct(last.soc)} (visé : ${saved.soc} %).`);
     return '';
   }
   function addPlanCharge(s) {
-    rt.chUser = (rt.chUser || []).filter(x => x.id !== s.id).concat(s); rt.chNo?.delete(s.id);
+    rt.chUser = (rt.chUser || []).filter(x => x.id !== s.id).concat(s);
     toast(`Recharge ajoutée : ${s.net}`); evChanged(true);
+  }
+  // « Ajouter les recharges » (fin du choix de l'itinéraire) : arrêts proposés sur la variante choisie (bornes rapides
+  // à moins de 3 km du tracé, voir planCharges), gardés comme des bornes de l'utilisateur : chacune rejointe par un petit
+  // détour en trace secondaire, la trace principale ne change pas. Les bornes déjà choisies sont gardées ; leur niveau visé
+  // est ajusté au besoin du trajet. Ensuite : retirer, remplacer ou ajouter une borne comme d'habitude, puis « Démarrer ».
+  function proposeCharges() {
+    const P = rt?.plan, v = P?.vars?.[P.sel]; if (!v || P.busy) return;
+    if (!stations.length) return toast('Bornes en cours de chargement : réessayez dans un instant');
+    const R = vR(v), fixed = (v.ch || []).map(c => ({ s: c.s, d: c.d, off: c.off, user: true }));
+    const r = planCharges(R, { soc0: socStart, fixed });
+    const add = r.list.filter(c => !c.user);
+    if (!add.length) return toast(r.err || 'Aucune borne rapide utile sur ce trajet');
+    rt.chSoc ||= new Map(); r.list.forEach(c => rt.chSoc.set(c.s.id, c.socB));
+    rt.chUser = [...(rt.chUser || []), ...add.map(c => c.s)];
+    toast(`${add.length} recharge${add.length > 1 ? 's' : ''} ajoutée${add.length > 1 ? 's' : ''}${r.err ? ' · ' + r.err : ''}`);
+    evChanged(true);
   }
   // fiche d'une recharge (trajet planifié ou guidage)
   let chEd = null;
@@ -4927,9 +4950,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   function dropCharge(e) {
     if (e.nav) return navRemoveCharge(e.sid);
     const id = e.c.s.id;
-    if ((rt.chUser || []).some(s => s.id === id)) rt.chUser = rt.chUser.filter(s => s.id !== id);
-    else (rt.chNo ||= new Set()).add(id);
-    toast(isPlan() ? 'Recharge retirée : le planificateur en cherche une autre si besoin' : 'Recharge retirée');
+    rt.chUser = (rt.chUser || []).filter(s => s.id !== id); rt.chSoc?.delete(id);
+    toast('Recharge retirée');
     evChanged(true);
   }
   $('#btnChargeX').addEventListener('click', () => { chEd = null; closeOv(); });
@@ -4966,21 +4988,18 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       if (nav.dets.some(x => !(det.mr <= x.det.mi || det.mi >= x.det.mr))) return toast('Trop proche d\'une autre recharge');
       nav.dets.push({ det, stop });
     } else B.stops = [...B.stops, { ...stop, bi: GD.segAt(R, m.s) }].sort((a, b) => a.bi - b.bi);
-    nav.chNo.delete(s.id);
     navApplyDets();
     toast(det && det.extraT > 60 ? `Recharge ajoutée : ${s.net} · détour +${Math.round(det.extraT / 60)} min` : `Recharge ajoutée : ${s.net}`);
-    navReplanSoon();
   }
   function navRemoveCharge(sid) {
     if (!nav) return;
     const rest = nav.S.remainingStops(), k = rest.findIndex(q => q.sid === sid); if (k < 0) return;
-    if (isPlan()) nav.chNo.add(sid);
     const i = nav.dets.findIndex(x => x.stop.sid === sid);
     if (i >= 0 && engaged(nav.dets[i])) return toast('Détour déjà commencé : la recharge reste prévue');
-    if (i >= 0) { nav.dets.splice(i, 1); navApplyDets(); toast(`Recharge retirée : ${rest[k].name}`); navReplanSoon(); return; }
+    if (i >= 0) { nav.dets.splice(i, 1); navApplyDets(); toast(`Recharge retirée : ${rest[k].name}`); return; }
     const bi = nav.base.stops.findIndex(q => q.sid === sid);
     if (bi >= 0 && !nav.dets.length) {           // borne sur la trace principale : retirée sans requête si elle n'y crée pas de détour
-      nav.base.stops.splice(bi, 1); navApplyDets(); toast(`Recharge retirée : ${rest[k].name}`); navReplanSoon(); return;
+      nav.base.stops.splice(bi, 1); navApplyDets(); toast(`Recharge retirée : ${rest[k].name}`); return;
     }
     navSkip(k);
   }
@@ -5012,7 +5031,6 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       S.restart(C.path, C.stops); S.update(true);
       navLine(); navMarkers();
       toast(skipped.length ? `Retour au tracé · recharge ${skipped[0].stop.name} ignorée` : `Retour au tracé : ${GD.fmtDist(GD.prepare(path, []).total)}`);
-      navReplanSoon();
     } catch { toast('Retour au tracé impossible : réessayez'); }
     finally { if (nav) { nav.joining = false; renderBanner(); } }
   }
@@ -5020,7 +5038,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // On roule sur la trace principale au-delà de la sortie du prochain détour de recharge : reconnu dès la 1re ou 2e
   // position (avant « Hors du tracé »), le détour est retiré et le guidage continue sur la trace principale, sans
   // recalcul. Bandeau à deux choix : « Revenir à la borne » (1 requête : position → borne → trace principale plus loin)
-  // ou « Autre borne » (planificateur : meilleure borne suivante en détour ; mode VE : liste des bornes à venir).
+  // ou « Autre borne » (liste des bornes à venir).
   // Choix par défaut (Options du trajet, ve:missDef) appliqué sans réponse au bout de 15 s.
   const missDef = () => store.get('missDef', 'other');
   setSeg($('#segMiss'), missDef());
@@ -5043,17 +5061,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     GD.voice.say('Sortie vers la borne manquée', true);
     $('#nvMissN').textContent = s.net + (s.kw ? ` · ${s.kw} kW` : '');
     $('#nvMissBack').textContent = 'Calcul du demi-tour…';
-    // autre borne : aperçu immédiat (planificateur), sans requête
-    let other = 'Choisir dans la liste';
-    if (isPlan()) {
-      const R = nav.base.R, here = navBaseS(), no = new Set([...nav.chNo, s.id]);
-      const r = planCharges(R, { d0: here, soc0: socNow(), no });
-      const c = r.list[0];
-      other = r.err ? 'Aucune autre atteignable' : c ? `${c.s.net} · dans ${GD.fmtDist(c.d - here)} · ${pct(c.socA)}` : 'Plus besoin de recharger';
-      if (r.err && def === 'other') def = M.def = 'back';
-    }
-    $('#nvMissOther').textContent = other;
-    const auto = def === 'back' || (def === 'other' && isPlan());
+    $('#nvMissOther').textContent = 'Choisir dans la liste';
+    const auto = def === 'back';
     $$('#nvMiss [data-miss]').forEach(b => { b.classList.remove('def'); void b.offsetWidth; b.classList.toggle('def', auto && b.dataset.miss === def); });
     $('#nvMiss').hidden = false;
     if (auto) M.timer = setTimeout(() => missChoose(def, true), 15000);
@@ -5065,9 +5074,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const M = nav?.miss; if (!M) return;
     closeMiss();
     if (k === 'back') return missBack(M, auto);
-    nav.chNo.add(M.s.id);
-    if (isPlan()) { if (auto) GD.voice.say('Recherche d\'une autre borne', true); navReplan(); }
-    else { chMode = { route: true }; openSheet('chargers'); }
+    chMode = { route: true }; openSheet('chargers');
   }
   // demi-tour vers la borne : position → borne → point de la trace principale ~3 km plus loin (avant le détour ou l'étape suivants)
   async function backPath(s) {
@@ -5101,34 +5108,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     toast(t); if (auto) GD.voice.say('Demi-tour vers la borne', true);
   }
 
-  // planificateur pendant le guidage : recharges à venir recalculées depuis la position et la batterie actuelles
-  // (bornes choisies par l'utilisateur gardées ; nouvelles bornes en détour, trace principale inchangée)
-  function navReplanSoon(ms = 800) { if (!nav || !isPlan()) return; clearTimeout(nav.rpT); nav.rpT = setTimeout(navReplan, ms); }
-  async function navReplan() {
-    if (!nav || !isPlan() || !stations.length || nav.st?.arrived) return;
-    if (nav.S.rerouting) return navReplanSoon(1500);
-    const B = nav.base, R = B.R, here = navBaseS(), seq = ++nav.rpSeq;
-    const rem = new Set(nav.S.remainingStops().map(q => q.sid).filter(x => x != null));
-    const before = [...rem].join();
-    const sOf = q => byId.get(q.sid) || { id: q.sid, net: q.name, kw: q.charge.kw, lon: q.lon, lat: q.lat, stalls: 0, nets: [] };
-    const keep = nav.dets.filter(x => !rem.has(x.stop.sid));
-    const fixedD = nav.dets.filter(x => rem.has(x.stop.sid) && (x.stop.charge.user || engaged(x))).map(x => { const m = GD.project(R, [x.stop.lon, x.stop.lat], here); return { s: sOf(x.stop), d: m.s, off: m.off, user: true, det: x.det }; });
-    const fixedM = B.stops.filter(q => q.charge && rem.has(q.sid)).map(q => ({ s: sOf(q), d: R.cum[q.bi], off: 0, user: q.charge.user, main: true }));
-    const { list, err } = planCharges(R, { d0: here, soc0: socNow(), fixed: [...fixedD, ...fixedM], no: nav.chNo });
-    const bnd = navBounds(here);
-    const dets = await Promise.all(list.filter(c => !c.main).map(c => (c.det ? Promise.resolve(c.det) : detourFor(R, c, bnd(c.d))).then(det => ({ c, det }), () => ({ c, det: null }))));
-    if (!nav || seq !== nav.rpSeq || nav.base !== B) return;
-    for (const q of B.stops) { const c = list.find(x => x.main && x.s.id === q.sid); if (c) q.charge = { ...q.charge, socB: c.socB }; }
-    nav.dets = [...keep];
-    for (const { c, det } of dets) {
-      if (det && !nav.dets.some(x => !(det.mr <= x.det.mi || det.mi >= x.det.mr))) nav.dets.push({ det, stop: chargeStop(c) });
-      else if (!det && !B.stops.some(q => q.sid === c.s.id)) B.stops = [...B.stops, { ...chargeStop(c), bi: GD.segAt(R, c.d) }].sort((a, b) => a.bi - b.bi);
-    }
-    navApplyDets();
-    const after = nav.S.remainingStops().map(q => q.sid).filter(x => x != null).join();
-    if (after !== before) { const n = nav.S.remainingStops().filter(q => q.charge).length; toast(n ? `Recharges replanifiées : ${n} arrêt${n > 1 ? 's' : ''}` : 'Plus besoin de recharge jusqu\'à l\'arrivée'); GD.voice.say('Arrêts de recharge mis à jour', true); }
-    if (err) toast(err);
-  }
+
   // batterie prévue à l'arrivée à l'étape k des étapes restantes, et temps de charge cumulé avant elle (ms)
   function navWalk(stops, k) {
     const R = nav.S.R, s = nav.st?.s || 0; let soc = socNow(), d0 = 0, ms = 0;
