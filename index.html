@@ -788,6 +788,17 @@ body.m-nav .nv-bat, body.m-nav #sheetNav .nv-socrow, body.m-nav #btnNavAddCh { d
 #btnVehDel { margin-top: 6px; font-size: 15px; }
 #sheetVeh .section-title a.link { color: var(--blue); text-decoration: none; }
 #btnVehRefReset { margin: 4px 0 0; font-size: 15px; }
+/* confirmation conso de référence + température : accueil (après sélection du véhicule) et avant de tracer */
+.veh-chk { margin-top: 10px; }
+.veh-chk-t { font-size: 14.5px; color: var(--text-2); margin: 0 4px 8px; }
+.veh-chk-t b { color: var(--text); font-weight: 600; }
+.mode-card .veh-chk .veh-rows { background: transparent; border: 1px solid var(--line); }
+.mode-card .veh-chk .veh-row { padding-left: 12px; }
+.mode-card .veh-chk .wide-btn { height: 46px; margin-top: 8px; }
+.mode-card .veh-chk { margin-bottom: 6px; }
+.veh-chk-note { color: var(--text-3); font-size: 13px; margin: 8px 4px 0; }
+#sheetVehChk .veh-btn { margin-top: 0; }
+#sheetVehChk .wide-btn { margin-top: 14px; }
 /* courbe de recharge : nuage de points (0 à 100 % tous les 10 %) */
 .veh-curve { background: var(--card); border-radius: 16px; padding: 10px 10px 12px; }
 #vehCurve { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
@@ -1027,6 +1038,16 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       <div class="mode-desc" data-mode-desc></div>
       <div class="ev-only">
         <button class="veh-btn" data-open-veh><svg class="i sm"><use href="#i-car"/></svg><span data-veh-sum></span><svg class="i sm"><use href="#i-chev"/></svg></button>
+        <!-- véhicule sélectionné : conso de référence et température à confirmer avant de tracer un itinéraire -->
+        <div class="veh-chk" id="vehChk" data-chk hidden>
+          <div class="veh-chk-t">À confirmer pour <b data-chk-name></b> avant de tracer</div>
+        <div class="veh-rows"><div class="veh-row"><div class="lb">Conso de référence<small data-chk-refsub></small></div>
+          <button class="sq" data-chk-ref="-1" aria-label="Moins">−</button><b data-chk-refv></b><button class="sq" data-chk-ref="1" aria-label="Plus">+</button></div>
+        <div class="veh-row"><div class="lb">Température extérieure<small>aujourd'hui, sur le trajet</small></div>
+          <button class="sq" data-chk-temp="-1" aria-label="Moins">−</button><b data-chk-tempv></b><button class="sq" data-chk-temp="1" aria-label="Plus">+</button></div></div>
+        <div class="veh-chk-note" data-chk-note></div>
+          <button class="wide-btn primary" data-chk-ok>Confirmer</button>
+        </div>
         <div class="nv-socrow"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie au départ" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
       </div>
     </div>
@@ -1387,6 +1408,22 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <div class="section-title">Batterie au départ</div>
   <div class="nv-socrow" style="margin-top:0"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie au départ" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
 </section>
+<!-- avant de tracer (mode VE) : conso de référence et température du véhicule sélectionné à confirmer -->
+<section class="sheet hidden ov-sheet" id="sheetVehChk">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Avant de tracer</h2>
+    <button class="sq-btn" id="btnVehChkX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <button class="veh-btn" data-open-veh><svg class="i sm"><use href="#i-car"/></svg><span data-veh-sum></span><svg class="i sm"><use href="#i-chev"/></svg></button>
+  <div class="veh-chk" data-chk>
+    <div class="veh-chk-t">Vérifiez ces deux valeurs pour <b data-chk-name></b> : les prévisions de batterie en dépendent.</div>
+    <div class="veh-rows"><div class="veh-row"><div class="lb">Conso de référence<small data-chk-refsub></small></div>
+          <button class="sq" data-chk-ref="-1" aria-label="Moins">−</button><b data-chk-refv></b><button class="sq" data-chk-ref="1" aria-label="Plus">+</button></div>
+        <div class="veh-row"><div class="lb">Température extérieure<small>aujourd'hui, sur le trajet</small></div>
+          <button class="sq" data-chk-temp="-1" aria-label="Moins">−</button><b data-chk-tempv></b><button class="sq" data-chk-temp="1" aria-label="Plus">+</button></div></div>
+        <div class="veh-chk-note" data-chk-note></div>
+    <button class="wide-btn primary" data-chk-ok>Confirmer et tracer</button>
+  </div>
+</section>
 <!-- arrêt de recharge (trajet planifié ou guidage) -->
 <section class="sheet hidden ov-sheet" id="sheetCharge">
   <div class="handle-zone"><div class="handle"></div></div>
@@ -1595,6 +1632,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   const saveCars = () => { cars.active = veh.id; store.set('cars', cars); };
   // température extérieure (°C) : entre froid (−10 °C) et doux (23 °C), conso interpolée
   let tempC = store.get('temp', 15);
+  // véhicule confirmé (conso de référence + température) pour cette session : à refaire à chaque lancement de l'appli
+  // et à chaque changement de véhicule ; chkRun = itinéraire en attente de la confirmation
+  let vehOkId = null, chkRun = null;
 
   // ----- Consommation selon la vitesse -----
   // Pour la température réglée : Wh/km(v) = A + B·v², courbe qui passe par la valeur « ville » à 35 km/h et la
@@ -3386,6 +3426,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   }
   // point d'entrée : bouton Itinéraire, résultat de recherche, favori…
   function startRoute(dest, start) {
+    if (needChk(() => startRoute(dest, start))) return;
     if (rt) endRoute(false);
     const a = start || defaultStart();
     rt = { pts: [a || { missing: true, name: '', lon: 0, lat: 0 }, { name: dest.name, label: dest.label, lon: dest.lon, lat: dest.lat, icon: dest.icon }],
@@ -3421,7 +3462,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   $('#btnRtOptions').addEventListener('click', () => openSheet('options'));
   $('#btnRtSwap').addEventListener('click', () => { if (!rt || rt.lock || rt.pts[0].missing) return; rt.pts.reverse(); computeAll({ fit: true }); });
   // « Planifier » : calcul complet du trajet avec ses variantes (voir « Trajet planifié » plus bas)
-  $('#btnRtPlan').addEventListener('click', () => { if (rt && rt.legs && !rt.lock) planRoute(); });
+  $('#btnRtPlan').addEventListener('click', () => { if (rt && rt.legs && !rt.lock && !needChk(() => planRoute())) planRoute(); });
   $('#btnRtAdd').addEventListener('click', () => { if (rt && rt.legs) pickAddress('Ajouter une étape', x => { openSheet('route'); insertStop(x); }, 'route'); });
   $('#rtList').addEventListener('click', e => {
     if (!rt || rt.lock) return;
@@ -4250,6 +4291,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // premier calcul en mode VE sans profil enregistré : la fiche Véhicule s'ouvre (les prévisions en dépendent)
   function askVehOnce() { if (isEV() && !store.get('cars', null)) setTimeout(() => openVeh(true), 300); }
   async function openSavedPlan(x) {
+    if (needChk(() => openSavedPlan(x))) return;
     if (rt) endRoute(false);
     const pts = x.pts.map(p => ({ ...p }));
     if (pts[0].icon === 'locate' && me) Object.assign(pts[0], { lon: me.lng, lat: me.lat });
@@ -4771,7 +4813,48 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   function renderVehSum() {
     const m = consModel();
     $$('[data-veh-sum]').forEach(x => { x.textContent = `${veh.name} · ${num(veh.kwh)} kWh · ${Math.round(m.comb)} Wh/km`; });
+    renderChk();
   }
+  // ----- Confirmation avant de tracer (mode VE) -----
+  // Après la sélection d'un véhicule déjà créé, l'accueil demande de confirmer sa conso de référence et la température
+  // extérieure ; tant que ce n'est pas fait, lancer un itinéraire ouvre d'abord la fiche « Avant de tracer ».
+  // Pas de profil enregistré (premier passage en VE) : c'est la fiche Véhicule qui s'ouvre (askVehOnce).
+  const vehOk = () => !isEV() || vehOkId === veh.id || !store.get('cars', null);
+  function renderChk() {
+    const m = consModel();
+    $$('[data-chk]').forEach(x => {
+      x.querySelector('[data-chk-name]').textContent = veh.name;
+      x.querySelector('[data-chk-refv]').innerHTML = `${refWh()}<small>Wh/km</small>`;
+      x.querySelector('[data-chk-refsub]').textContent = '110 km/h, 23 °C' + (veh.cal?.km >= 1 ? ` · calibrée sur ${Math.round(veh.cal.km)} km` : '');
+      x.querySelector('[data-chk-tempv]').innerHTML = `${tempC}<small>°C</small>`;
+      x.querySelector('[data-chk-note]').textContent = `À ${tempC} °C : ≈ ${Math.round(m.comb)} Wh/km en mixte, autonomie ≈ ${Math.round(veh.kwh * 1000 / m.comb)} km.`;
+    });
+    $('#vehChk').hidden = vehOk();
+    syncPad();
+  }
+  // run : action reportée (itinéraire) ; renvoie true si la confirmation est demandée d'abord
+  function needChk(run) {
+    if (vehOk()) return false;
+    chkRun = run; renderChk(); openOv('sheetVehChk');
+    return true;
+  }
+  function setRef(d) {    // réglage à la main : nouveau point de départ du calibrage (km gardés)
+    const ref = Math.max(60, Math.min(500, refWh() + d));
+    veh.cal = { e: CAL_PRIOR, r: CAL_PRIOR * ref / veh.wh.hwyM, km: veh.cal?.km || 0 }; vehChanged();
+  }
+  function setTemp(d) { tempC = Math.max(-20, Math.min(35, tempC + d)); store.set('temp', tempC); vehChanged(); }
+  document.addEventListener('click', e => {
+    const r = e.target.closest('[data-chk-ref]'); if (r) setRef(+r.dataset.chkRef);
+    const t = e.target.closest('[data-chk-temp]'); if (t) setTemp(+t.dataset.chkTemp);
+    if (e.target.closest('[data-chk-ok]')) {
+      navigator.vibrate?.(10);
+      // l'itinéraire en attente n'est lancé que depuis la fiche « Avant de tracer » (pas depuis l'accueil)
+      const run = !$('#sheetVehChk').classList.contains('hidden') ? chkRun : null;
+      vehOkId = veh.id; chkRun = null; closeOv(); renderChk();
+      if (run) run(); else toast(`${veh.name} : ${refWh()} Wh/km, ${tempC} °C`);
+    }
+  });
+  $('#btnVehChkX').addEventListener('click', () => { chkRun = null; closeOv(); });
   function renderVehCons() {
     const m = consModel(), w = v => Math.round(m.at(v));
     $('#vehTemp').innerHTML = `${tempC}<small>°C</small>`;
@@ -4831,11 +4914,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   $('#vehCurve').addEventListener('pointerup', curveUp); $('#vehCurve').addEventListener('pointercancel', curveUp);
   $('#sheetVeh').addEventListener('click', e => {
     const b = e.target.closest('[data-pt]'); if (b) { setCurve(curvePt, veh.curve[curvePt] + +b.dataset.pt); curveCommit(); }
-    const rb = e.target.closest('[data-ref]');
-    if (rb) {   // réglage à la main : nouveau point de départ du calibrage (km gardés)
-      const ref = Math.max(60, Math.min(500, refWh() + +rb.dataset.ref));
-      veh.cal = { e: CAL_PRIOR, r: CAL_PRIOR * ref / veh.wh.hwyM, km: veh.cal?.km || 0 }; vehChanged();
-    }
+    const rb = e.target.closest('[data-ref]'); if (rb) setRef(+rb.dataset.ref);
   });
   $('#btnVehRefReset').addEventListener('click', () => { delete veh.cal; vehChanged(); });
   function openVeh(intro) { saveCars(); $('#vehIntro').hidden = !intro; renderVeh(); renderSoc(); openOv('sheetVeh'); }
@@ -4857,7 +4936,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   $('#vehWh').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
   $('#sheetVeh').addEventListener('click', e => {
     const t = e.target.closest('[data-temp]');
-    if (t) { tempC = Math.max(-20, Math.min(35, tempC + +t.dataset.temp)); store.set('temp', tempC); vehChanged(); }
+    if (t) setTemp(+t.dataset.temp);
     const c = e.target.closest('[data-car]');
     if (c && c.dataset.car !== veh.id) { veh = cars.list.find(x => x.id === c.dataset.car) || veh; renderVeh(); vehChanged(); }
     if (e.target.closest('[data-car-new]')) {
@@ -4880,7 +4959,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const name = veh.name; cars.list = cars.list.filter(x => x !== veh); veh = cars.list[0];
     renderVeh(); vehChanged(); toast(`Profil « ${name} » supprimé`);
   });
-  $('#btnVehOk').addEventListener('click', closeOv);
+  // ouverte depuis « Avant de tracer » : on y revient (itinéraire toujours en attente)
+  $('#btnVehOk').addEventListener('click', () => { if (chkRun && !vehOk()) { renderChk(); openOv('sheetVehChk'); } else closeOv(); });
 
   // ----- Calculs : bornes le long d'un tracé, durée de charge, planification -----
   const vR = v => v.R || (v.R = GD.prepare(v.path, []));     // tracé préparé (distances et temps cumulés)
