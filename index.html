@@ -4378,7 +4378,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     }
     stops.sort((a, b) => a.bi - b.bi);
     const C = composePath(nav.base, nav.dets);
-    nav.S = new GD.Session({ path: C.path, stops: C.stops, routeOpts: rtOpts(), sim: SIM, onState: navState, onEvent: navEvent });
+    // simulation « &manque » : la voiture reste sur la trace principale (test de la sortie manquée)
+    const simPath = SIM && new URLSearchParams(location.search).has('manque') ? v.path : null;
+    nav.S = new GD.Session({ path: C.path, stops: C.stops, routeOpts: rtOpts(), sim: SIM, simPath, onState: navState, onEvent: navEvent });
     if (SIM) window.__nav = nav;                            // simulation : accès pour les tests
     document.body.classList.add('nav');
     clearMarkers(); placeAltTags(null); hideTip(); closeOv();
