@@ -141,7 +141,9 @@ Batterie et recharges selon le mode (voir « Modes » plus haut).
 - **Bornes sur le trajet** : la liste habituelle (mêmes filtres), réduite aux stations à moins de
   5 km du tracé choisi (rapides ≥ 50 kW par défaut), groupées par tronçon et triées dans l'ordre du
   trajet ; point kilométrique, détour estimé, « + » l'ajoute comme étape (✓ ensuite) et le trajet
-  est recalculé. Le bouton « Itinéraire » de la fiche station devient « Ajouter au trajet ».
+  est recalculé. Liste complète (pas de plafond par tronçon). Point kilométrique = projection exacte de la borne
+  sur le tracé (repères tous les 250 m, puis projection sur les segments voisins), pas le point GraphHopper le plus
+  proche : sur autoroute, ces points sont espacés de plusieurs km et faussaient l'ordre et le détour. Le bouton « Itinéraire » de la fiche station devient « Ajouter au trajet ».
 - **Variantes** (liste) : chaque variante avec l'heure à chaque étape ; toucher = choisir.
 - **Enregistrer** : trajet gardé dans le navigateur (`ve:plans`, 20 au plus), retrouvé dans la
   recherche. **Partager** : résumé + lien Google Maps. **Démarrer** : guidage dans l'appli (voir plus bas).

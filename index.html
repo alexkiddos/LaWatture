@@ -2189,7 +2189,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     $('#chipStalls').classList.toggle('on', !!filters.minStalls);
     $('#chipNets').classList.toggle('on', filters.nets.length > 0);
     $('#chipNets').firstChild.textContent = filters.nets.length ? (filters.netMode === 'exclude' ? `Réseaux exclus (${filters.nets.length}) ` : `Réseaux (${filters.nets.length}) `) : 'Réseaux ';
-    $('#chipSort').firstChild.textContent = 'Tri : ' + { distance: 'distance', power: 'puissance', stalls: 'points' }[filters.sort] + ' ';
+    $('#chipSort').firstChild.textContent = 'Tri : ' + { distance: chMode?.route ? 'sur le trajet' : 'distance', power: 'puissance', stalls: 'points' }[filters.sort] + ' ';
     $('#prefNets').textContent = filters.nets.length ? (filters.netMode === 'exclude' ? 'Exclus : ' : '') + filters.nets.join(', ') : 'Aucun réseau préféré.';
     $('#btnClear').disabled = !(filters.speed || filters.minStalls || filters.nets.length);
   }
@@ -4203,11 +4203,21 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // ----- Bornes sur le trajet -----
   $('#btnPlChargers').addEventListener('click', () => { if (!rt?.plan?.vars.length) return; chMode = { route: true }; openSheet('chargers'); });
   // stations à moins de 5 km du tracé choisi : point kilométrique, détour estimé, tronçon d'étape
+  // km = distance le long du tracé de la projection exacte de la borne (même repère que la batterie prévue) :
+  // 1) repère le plus proche parmi des points posés tous les 250 m sur le tracé (interpolés : sur autoroute, deux points
+  //    GraphHopper peuvent être à plusieurs km l'un de l'autre) ; 2) projection sur les segments à ± 600 m de ce repère.
+  // Tracé qui repasse près d'une borne (aller-retour, boucle) : le passage le plus proche l'emporte.
+  const ALONG_STEP = 250;
+  const alongCacheV = new WeakMap();
   function alongRoute() {
-    const v = curVar(), si = stopIdx(), S = [];
-    const segOf = j => { let k = 0; while (k < si.length - 2 && j >= si[k + 1]) k++; return k; };
-    let km = 0, last = null;
-    v.legs.forEach((l, j) => l.forEach((p, n) => { if (last) km += hav(last, p); last = p; if (!S.length || km - S[S.length - 1].km > 250 || n === l.length - 1) S.push({ p, km, seg: segOf(j) }); }));
+    const v = curVar(), R = vR(v), si = stopIdx();
+    const key = [stations.length, JSON.stringify(filters), si.join()].join('|'), hit = alongCacheV.get(R);
+    if (hit?.key === key) return hit.out;
+    // début de chaque tronçon d'étape (distance sur le tracé)
+    const segD = si.map(i => R.cum[Math.min(R.n - 1, v.idx[i])]);
+    const segOf = d => { let k = 0; while (k < si.length - 2 && d >= segD[k + 1]) k++; return k; };
+    const S = [];
+    for (let d = 0; ; d += ALONG_STEP) { const dd = Math.min(d, R.total); S.push({ p: GD.pointAt(R, dd).ll, d: dd }); if (dd >= R.total) break; }
     let w = 180, e = -180, so = 90, no = -90;
     for (const { p } of S) { w = Math.min(w, p[0]); e = Math.max(e, p[0]); so = Math.min(so, p[1]); no = Math.max(no, p[1]); }
     const K = Math.cos((so + no) / 2 * Math.PI / 180), mg = 0.06;
@@ -4218,14 +4228,16 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       if (s.lon < w - mg / K || s.lon > e + mg / K || s.lat < so - mg || s.lat > no + mg) continue;
       let best = Infinity, at = null;
       for (const q of S) { const d = ((s.lon - q.p[0]) * K) ** 2 + (s.lat - q.p[1]) ** 2; if (d < best) { best = d; at = q; } }
-      const off = Math.sqrt(best) * 111195;
-      if (off <= CORRIDOR) out.push({ s, km: at.km, off, seg: at.seg });
+      if (Math.sqrt(best) * 111195 > CORRIDOR + ALONG_STEP) continue;
+      const m = GD.project(R, [s.lon, s.lat], at.d - 600, at.d + 600);
+      if (m.off <= CORRIDOR) out.push({ s, km: m.s, off: m.off, seg: segOf(m.s) });
     }
+    alongCacheV.set(R, { key, out });
     return out;
   }
   function renderRouteCards() {
     const si = stopIdx(), list = alongRoute();
-    const sorts = { distance: (a, b) => a.km - b.km, power: (a, b) => b.s.kw - a.s.kw || a.km - b.km, stalls: (a, b) => b.s.stalls - a.s.stalls || a.km - b.km };
+    const sorts = { distance: (a, b) => a.km - b.km || a.off - b.off, power: (a, b) => b.s.kw - a.s.kw || a.km - b.km, stalls: (a, b) => b.s.stalls - a.s.stalls || a.km - b.km };
     const rep = chMode?.replace;
     if (rep) list.sort((a, b) => Math.abs(a.km - rep.d) - Math.abs(b.km - rep.d));      // remplacement : les plus proches d'abord
     else list.sort(sorts[filters.sort] || sorts.distance);
@@ -4246,7 +4258,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     let html = head;
     if (rep) html += list.slice(0, 60).map(card).join('');
     else for (let k = 0; k < si.length - 1; k++) {
-      const g = list.filter(x => x.seg === k).slice(0, 60); if (!g.length) continue;
+      const g = list.filter(x => x.seg === k); if (!g.length) continue;     // toutes les bornes du tronçon (pas de plafond)
       const a = rt.pts[si[k]], b = rt.pts[si[k + 1]];
       if (si.length > 2) html += `<div class="leg-h"><svg class="i"><use href="#i-route"/></svg><span>${esc(a.name)} → ${esc(b.name)}</span><span class="n">${g.length} station${g.length > 1 ? 's' : ''}</span></div>`;
       html += g.map(card).join('');
