@@ -168,12 +168,18 @@ L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) es
   autoroute (110 km/h), mixte, par temps froid (−10 °C, chauffage) et doux (23 °C, sans clim). Demandé au premier
   passage en mode VE ; l'ancien réglage unique (`ve:car`, kWh/100 km) devient le premier profil.
   Batterie au départ : fiche « Avant de partir » et fiche Véhicule (`ve:navSoc`, même réglage que la pastille batterie du guidage).
-- **Fiche « Avant de partir »** (mode VE, profil déjà créé) : s'ouvre à la sélection d'un véhicule dans la fiche
-  Véhicule ; **conso de référence** (− / +, même réglage que la fiche Véhicule), **température extérieure** (− / +,
-  `ve:temp`), conso mixte et autonomie qui en découlent, **batterie au départ** (barre verte, `ve:navSoc`), bouton
-  « Confirmer ». Tant que ce n'est pas confirmé (aussi à chaque lancement de l'appli), l'accueil affiche « À confirmer
-  avant de tracer » sous le véhicule (ouvre la fiche), et lancer un itinéraire (recherche, favori, trajet enregistré,
-  « Planifier ») ouvre d'abord la fiche, avec « Confirmer et tracer ». Confirmation gardée pour la session, par véhicule.
+- **Avant de partir** (mode VE) : sur l'accueil (et dans les options), une seule ligne résume le véhicule actif,
+  la batterie au départ, la température et la conso de référence ; une pastille orange signale que les valeurs du jour
+  ne sont pas encore confirmées. Elle ouvre la fiche « Avant de partir », qui regroupe tout : choix du véhicule
+  (puces, « + » nouveau profil), **batterie au départ** (`ve:navSoc`), **température** (`ve:temp`), **conso de
+  référence** (même réglage que la fiche Véhicule), conso mixte et autonomie qui en découlent, « Confirmer », et
+  « Modifier le profil » (fiche Véhicule : tableau EV Database, courbe ; on revient à la fiche en validant).
+  Pas de fenêtre au démarrage : lancer un itinéraire sans confirmation (recherche, favori, trajet enregistré,
+  « Planifier ») ouvre d'abord la fiche, avec « Confirmer et tracer ». Confirmation gardée pour la session, par
+  véhicule ; redemandée au retour dans l'appli après plus d'une heure en arrière-plan.
+  **Température pré-remplie par la météo** ([Open-Meteo](https://open-meteo.com/), sans clé) à ma position, sinon au
+  centre de la carte, à l'ouverture de la fiche tant que ce n'est pas confirmé (gardée 30 min au même endroit) ;
+  « météo actuelle · 21:35 » sous la valeur, un réglage à la main (− / +) l'emporte.
 - **Conso de référence calibrée** (comme ABRP) : Wh/km à 110 km/h par temps doux, au départ la ligne « Highway - Mild
   Weather » d'EV Database ; tout le tableau est multiplié par le rapport référence / valeur EV Database. Pendant le
   guidage, chaque saisie manuelle du % (4 s après le dernier réglage) compare les % consommés depuis le repère précédent
