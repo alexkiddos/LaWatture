@@ -705,6 +705,31 @@ body.nv-on .recenter { left: 104px; }
 .nv-fab { position: fixed; z-index: 6; right: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); display: flex; flex-direction: column; gap: 10px; transition: opacity .25s; }
 .nv-fab.hidden, body.nv-exp .nv-fab, body.nv-exp #nvRecenter { opacity: 0; pointer-events: none; }
 .nv-fab .map-btn.on { background: var(--blue); color: #fff; }
+/* sous le bandeau : pastilles à gauche ; fond de carte et boussole à droite */
+.nv-row2 { align-self: stretch; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.nv-row2 .nv-pills { flex: 1; min-width: 0; }
+.nv-side { display: flex; flex-direction: column; gap: 10px; flex: none; transition: opacity .25s; }
+.nv-side .map-btn { pointer-events: auto; }
+.nv-side .map-btn.on { background: var(--blue); color: #fff; }
+body.nv-exp .nv-side { opacity: 0; }
+body.nv-exp .nv-side .map-btn { pointer-events: none; }
+/* boussole : aiguille au nord réel ; badge 3D (bleu, cap en haut, carte inclinée) ou 2D (nord en haut) */
+.nv-dial { width: 32px; height: 32px; overflow: visible; }
+.nv-dial .t { fill: none; stroke: var(--text-3); stroke-width: 1.7; stroke-linecap: round; }
+.nv-dial .s { fill: #c9cdd0; }
+[data-theme="night"] .nv-dial .s { fill: #8a9092; }
+.nv-dial .c { fill: var(--map-btn); }
+.nv-badge { position: absolute; right: -7px; bottom: -3px; min-width: 22px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; text-align: center;
+  font-size: 11.5px; font-weight: 700; line-height: 16px; background: var(--blue); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.nv-compass.d2 .nv-badge { background: var(--accent); color: var(--accent-text); }
+/* aperçu en cours : ce qui est montré */
+.nv-chip { position: fixed; z-index: 6; left: 104px; right: 76px; bottom: calc(var(--sheet-h, 0px) + 24px); display: flex; justify-content: center; pointer-events: none; transition: opacity .25s, transform .25s; }
+.nv-chip > span { height: 38px; border-radius: 19px; background: rgba(20,24,28,.86); color: #fff; display: flex; align-items: center; gap: 5px; padding: 0 14px; font-size: 14px; font-weight: 500;
+  white-space: nowrap; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.nv-chip .n { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.nv-chip .d { flex: none; opacity: .8; }
+.nv-chip.hidden, body.nv-exp .nv-chip { opacity: 0; transform: translateY(6px); }
+#nvNext { cursor: pointer; }
 .nv-say { position: fixed; z-index: 6; left: 12px; right: 76px; bottom: calc(var(--sheet-h, 0px) + 96px); max-width: 420px; background: rgba(20,24,28,.86); color: #fff;
   border-radius: 14px; padding: 10px 14px; font-size: 14px; line-height: 1.35; transition: opacity .25s, transform .25s; pointer-events: none; }
 .nv-say.hidden, body.nv-exp .nv-say { opacity: 0; transform: translateY(8px); }
@@ -872,8 +897,8 @@ body.peek-on .info-btn { bottom: calc(var(--sheet-h, 0px) + 66px); }
 body.trace-off .rt-label, body.trace-off .rt-alt-tag, body.trace-off2 .rt-mk.v { visibility: hidden; pointer-events: none; }
 .peek-btn.away { opacity: 0; pointer-events: none; }
 /* fond de carte pendant le guidage */
-.nv-lpop { position: fixed; z-index: 7; right: 76px; bottom: calc(var(--sheet-h, 0px) + 12px); width: min(264px, calc(100vw - 88px)); background: var(--sheet); border-radius: 18px; padding: 12px; box-shadow: var(--shadow);
-  transform-origin: bottom right; transition: opacity .16s, transform .16s; }
+.nv-lpop { position: fixed; z-index: 7; right: 12px; top: 200px; width: min(264px, calc(100vw - 24px)); background: var(--sheet); border-radius: 18px; padding: 12px; box-shadow: var(--shadow);
+  transform-origin: top right; transition: opacity .16s, transform .16s; }
 .nv-lpop.hidden, body.nv-exp .nv-lpop { opacity: 0; transform: scale(.92); pointer-events: none; }
 .lp-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
 .lp-tiles button { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
@@ -1471,15 +1496,20 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <div class="nv-ban" id="nvBan"><div class="nv-in" id="nvIn"></div>
     <div class="nv-then" id="nvThen" hidden><span>Puis</span><svg id="nvThenIc" viewBox="0 0 24 24"></svg><span id="nvThenRoad"></span><small id="nvThenD"></small></div>
   </div>
-  <div class="nv-pills">
-    <button class="nv-pill nv-bat" id="nvBat" aria-label="Batterie du véhicule"></button>
-    <button class="nv-pill nv-simtag" id="nvSimTag" hidden aria-label="Vitesse de simulation"></button>
-    <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
+  <div class="nv-row2">
+    <div class="nv-pills">
+      <button class="nv-pill nv-bat" id="nvBat" aria-label="Batterie du véhicule"></button>
+      <button class="nv-pill nv-simtag" id="nvSimTag" hidden aria-label="Vitesse de simulation"></button>
+      <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
+    </div>
+    <div class="nv-side">
+      <button class="map-btn" id="nvLayers" aria-label="Fond de carte"><svg class="i"><use href="#i-layers"/></svg></button>
+      <button class="map-btn nv-compass" id="nvCompass" aria-label="Orientation de la carte"><svg class="nv-dial" viewBox="0 0 30 30" aria-hidden="true"><path class="t" d="M15 2.5v2.6M27.5 15h-2.6M15 27.5v-2.6M2.5 15h2.6"/><g id="nvNeedle"><path d="M15 4.6 18.3 15h-6.6z" fill="#e5484d"/><path class="s" d="M15 25.4 18.3 15h-6.6z"/><circle class="c" cx="15" cy="15" r="1.3"/></g></svg><span class="nv-badge" id="nvBadge">3D</span></button>
+    </div>
   </div>
 </div>
 <div class="nv-speed hidden" id="nvSpeed" role="status" aria-label="Vitesse"><b id="nvV">0</b><small>km/h</small><span class="nv-lim" id="nvLim" hidden></span></div>
 <div class="nv-fab hidden" id="nvFab">
-  <button class="map-btn" id="nvLayers" aria-label="Fond de carte"><svg class="i"><use href="#i-layers"/></svg></button>
   <button class="map-btn" id="nvVoice" aria-label="Annonces vocales"><svg class="i"><use href="#i-sound"/></svg></button>
   <button class="map-btn" id="nvView" aria-label="Aperçu du trajet"><svg class="i"><use href="#i-route"/></svg></button>
 </div>
@@ -1492,6 +1522,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <div class="seg" id="lpTheme"><button data-v="auto">Auto</button><button data-v="day">Jour</button><button data-v="night">Nuit</button></div>
 </div>
 <button class="recenter hidden" id="nvRecenter">Recentrer</button>
+<div class="nv-chip hidden" id="nvChip" aria-live="polite"><span id="nvChipT"></span></div>
 <div class="nv-say hidden" id="nvSay" aria-live="polite"></div>
 <section class="sheet hidden" id="sheetNav">
   <div class="handle-zone" id="nvGrip"><div class="handle"></div></div>
@@ -4474,7 +4505,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const after = rt.pts.map((p, i) => ({ p, i })).filter(x => x.i > 0 && !x.p.via);
     const R0 = vR(v);
     const stops = after.map(({ p, i }, k) => ({ name: p.name || p.label || 'Étape', label: p.label, lon: p.lon, lat: p.lat, icon: p.icon, bi: Math.min(R0.n - 1, v.idx[i]), final: k === after.length - 1 }));
-    nav = { follow: true, view: 'follow', st: null, zoom: Math.max(15, map.getZoom()), last: performance.now(), raf: 0, freeT: 0, mi: null,
+    const orient = store.get('navOrient', '3d') === '2d' ? '2d' : '3d';
+    // orient : suivi 3D (cap en haut, carte inclinée) ou 2D (nord en haut) ; k : passage de l'un à l'autre (1 = 3D) ; ovT : retour seul au suivi
+    nav = { follow: true, view: 'follow', orient, k: orient === '3d' ? 1 : 0, ovT: 0, st: null, zoom: Math.max(15, map.getZoom()), last: performance.now(), raf: 0, freeT: 0, mi: null,
       odo: 0, used: 0, bat: { soc: socStart, used: 0 }, calA: { soc: socStart, used: 0, odo: 0 }, dets: [],
       ph: {}, at: null, miss: null, passed: null, back: null };      // ph : étape de chaque détour (sid → out / at / back / done) ; at : à la borne ; miss : sortie manquée
     // trajet suivi = trace principale (variante choisie) + détours vers les bornes de recharge (modes VE)
@@ -4501,7 +4534,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     nav.car = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }).setLngLat(nav.S.R.c[0]).addTo(map);
     meMarker?.remove();
     nvTop.classList.remove('hidden'); $('#nvFab').classList.remove('hidden'); $('#nvSpeed').classList.remove('hidden'); document.body.classList.add('nv-on');
-    voiceBtn(); navLine(); navMarkers(); wake();
+    voiceBtn(); viewUi(); compassUi(); navLine(); navMarkers(); wake();
     // simulation : le dire tout de suite (sinon une page en cache sans ?sim=auto suivrait le GPS sans prévenir)
     if (SIM) toast(SIM.auto ? `Simulation : vitesse réelle aux manœuvres, ×${SIM.fast} ailleurs` : `Simulation ×${SIM}`);
     nav.S.start();
@@ -4511,7 +4544,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (!nav) return;
     try { localStorage.removeItem('ve:navSave'); } catch {}
     const N = nav; nav = null;
-    N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.freeT); clearTimeout(N.rpT); N.car.remove(); N.marks?.forEach(m => m.remove());
+    N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.freeT); clearTimeout(N.ovT); clearTimeout(N.rpT); N.car.remove(); N.marks?.forEach(m => m.remove());
     closeLayers();
     N.lock?.release?.().catch(() => {});
     navTraceData = FC([]); map.getSource('nav-trace')?.setData(navTraceData);
@@ -4519,7 +4552,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     ['nav-ahead', 'nav-ahead-casing'].forEach(id => map.getLayer(id) && map.setFilter(id, ['>', ['get', 'i'], 1e9]));
     ['nav-cur', 'nav-cur-casing'].forEach(id => map.getLayer(id) && map.setFilter(id, ['==', ['get', 'i'], -1]));
     document.body.classList.remove('nav', 'nv-exp');
-    nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvSpeed').classList.add('hidden'); document.body.classList.remove('nv-on'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden');
+    nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvSpeed').classList.add('hidden'); document.body.classList.remove('nv-on'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden'); $('#nvChip').classList.add('hidden');
     closeOv();
     if (me) meMarker?.addTo(map);
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).easeTo({ pitch: 0, bearing: 0, duration: 500 });
@@ -4534,8 +4567,16 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (!nav) return;
     const H = map.getContainer().clientHeight, bottom = sheetH() + 10;
     // panneau déplié : moins de marge en haut, pour que la voiture reste visible entre le bandeau et le panneau
-    const top = Math.round(Math.max(0, Math.min(H * .42, H - bottom - 110)));
-    map.setPadding(nav.view === 'follow' ? { top, bottom, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 });
+    // 3D : voiture basse (on voit loin devant) ; 2D nord en haut : un peu sous le milieu (la route peut partir dans tous les sens)
+    nav.padT3 = Math.round(Math.max(0, Math.min(H * .42, H - bottom - 110)));
+    nav.padT2 = Math.round(Math.max(0, Math.min(H * .2, H - bottom - 110)));
+    nav.padB = bottom;
+    map.setPadding(nav.view === 'follow' ? navFollowPad() : { top: 0, bottom: 0, left: 0, right: 0 });
+  }
+  const smooth = k => k * k * (3 - 2 * k);
+  function navFollowPad() {
+    const k = smooth(nav.k);
+    return { top: Math.round(nav.padT2 + (nav.padT3 - nav.padT2) * k), bottom: nav.padB, left: 0, right: 0 };
   }
   addEventListener('resize', () => { if (nav) navPad(); });
   // caméra et flèche, à chaque image
@@ -4551,36 +4592,86 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       let z = v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8;
       if (st && !st.arrived && st.dist < 220) z = Math.max(z, 16.8);       // on se rapproche avant une manœuvre
       nav.zoom += (z - nav.zoom) * Math.min(1, dt * .8);
-      map.jumpTo({ center: D.ll, bearing: D.cam, pitch: 52, zoom: nav.zoom });     // caméra : vise 100-250 m devant
+      // passage 3D ↔ 2D en douceur (≈ 0,5 s) : cap, inclinaison et place de la voiture
+      const tk = nav.orient === '3d' ? 1 : 0, moving = nav.k !== tk;
+      if (moving) nav.k = tk > nav.k ? Math.min(1, nav.k + dt * 2) : Math.max(0, nav.k - dt * 2);
+      const k = smooth(nav.k), cam = ((D.cam % 360) + 540) % 360 - 180;
+      const cm = { center: D.ll, bearing: cam * k, pitch: 52 * k, zoom: nav.zoom - .3 * (1 - k) };     // caméra 3D : vise 100-250 m devant
+      if (moving || nav.padT3 == null) { if (nav.padT3 == null) navPad(); cm.padding = navFollowPad(); }
+      map.jumpTo(cm);
     }
     nav.raf = requestAnimationFrame(navFrame);
   }
   // geste sur la carte : caméra libre, « Recentrer » ; retour seul au suivi après 10 s sans geste
   const navFree = e => {
-    if (!nav || !e.originalEvent || nav.view !== 'follow') return;
+    if (!nav || !e.originalEvent) return;
+    if (nav.view !== 'follow') return armOv();                // aperçu : un geste repousse le retour au suivi
     nav.follow = false; $('#nvRecenter').classList.remove('hidden');
     clearTimeout(nav.freeT); nav.freeT = setTimeout(navFollow, 10000);
   };
   map.on('dragstart', navFree); map.on('zoomstart', navFree); map.on('wheel', e => navFree({ originalEvent: e.originalEvent || e }));
   function navFollow() {
     if (!nav) return;
-    clearTimeout(nav.freeT); nav.follow = true; nav.view = 'follow';
-    $('#nvRecenter').classList.add('hidden'); $('#nvView').classList.remove('on');
-    $('#nvView use').setAttribute('href', '#i-route'); $('#nvView').setAttribute('aria-label', 'Aperçu du trajet');
-    navPad();
+    clearTimeout(nav.freeT); clearTimeout(nav.ovT); nav.follow = true; nav.view = 'follow';
+    $('#nvRecenter').classList.add('hidden');
+    viewUi(); compassUi(); navPad();
   }
   $('#nvRecenter').addEventListener('click', navFollow);
-  // aperçu : tout le trajet restant, nord en haut
+  // ----- Aperçus (nord en haut) : jusqu'à la prochaine étape, puis tout le trajet restant -----
+  // Bouton : suivi → prochaine étape → trajet complet → suivi (sans étape intermédiaire : suivi ↔ trajet complet).
+  // Raccourcis du panneau : ligne du prochain arrêt → prochaine étape ; ligne de l'arrivée (panneau déplié) → trajet complet.
+  // Retour seul au suivi : 15 s sans geste, ou en roulant quand une manœuvre arrive à moins de 500 m.
+  const OV_IDLE = 15000, OV_TURN = 500;
+  const navHasMid = () => !!nav?.st && !nav.st.arrived && nav.st.stops.some(q => !q.final);
+  function armOv() { clearTimeout(nav.ovT); nav.ovT = setTimeout(() => { if (nav && nav.view !== 'follow') navFollow(); }, OV_IDLE); }
+  function navOverview(kind) {
+    if (!nav) return;
+    if (kind === 'next' && !navHasMid()) kind = 'trip';
+    nav.view = kind; nav.follow = false; clearTimeout(nav.freeT);
+    $('#nvRecenter').classList.add('hidden');
+    navPad();
+    const R = nav.S.R, st = nav.st, i0 = GD.pointAt(R, nav.S.sFix).i;
+    const i1 = kind === 'next' ? Math.max(i0 + 1, GD.pointAt(R, st.next.d).i) : R.c.length - 1;
+    const c = R.c.slice(i0, i1 + 1), car = nav.car.getLngLat();
+    const b = new maplibregl.LngLatBounds(car, car); c.forEach(p => b.extend(p));
+    const top = Math.round(nvBan.getBoundingClientRect().bottom) + 30;
+    map.fitBounds(b, { padding: { top, bottom: sheetH() + 64, left: 40, right: 76 }, bearing: 0, pitch: 0, duration: 700, maxZoom: 16 });
+    viewUi(); compassUi(); armOv();
+  }
+  // bouton Aperçu (icône de l'état en cours, bleu pendant un aperçu) et étiquette sous la carte
+  function viewUi() {
+    if (!nav) return;
+    const v = nav.view, b = $('#nvView'), st = nav.st;
+    b.classList.toggle('on', v !== 'follow');
+    b.querySelector('use').setAttribute('href', v === 'next' ? '#i-pin' : '#i-route');
+    b.setAttribute('aria-label', v === 'follow' ? (navHasMid() ? 'Aperçu jusqu\u2019à la prochaine étape' : 'Aperçu du trajet') : v === 'next' ? 'Aperçu du trajet complet' : 'Reprendre le suivi');
+    const chip = $('#nvChip');
+    chip.classList.toggle('hidden', v === 'follow' || !st);
+    // nom raccourci si besoin, distance toujours visible
+    if (v !== 'follow' && st) $('#nvChipT').innerHTML = `<span class="n">${v === 'next' ? `Jusqu\u2019à ${esc(st.next?.name || 'la prochaine étape')}` : 'Trajet complet'}</span><span class="d">· ${GD.fmtDist(v === 'next' ? st.nextD : st.destD)}</span>`;
+  }
   $('#nvView').addEventListener('click', () => {
     if (!nav) return;
-    if (nav.view === 'overview') return navFollow();
-    nav.view = 'overview'; nav.follow = false; clearTimeout(nav.freeT);
-    $('#nvRecenter').classList.add('hidden'); $('#nvView').classList.add('on');
-    $('#nvView use').setAttribute('href', '#i-nav'); $('#nvView').setAttribute('aria-label', 'Reprendre le suivi');
-    navPad();
-    const R = nav.S.R, i0 = GD.pointAt(R, nav.S.sFix).i, c = R.c.slice(i0);
-    const b = new maplibregl.LngLatBounds(c[0], c[0]); c.forEach(p => b.extend(p));
-    map.fitBounds(b, { padding: { top: nvTop.offsetHeight + 40, bottom: sheetH() + 30, left: 40, right: 70 }, bearing: 0, pitch: 0, duration: 700, maxZoom: 15 });
+    const order = navHasMid() ? ['follow', 'next', 'trip'] : ['follow', 'trip'];
+    const nx = order[(order.indexOf(nav.view) + 1) % order.length];
+    nx === 'follow' ? navFollow() : navOverview(nx);
+  });
+  // boussole : en suivi, bascule 3D (cap en haut) ↔ 2D (nord en haut), choix gardé ; pendant un aperçu, reprend le suivi
+  function compassUi() {
+    if (!nav) return;
+    const d3 = nav.orient === '3d', b = $('#nvCompass');
+    $('#nvNeedle').setAttribute('transform', `rotate(${(-map.getBearing()).toFixed(1)} 15 15)`);
+    $('#nvBadge').textContent = d3 ? '3D' : '2D';
+    b.classList.toggle('d2', !d3);
+    b.setAttribute('aria-label', nav.view !== 'follow' ? 'Reprendre le suivi' : d3 ? 'Suivi 3D, cap en haut (appui : 2D, nord en haut)' : 'Suivi 2D, nord en haut (appui : 3D)');
+  }
+  map.on('rotate', () => { if (nav) $('#nvNeedle').setAttribute('transform', `rotate(${(-map.getBearing()).toFixed(1)} 15 15)`); });
+  $('#nvCompass').addEventListener('click', () => {
+    if (!nav) return;
+    if (nav.view !== 'follow' || !nav.follow) return navFollow();
+    nav.orient = nav.orient === '3d' ? '2d' : '3d'; store.set('navOrient', nav.orient);
+    compassUi();
+    toast(nav.orient === '3d' ? 'Suivi 3D : cap en haut' : 'Suivi 2D : nord en haut');
   });
   // annonces vocales : Tout → Alertes (recalcul, étapes, arrivée) → Muet
   function voiceBtn() {
@@ -4805,6 +4896,11 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     else if (prev && nav.back && st.s - prev.s >= 5000) { nav.odo += st.s - prev.s; nav.used += pctR(nav.S.R, prev.s, st.s); awayJump(st.s - prev.s); }
     if (!nvIn.classList.contains('swap')) renderBanner();
     renderNavSheet();
+    if (nav.view !== 'follow') {
+      // en roulant, une manœuvre passe sous 500 m (ou une nouvelle arrive déjà sous 500 m) : retour au suivi
+      const near = st.x && !st.arrived && st.v > 3 && st.dist < OV_TURN && (!prev || prev.x !== st.x || prev.dist >= OV_TURN);
+      if (near) navFollow(); else viewUi();
+    }
     if (st.onRoute && nav.joinNo) nav.joinNo = false;
     navChgTick();
     if (st.off > 25 && !st.arrived && !nav.at) checkMissed();        // recharges (VE) et arrêts en détour (tous modes)
@@ -4912,7 +5008,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
         h += `<button class="nv-row" ${ch ? `data-nv-chg="${q.sid}"` : 'data-nv-stops'}><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${ch ? 'bolt' : 'pin'}"/></svg><div class="nm"><b>${esc(q.name)}</b><small>${batHtml(a)}${ch ? ` → ${q.charge.socB} % · ~${chargeMin(a, q.charge.socB, q.charge.kw)} min` : ''}</small></div><span class="tm">${hhmm(now + q.inT * 1000)}</span></button>`;
         if (mid.length > 1) h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-pin"/></svg><div class="nm"><b>${mid.length - 1} autre${mid.length > 2 ? 's' : ''} arrêt${mid.length > 2 ? 's' : ''}</b></div><svg class="i sm"><use href="#i-down"/></svg></button>`;
       }
-      h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name)}</b><small>${batHtml(navSocAt(rest, rest.length - 1))}</small></div><span class="tm">${hhmm(now + dest.inT * 1000 + navChargeMs(rest, rest.length - 1))}</span></button>`;
+      h += `<button class="nv-row" data-nv-trip><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name)}</b><small>${batHtml(navSocAt(rest, rest.length - 1))}</small></div><span class="tm">${hhmm(now + dest.inT * 1000 + navChargeMs(rest, rest.length - 1))}</span></button>`;
     } else h = `<div class="nv-row"><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name || '')}</b><small>Arrivé à ${hhmm(now)}</small></div></div>`;
     if ($('#nvCard').innerHTML !== h) $('#nvCard').innerHTML = h;
   }
@@ -4937,11 +5033,13 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // panneau : toucher la poignée ou l'en-tête = déplier / replier ; glisser vers le haut / le bas aussi
   {
     let d = null;
-    const down = e => { d = { y: e.clientY, id: e.pointerId }; e.currentTarget.setPointerCapture(e.pointerId); };
+    const down = e => { d = { y: e.clientY, id: e.pointerId, nx: !!e.target.closest?.('#nvNext') }; e.currentTarget.setPointerCapture(e.pointerId); };
     const up = e => {
       if (!d || e.pointerId !== d.id) return;
-      const dy = e.clientY - d.y; d = null;
+      const dy = e.clientY - d.y, nx = d.nx; d = null;
       const ex = sheets.nav.classList.contains('expanded');
+      // toucher le prochain arrêt (panneau replié) : aperçu jusqu'à lui
+      if (Math.abs(dy) < 8 && nx && !ex && nav?.st && !nav.st.arrived) return navOverview('next');
       if (Math.abs(dy) < 8) setNavExpanded(!ex); else if (dy < -30 && !ex) setNavExpanded(true); else if (dy > 30 && ex) setNavExpanded(false);
     };
     for (const z of [$('#nvGrip'), $('#nvHead')]) { z.addEventListener('pointerdown', down); z.addEventListener('pointerup', up); z.addEventListener('pointercancel', () => { d = null; }); }
@@ -4950,6 +5048,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   $('#nvCard').addEventListener('click', e => {
     const cg = e.target.closest('[data-nv-chg]'); if (cg) return openNavCharge(+cg.dataset.nvChg || cg.dataset.nvChg);
     if (e.target.closest('[data-nv-stops]')) { renderNavStops(); openOv('sheetNavStops'); }
+    // ligne de l'arrivée : aperçu du trajet complet (une fois le panneau replié)
+    if (e.target.closest('[data-nv-trip]')) { setNavExpanded(false); setTimeout(() => navOverview('trip'), 380); }
   });
   $('#btnNavStopsX').addEventListener('click', closeOv);
   $('#nvStops').addEventListener('click', e => {
@@ -5055,7 +5155,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (type === 'rerouted' && data?.path) {
       // recalcul complet (écart, étape ajoutée / retirée) : il passe par les bornes restantes, qui sont désormais sur la trace principale
       nav.base = { path: data.path, R: nav.S.R, stops: nav.S.R.stops.map(q => ({ ...q, bi: q.ci })) }; nav.dets = []; nav.join = null;
-      navLine(); navMarkers(); if (nav.view === 'overview') { nav.view = 'follow'; $('#nvView').click(); } }
+      navLine(); navMarkers(); if (nav.view !== 'follow') navOverview(nav.view); }
     if (type === 'lost' || type === 'found') { renderBanner(); renderNavSheet(); }
     if (type === 'stop' && data.charge && isEV()) {
       // étape comptée alors qu'on est loin de la borne (positions reprises après une absence) : dépassée sans l'appli
@@ -5935,7 +6035,11 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   const lpop = $('#nvLayerPop');
   function renderLayers() { setSeg($('#lpTiles'), variant); setSeg($('#lpTheme'), themePref); }
   function closeLayers() { lpop.classList.add('hidden'); $('#nvLayers').classList.remove('on'); }
-  $('#nvLayers').addEventListener('click', () => { if (!lpop.classList.contains('hidden')) return closeLayers(); renderLayers(); lpop.classList.remove('hidden'); $('#nvLayers').classList.add('on'); });
+  $('#nvLayers').addEventListener('click', () => {
+    if (!lpop.classList.contains('hidden')) return closeLayers();
+    lpop.style.top = Math.round($('#nvCompass').getBoundingClientRect().bottom + 10) + 'px';     // sous la colonne fond / boussole
+    renderLayers(); lpop.classList.remove('hidden'); $('#nvLayers').classList.add('on');
+  });
   $('#lpTiles').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     variant = b.dataset.v; store.set('variant', variant); applyTheme(); renderLayers(); setTimeout(closeLayers, 220);

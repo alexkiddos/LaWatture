@@ -239,7 +239,7 @@ contresens.
 
 ### Fond de carte pendant le guidage
 
-Bouton « calques » au-dessus du haut-parleur : Standard / Carto / Liberty et thème Auto / Jour / Nuit, sans quitter
+Bouton « calques » en haut à droite, sous le bandeau de manœuvre (panneau ouvert dessous) : Standard / Carto / Liberty et thème Auto / Jour / Nuit, sans quitter
 le guidage (tracé, partie parcourue et détours redessinés).
 
 ### Masquer le tracé pendant sa construction
@@ -275,9 +275,16 @@ position sur ce tracé, sans requête, sauf les recalculs.
 - **Annonces vocales** (synthèse vocale du navigateur, voix française) : à ~2 km / 1 km / 500 m selon la vitesse,
   puis ~15 s avant, puis au moment de tourner ; enchaînées (« …, puis tournez à gauche ») si la suivante est proche.
   Bouton haut-parleur : Tout → Alertes (recalcul, étapes, arrivée) → Muet (`ve:navVoice`).
-- **Caméra** : suit la voiture, carte orientée dans le sens de la marche et inclinée, voiture en bas de l'écran,
-  zoom selon la vitesse (plus près avant une manœuvre). Un geste sur la carte la libère : « Recentrer »,
-  retour seul au suivi après 10 s. Bouton aperçu : tout le trajet restant, nord en haut.
+- **Caméra** : suit la voiture, zoom selon la vitesse (plus près avant une manœuvre). Deux suivis, au choix par la
+  **boussole** (sous le bouton calques ; aiguille au nord réel, choix gardé dans `ve:navOrient`) : **3D** (badge
+  bleu) carte dans le sens de la marche et inclinée, voiture en bas ; **2D** (badge noir / blanc) nord en haut, à
+  plat, voiture un peu sous le milieu. Passage de l'un à l'autre en douceur. Un geste sur la carte la libère :
+  « Recentrer », retour seul au suivi après 10 s.
+- **Aperçus** (nord en haut) : bouton en bas à droite, suivi → **jusqu'à la prochaine étape** (icône repère) →
+  **trajet complet** → suivi (sans étape intermédiaire : suivi ↔ trajet complet) ; bleu pendant un aperçu, une
+  étiquette dit ce qui est montré. Raccourcis : toucher le prochain arrêt du panneau = aperçu jusqu'à lui ; toucher
+  l'arrivée (panneau déplié) = trajet complet. Retour seul au suivi après 15 s sans geste, ou en roulant quand une
+  manœuvre arrive à moins de 500 m. La boussole, pendant un aperçu, reprend le suivi.
 - **Panneau du bas** (comme ABRP) : temps jusqu'au prochain arrêt en gros, heure et distance, prochain arrêt.
   Déplié (toucher ou glisser la poignée) : prochain arrêt (bouton « passer »), « N arrêts de plus », arrivée ;
   Ajouter un arrêt (bornes sur le trajet ou recherche d'un lieu), Partager mon arrivée, Options du trajet, **Fin**.
