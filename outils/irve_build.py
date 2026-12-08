@@ -9,7 +9,7 @@ Licence Ouverte. Deux ressources CSV :
 
 Fichiers produits dans --out :
   stations.json   stations pour la carte : position, puissance, points, réseaux (lu au démarrage)
-  details.json    nom du lieu et adresse, même ordre (lu à l'ouverture de la liste)
+  details.json    nom du lieu, adresse, prises (type, points, kW), 24 h/24, carte bancaire ; même ordre (lu à l'ouverture de la liste)
   status.json     disponibilité par indice de station (relue toutes les 2 min par l'appli)
   pdc.json.gz     correspondance PDC -> station (sert au calcul de status.json)
   meta.json       dates de génération, compteurs, URL sources
@@ -103,6 +103,13 @@ def pick(fields, *names):
 
 
 # ------------------------------------------------------------- statique ----
+
+PLUGS = ["ccs", "t2", "chademo", "ef"]
+
+
+def truthy(v):
+    return (v or "").strip().lower() in ("true", "1", "vrai", "oui", "yes", "t")
+
 
 def kw_of(v):
     try:
@@ -338,6 +345,13 @@ def build_static(src):
         "op": pick(fields, "nom_operateur"),
         "am": pick(fields, "nom_amenageur"),
         "city": pick(fields, "consolidated_commune", "commune"),
+        # types de prise (un booléen par point de charge), horaires, paiement par carte : fiche borne de l'appli
+        "p_ccs": pick(fields, "prise_type_combo_ccs"),
+        "p_t2": pick(fields, "prise_type_2"),
+        "p_chademo": pick(fields, "prise_type_chademo"),
+        "p_ef": pick(fields, "prise_type_ef"),
+        "hours": pick(fields, "horaires"),
+        "cb": pick(fields, "paiement_cb"),
     }
     if not (f["xy"] or (f["lat"] and f["lon"])):
         raise SystemExit(f"Aucune colonne de coordonnées. Colonnes : {fields}")
@@ -357,7 +371,7 @@ def build_static(src):
         s = stations.get(sid)
         if s is None:
             g = lambda k: clean(row.get(f[k]) if f[k] else "", 120)
-            s = stations[sid] = {"lon": xy[0], "lat": xy[1], "kw": 0.0, "n": 0,
+            s = stations[sid] = {"lon": xy[0], "lat": xy[1], "kw": 0.0, "n": 0, "plugs": {}, "h24": False, "cb": False,
                                  "addr": clean(address(g("addr"))),
                                  "_ens": g("ens"), "_op": g("op"), "_am": g("am"), "_name": g("name"),
                                  "_code": op_code(sid, pdc)}
@@ -366,6 +380,15 @@ def build_static(src):
         if key not in seen:          # le consolidé peut contenir des doublons de PDC
             seen.add(key)
             s["n"] += 1
+            kw = kw_of(row.get(f["kw"]))
+            for t in PLUGS:
+                if f["p_" + t] and truthy(row.get(f["p_" + t])):
+                    n, m = s["plugs"].get(t, (0, 0))
+                    s["plugs"][t] = (n + 1, max(m, kw))
+        if f["hours"] and "24/7" in (row.get(f["hours"]) or ""):
+            s["h24"] = True
+        if f["cb"] and truthy(row.get(f["cb"])):
+            s["cb"] = True
         if pdc:
             pdc_map[pdc] = sid
 
@@ -389,7 +412,10 @@ def build_static(src):
         "rows": [[s["lon"], s["lat"], round(s["kw"]), s["n"], [net_idx[n] for n in s["nets"]]]
                  for i in ids for s in [stations[i]]],
     }
-    details = {"v": version, "cols": ["site", "addr"], "rows": [[stations[i]["site"], stations[i]["addr"]] for i in ids]}
+    # plugs : [[type, nombre de points, kW max], …] ; h24 : ouvert 24 h/24 ; cb : paiement par carte bancaire
+    details = {"v": version, "cols": ["site", "addr", "plugs", "h24", "cb"],
+               "rows": [[S["site"], S["addr"], [[t, n, round(m)] for t, (n, m) in sorted(S["plugs"].items(), key=lambda x: PLUGS.index(x[0]))],
+                         int(S["h24"]), int(S["cb"])] for i in ids for S in [stations[i]]]}
     pos = {i: k for k, i in enumerate(ids)}
     return out, details, {p: pos[sid] for p, sid in pdc_map.items()}
 
@@ -418,7 +444,7 @@ def merge_nearby(stations, pdc_map):
                     if d <= best_d:
                         best, best_d = a, d
         if best is None:
-            anchors[sid] = dict(s, nets=[s["net"]])
+            anchors[sid] = dict(s, nets=[s["net"]], plugs=dict(s.get("plugs", {})))
             grid.setdefault((cx, cy), []).append(sid)
             remap[sid] = sid
         else:
@@ -427,6 +453,11 @@ def merge_nearby(stations, pdc_map):
             A["n"] += s["n"]
             if s["net"] not in A["nets"]:
                 A["nets"].append(s["net"])
+            for t, (n, m) in s.get("plugs", {}).items():
+                n0, m0 = A["plugs"].get(t, (0, 0))
+                A["plugs"][t] = (n0 + n, max(m0, m))
+            A["h24"] = A["h24"] or s.get("h24", False)
+            A["cb"] = A["cb"] or s.get("cb", False)
             A["site"] = A["site"] or s["site"]
             A["addr"] = A["addr"] or s["addr"]
             remap[sid] = best

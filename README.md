@@ -36,6 +36,25 @@ disposition d'ABRP :
 
 En portrait rien ne change. Bascule en direct quand on tourne l'écran.
 
+Repris d'ABRP (maquette « Idées ABRP ») :
+
+- **Options du trajet** et **fiche d'une borne** : second panneau, à droite (paysage) ; le panneau de gauche reste
+  affiché. Options : éviter (péages, autoroutes, ferries, frontières) en interrupteurs ; **Affichage en conduite**
+  (`ve:drv`) : limite de vitesse, vitesse GPS, disponibilité des bornes (sans elle, bornes grises partout).
+- **Trajet planifié en paysage** : variantes en pastilles (« 4 h 52 · sans péage »), résumé avec temps de route,
+  étapes et énergie (≈ kWh, mode Électrique), frise des arrêts toujours visible. Sur la carte (mode Électrique) :
+  bulles batterie au départ / à l'arrivée et durée de chaque recharge.
+- **Tableau du trajet** (bouton tableau, paysage) : une ligne par étape et par recharge — arrivée, batterie à
+  l'arrivée et au départ, durée de recharge, distance, temps de conduite, péages estimés du tronçon.
+- **Variantes** : chaque variante liste ses recharges et la batterie à l'arrivée.
+- **Fiche d'une recharge** : batterie à l'arrivée et préréglages Prévu / 5 / 10 / 15 % (on ajuste la recharge
+  précédente ; sans recharge avant, l'arrivée dépend de la batterie au départ), recharge Prévue (niveau du
+  planificateur) ou Manuelle (curseur), pause en plus de la recharge (heures suivantes décalées).
+- **Bornes du trajet** : filtre « Libres seulement » ; toucher une borne ouvre sa fiche à droite.
+- **Fiche borne** : « Y aller » et « Ajouter au trajet », prises (type, points, kW), 24 h/24 et carte bancaire,
+  heure de la disponibilité, bornes à proximité, réseau Préférer / Neutre / Éviter (`ve:netPref`) et « Ne jamais
+  proposer cette borne » (`ve:chBan`), pris en compte par « Ajouter les recharges ».
+
 ## Bornes de recharge (Base nationale IRVE)
 
 Source : [Base nationale des points de recharge (IRVE)](https://www.data.gouv.fr/datasets/685965d0ab901919e14a4a1b),
@@ -49,6 +68,8 @@ publiée par le Point d'accès national (transport.data.gouv.fr), Licence Ouvert
   se relance elle-même ; un cron horaire sert de filet si la chaîne s'arrête.
 - Positions vérifiées : une borne hors de la métropole et des outre-mer est écartée, sauf si
   latitude et longitude inversées la replacent en France (elles sont alors remises dans l'ordre).
+- `details.json` : nom du lieu, adresse, prises (type, nombre de points, kW max), ouvert 24 h/24, carte bancaire
+  (colonnes `prise_type_*`, `horaires`, `paiement_cb` de la base IRVE).
 - Réseaux : un nom rare qui commence par un réseau connu y est rattaché
   (« 50five-S Agen, Av. … » → 50five) ; « AC 22 kW » et autres puissances → « Réseau inconnu ».
   Lancement manuel : onglet *Actions* → *Données IRVE* → *Run workflow*.
