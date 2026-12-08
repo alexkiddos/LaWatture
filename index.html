@@ -1437,6 +1437,14 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <div class="opt-note">Auto : vitesse réelle autour des manœuvres (les ~25 s avant), accélérée ailleurs.</div>
   <button class="wide-btn" id="btnSimPause"></button>
 </section>
+<!-- guidage interrompu (onglet fermé ou page rechargée) : reprise proposée au démarrage -->
+<section class="sheet hidden ov-sheet" id="sheetResume">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Guidage interrompu</h2><span></span></div>
+  <div class="veh-chk-t" id="resumeTxt"></div>
+  <button class="wide-btn primary" id="btnResumeGo">Reprendre le guidage</button>
+  <button class="link-btn" id="btnResumeNo">Abandonner</button>
+</section>
 <!-- arrêt de recharge (trajet planifié ou guidage) -->
 <section class="sheet hidden ov-sheet" id="sheetCharge">
   <div class="handle-zone"><div class="handle"></div></div>
@@ -4455,7 +4463,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const stops = after.map(({ p, i }, k) => ({ name: p.name || p.label || 'Étape', label: p.label, lon: p.lon, lat: p.lat, icon: p.icon, bi: Math.min(R0.n - 1, v.idx[i]), final: k === after.length - 1 }));
     nav = { follow: true, view: 'follow', st: null, zoom: Math.max(15, map.getZoom()), last: performance.now(), raf: 0, freeT: 0, mi: null,
       odo: 0, used: 0, bat: { soc: socStart, used: 0 }, calA: { soc: socStart, used: 0, odo: 0 }, dets: [],
-      ph: {}, at: null, miss: null };      // ph : étape de chaque détour (sid → out / at / back / done) ; at : à la borne ; miss : sortie manquée
+      ph: {}, at: null, miss: null, passed: null, back: null };      // ph : étape de chaque détour (sid → out / at / back / done) ; at : à la borne ; miss : sortie manquée
     // trajet suivi = trace principale (variante choisie) + détours vers les bornes de recharge (modes VE)
     nav.base = { path: v.path, R: R0, stops };
     if (isEV()) for (const c of v.ch || []) {
@@ -4488,6 +4496,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   }
   function stopNav() {
     if (!nav) return;
+    try { localStorage.removeItem('ve:navSave'); } catch {}
     const N = nav; nav = null;
     N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.freeT); clearTimeout(N.rpT); N.car.remove(); N.marks?.forEach(m => m.remove());
     closeLayers();
@@ -4612,7 +4621,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   }
   // détour en cours : coupure sous la flèche (fraction de la ligne, jamais en arrière), à chaque image
   function detTrail(D) {
-    const L = nav.detL; if (!L || !map.getLayer('nav-det')) return;
+    const L = nav.detL; if (!L || glLost || !map.style || !map.getLayer('nav-det')) return;
     const c = L.c, K = Math.cos(D.ll[1] * Math.PI / 180), p = D.ll;
     let best = Infinity, j = L.j, t = 0;
     for (let i = Math.max(0, L.j - 2); i < c.length - 1; i++) {            // vers l'avant seulement, depuis le dernier segment
@@ -4671,6 +4680,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (nav.at && f && S.v > 4 && hav([f.lon, f.lat], [nav.at.lon, nav.at.lat]) > 250) navDepart(true);
   }
   function navTrail(D) {
+    if (glLost || !map.style) return;                  // carte perdue (relance en cours)
     const T = nav.trail; if (!T || T.R !== nav.base.R) return navLine();
     if (!map.getLayer('nav-cur')) return;
     // position sur la trace principale (jamais en arrière) : projection de la flèche près de la dernière coupure ;
@@ -4774,6 +4784,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const prev = nav.st; nav.st = st;
     // compteur kilométrique (distance roulée sur le tracé ; après un recalcul, la distance repart de 0)
     if (prev && st.s > prev.s && st.s - prev.s < 5000) { nav.odo += st.s - prev.s; nav.used += pctR(nav.S.R, prev.s, st.s); }
+    // retour dans l'appli : grand saut en avant (kilomètres roulés sans l'appli) compté dans la batterie, puis niveau demandé
+    else if (prev && nav.back && st.s - prev.s >= 5000) { nav.odo += st.s - prev.s; nav.used += pctR(nav.S.R, prev.s, st.s); awayJump(st.s - prev.s); }
     if (!nvIn.classList.contains('swap')) renderBanner();
     renderNavSheet();
     if (isEV()) navChgTick();
@@ -4781,9 +4793,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   }
   function renderBanner() {
     const st = nav?.st; if (!st) return;
-    const A = nav.at, M = nav.miss && !A ? nav.miss : null;
+    const A = nav.at, Q = !A && nav.passed ? nav.passed : null, M = nav.miss && !A && !Q ? nav.miss : null;
     nvBan.classList.toggle('grey', !A && !M && (!!st.rerouting || !!st.lost)); nvBan.classList.toggle('ok', !!st.arrived);
-    nvBan.classList.toggle('chg', !!A); nvBan.classList.toggle('miss', !!M);
+    nvBan.classList.toggle('chg', !!A || !!Q); nvBan.classList.toggle('miss', !!M);
     let h;
     const appIc = id => `<svg class="nv-ic app" viewBox="0 0 24 24"><use href="#i-${id}"/></svg>`;
     // prochaine manœuvre en petit (le bandeau de la sortie manquée ne doit pas cacher le guidage)
@@ -4800,9 +4812,14 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
         <div class="nv-txt"><div class="nv-dist sm">${T.ok ? 'Recharge suffisante' : `Recharge jusqu'à ${T.t} %`}</div>
         <div class="nv-road"><span>${T.ok ? `${pct(T.at)} prévus à ${esc(T.name)}` : T.need > 100 ? `insuffisant pour ${esc(T.name)} : autre recharge à prévoir` : `pour atteindre ${esc(T.name)}`}</span></div></div>
         <button class="nv-join" data-depart>Je<br>repars</button>`;
+    } else if (Q) {
+      h = `<div class="nv-icw">${appIc('bolt')}</div>
+        <div class="nv-txt"><div class="nv-dist sm">${esc(Q.name)} dépassée</div>
+        <div class="nv-road"><span>pendant votre absence : avez-vous rechargé ?</span></div>${mini()}</div>
+        <div class="nv-btns"><button class="nv-join" data-passed-yes>Oui</button><button class="nv-join ghost" data-passed-no>Non</button></div>`;
     } else if (M) {
       h = `<div class="nv-icw">${appIc('alert')}</div>
-        <div class="nv-txt"><div class="nv-dist sm">Sortie manquée</div>
+        <div class="nv-txt"><div class="nv-dist sm">${esc(M.title || 'Sortie manquée')}</div>
         <div class="nv-road"><span>${pct(M.soc)} prévus à ${esc(M.next)} : choisir une autre borne ?</span></div>${mini()}</div>
         <div class="nv-btns"><button class="nv-join" data-miss-yes>Choisir</button><button class="nv-join ghost" data-miss-no>Non</button></div>`;
     } else if (st.lost && !st.arrived && !st.rerouting) {
@@ -4987,7 +5004,11 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       nav.base = { path: data.path, R: nav.S.R, stops: nav.S.R.stops.map(q => ({ ...q, bi: q.ci })) }; nav.dets = []; nav.join = null;
       navLine(); navMarkers(); if (nav.view === 'overview') { nav.view = 'follow'; $('#nvView').click(); } }
     if (type === 'lost' || type === 'found') { renderBanner(); renderNavSheet(); }
-    if (type === 'stop' && data.charge && isEV()) navArrive(data);
+    if (type === 'stop' && data.charge && isEV()) {
+      // étape comptée alors qu'on est loin de la borne (positions reprises après une absence) : dépassée sans l'appli
+      const f = nav.S.lastFix;
+      if (f && hav([f.lon, f.lat], [data.lon, data.lat]) > 300) passedCharge(data); else navArrive(data);
+    }
     else if (type === 'stop') { toast(`Étape atteinte : ${data.name}`); navMarkers(); }
     if (type === 'arrive') { navMarkers(); renderBanner(); renderNavSheet(); }
     if (type === 'denied') toast('Position refusée : le guidage a besoin de la localisation');
@@ -5621,12 +5642,12 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     nav.dets = nav.dets.filter(y => y !== x); navApplyDets();
     missPrompt(x);
   }
-  function missPrompt(x) {
+  function missPrompt(x, title = '') {
     const S = nav.S, q = S.remainingStops()[0]; if (!q) return;
     const soc = socNow() - pctR(S.R, S.sFix, q.d), need = q.charge ? RESERVE : saved.soc;
-    GD.voice.say('Sortie vers la borne manquée', true);
+    if (!title) GD.voice.say('Sortie vers la borne manquée', true);
     if (soc >= need) { toast(`Recharge ${x.stop.name} retirée : ${Math.round(soc)} % prévus à ${q.name}`); return; }
-    nav.miss = { sid: x.stop.sid, name: x.stop.name, socB: x.stop.charge?.socB || 80, soc, next: q.name };
+    nav.miss = { sid: x.stop.sid, name: x.stop.name, socB: x.stop.charge?.socB || 80, soc, next: q.name, title };
     renderBanner();
   }
   document.addEventListener('click', e => {
@@ -5639,7 +5660,86 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     }
     if (e.target.closest('[data-miss-no]') && nav.miss) { nav.miss = null; renderBanner(); renderNavSheet(); }
     if (e.target.closest('[data-depart]')) navDepart(false);
+    // borne dépassée pendant l'absence : rechargé (niveau à saisir) ou non (batterie estimée, autre borne si besoin)
+    if (e.target.closest('[data-passed-yes]') && nav.passed) {
+      const Q = nav.passed; nav.passed = null;
+      setSoc(Math.max(socNow(), Q.socB), { quiet: true, auto: true });
+      renderBanner(); batSheet('Batterie actuelle', `Après la recharge à ${Q.name} : indiquez le niveau actuel.`); navSave();
+    }
+    if (e.target.closest('[data-passed-no]') && nav.passed) {
+      const Q = nav.passed; nav.passed = null; renderBanner();
+      batSheet('Batterie actuelle', 'Sans recharge : niveau estimé, réglez-le s\'il est différent.');
+      missPrompt({ stop: { sid: Q.sid, name: Q.name, charge: { socB: Q.socB } } }, 'Recharge non faite');
+      navSave();
+    }
   });
+
+  // ----- Absence (appli en arrière-plan pendant le guidage) -----
+  // Le navigateur ne transmet plus le GPS à une appli web en arrière-plan. Au retour (après plus d'une minute), les
+  // premières positions peuvent faire un grand saut : la distance est comptée dans la batterie et la fiche batterie
+  // s'ouvre pour saisir le niveau réel ; une borne dépassée pendant l'absence n'est pas prise pour une arrivée : la
+  // zone de manœuvre demande « avez-vous rechargé ? ».
+  { let hid = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (!nav) return;
+      if (document.visibilityState === 'hidden') { hid = Date.now(); navSave(); return; }
+      if (hid && Date.now() - hid > 60e3) nav.back = { t: Date.now() };       // saut des premières positions attendu
+      hid = 0;
+    });
+    setInterval(() => { if (nav?.back && Date.now() - nav.back.t > 90e3) nav.back = null; }, 10e3);
+  }
+  function awayJump(d) {
+    nav.back = null;
+    if (nav.passed || nav.at) return;                     // question de la borne dépassée / arrêt en cours : déjà traité
+    batSheet('Batterie actuelle', `${GD.fmtDist(d)} parcourus sans l'appli : niveau estimé, réglez-le s'il est différent.`);
+  }
+  function passedCharge(q) {
+    if (nav.ph[q.sid]) nav.ph[q.sid] = 'done';
+    nav.passed = { sid: q.sid, name: q.name, socB: q.charge?.socB || 80 };
+    navDetLines(); navMarkers(); renderBanner(); renderNavSheet(); navSave();
+  }
+
+  // ----- Sauvegarde du guidage (reprise si la page est rechargée ou l'onglet fermé par le navigateur) -----
+  // Toutes les 15 s, à chaque mise en arrière-plan et aux moments clés : position, étapes restantes (recharges avec
+  // leur niveau visé), batterie, arrêt en cours. À la réouverture (moins de 12 h), « Reprendre le guidage » : trajet
+  // recalculé depuis la position actuelle vers les étapes restantes, puis guidage relancé.
+  const NAV_KEEP = 12 * 3600e3;
+  function navSave() {
+    try {
+      if (!nav) return;
+      const f = nav.S.lastFix, P = f ? [f.lon, f.lat] : GD.pointAt(nav.S.R, nav.S.sFix).ll;
+      const rest = nav.S.remainingStops().filter(q => !nav.at || q.sid !== nav.at.sid);
+      if (!rest.length) return localStorage.removeItem('ve:navSave');
+      localStorage.setItem('ve:navSave', JSON.stringify({ t: Date.now(), soc: Math.round(socNow()), ok: vehOk(), mode: appMode,
+        start: { name: 'Ma position', label: 'Ma position', icon: 'locate', lon: P[0], lat: P[1] },
+        pts: rest.filter(q => !q.charge).map(q => ({ name: q.name, label: q.label || q.name, lon: q.lon, lat: q.lat })),
+        ch: rest.filter(q => q.charge).map(q => [q.lon, q.lat, q.charge.socB || 80]),
+        at: nav.at ? { name: nav.at.name, lon: nav.at.lon, lat: nav.at.lat } : null }));
+    } catch {}
+  }
+  setInterval(() => { if (nav && document.visibilityState === 'visible') navSave(); }, 15e3);
+  window.addEventListener('pagehide', () => navSave());
+  // reprise : sauvegarde récente proposée au démarrage
+  async function navResume(k) {
+    vehOkId = veh.id;                                 // guidage déjà lancé : valeurs du jour considérées confirmées
+    if (k.soc != null) { socStart = k.soc; store.set('navSoc', socStart); }
+    const t0 = Date.now();
+    while (!stations.length && k.ch.length && Date.now() - t0 < 15000) await new Promise(r => setTimeout(r, 400));
+    await openSavedPlan({ pts: [k.start, ...k.pts], ch: k.ch });
+    // plan prêt (variantes, détours de recharge) puis guidage
+    const t1 = Date.now();
+    while (!(rt?.plan?.vars?.length && !rt.plan.busy) && Date.now() - t1 < 30000) await new Promise(r => setTimeout(r, 300));
+    if (!rt?.plan?.vars?.length) return toast('Reprise impossible : trajet non recalculé');
+    await startNav();
+    const t2 = Date.now();
+    while (!nav && Date.now() - t2 < 20000) await new Promise(r => setTimeout(r, 300));
+    if (!nav) return;
+    if (k.at) {                                       // on était à une borne : arrêt en cours rétabli
+      nav.at = { sid: null, name: k.at.name, lon: k.at.lon, lat: k.at.lat, d: 0 }; nav.S.hold = true;
+      renderBanner(); batSheet('Batterie à la borne', ' '); chkHint();
+    } else if (Date.now() - k.t > 120e3)                // interruption courte : le niveau n'a guère changé
+      batSheet('Batterie actuelle', `Guidage repris (interrompu il y a ${Math.round((Date.now() - k.t) / 60e3)} min) : indiquez le niveau actuel.`);
+  }
 
   // ----- À la borne -----
   // Arrivée (étape atteinte) : la zone de manœuvre affiche le niveau à atteindre pour l'arrêt suivant et le bouton
@@ -5673,6 +5773,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     nav.at = { sid: q.sid, name: q.name, lon: q.lon, lat: q.lat, d: r ? r.d : S.sFix };
     if (nav.dets.some(x => x.stop.sid === q.sid)) { nav.ph[q.sid] = 'at'; navDetLines(); }
     S.hold = true;                                          // à l'arrêt : ni annonces ni « Hors du tracé » (parking)
+    setTimeout(navSave, 0);
     const T = chgTarget();
     GD.voice.say(T.ok ? 'Vous êtes arrivé à la borne. Recharge suffisante' : `Vous êtes arrivé à la borne. Rechargez jusqu'à ${T.t} %`, true);
     navMarkers(); renderBanner(); renderNavSheet();
@@ -5681,7 +5782,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   function navDepart(auto) {
     const A = nav?.at; if (!A) return;
     const T = chgTarget();
-    nav.at = null; nav.S.hold = false;
+    nav.at = null; nav.S.hold = false; setTimeout(navSave, 0);
     if (nav.ph[A.sid] === 'at') nav.ph[A.sid] = 'back';
     setSoc(Math.max(socNow(), T.t), { quiet: true, auto: true });
     navDetLines(); renderBanner(); renderNavSheet();
@@ -5787,9 +5888,22 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   document.addEventListener('pointerdown', e => { if (!lpop.classList.contains('hidden') && !e.target.closest('#nvLayerPop, #nvLayers')) closeLayers(); }, true);
 
   setMode(appMode);
+  // ----- Guidage interrompu (onglet fermé ou page rechargée pendant un guidage) : reprise proposée -----
+  { let k = null; try { k = JSON.parse(localStorage.getItem('ve:navSave') || 'null'); } catch {}
+    const auto = sessionStorage.getItem('ve:autoResume'); sessionStorage.removeItem('ve:autoResume');
+    if (k && auto && Date.now() - k.t < NAV_KEEP) { const kk = k; setTimeout(() => navResume(kk).then(() => toast('Carte relancée : guidage repris')), 900); k = null; }
+    if (k && Date.now() - k.t < NAV_KEEP && !sessionStorage.getItem('ve:reload')) {
+      const dest = k.pts[k.pts.length - 1]?.name || 'Arrivée', min = Math.max(1, Math.round((Date.now() - k.t) / 60e3));
+      $('#resumeTxt').innerHTML = `Vers <b>${esc(dest)}</b>${k.ch.length ? ` · ${k.ch.length} recharge${k.ch.length > 1 ? 's' : ''}` : ''}${k.at ? ` · arrêté à <b>${esc(k.at.name)}</b>` : ''}<br>interrompu il y a ${min < 60 ? min + ' min' : Math.round(min / 60) + ' h'} · batterie ${k.soc} %`;
+      setTimeout(() => openOv('sheetResume'), 900);
+      $('#btnResumeGo').addEventListener('click', () => { closeOv(); if (k.mode && k.mode !== appMode) setMode(k.mode); navResume(k); });
+      $('#btnResumeNo').addEventListener('click', () => { try { localStorage.removeItem('ve:navSave'); } catch {} closeOv(); });
+    } else try { if (k) localStorage.removeItem('ve:navSave'); } catch {}
+  }
   // ----- Relance de la page (carte perdue) : le trajet en cours est rouvert -----
   function reloadKeep() {
     try {
+      if (nav) { navSave(); sessionStorage.setItem('ve:autoResume', '1'); return; }   // guidage : repris directement
       if (!rt || rt.pts[0]?.missing) return;
       sessionStorage.setItem('ve:reload', JSON.stringify({ pts: rt.pts.filter(p => !p.via).map(({ name, label, lon, lat, icon, kind, stay }) => ({ name, label, lon, lat, icon, kind, stay })),
         ch: (rt.chUser || []).map(s => [s.lon, s.lat, rt.chSoc?.get(s.id) ?? 80]), planned: !!rt.plan, nav: !!nav, ok: vehOk() }));
