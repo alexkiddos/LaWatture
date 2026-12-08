@@ -896,8 +896,12 @@ body.trace-off .rt-label, body.trace-off .rt-alt-tag, body.trace-off2 .rt-mk.v {
 .nv-join.ghost { background: rgba(255,255,255,.18); color: #fff; box-shadow: none; }
 .nv-ban.miss .nv-join:not(.ghost) { color: #9a4d0b; }
 .nv-ban.chg .nv-join { color: #1f7a45; }
-.nv-ban.chg .nv-road span, .nv-ban.miss .nv-road span { white-space: normal; overflow: visible; }
+.nv-ban.chg .nv-road span, .nv-ban.miss .nv-road span, .nv-ban.grey .nv-road span { white-space: normal; overflow: visible; }
 .nv-ban.chg .nv-dist, .nv-ban.miss .nv-dist { line-height: 1.15; }
+#sheetNavStopMode .mode-opt { display: block; width: 100%; text-align: left; padding: 14px 16px; margin-top: 10px; border-radius: 14px; background: var(--card); }
+#sheetNavStopMode .mode-opt b { display: block; font-size: 17px; font-weight: 600; }
+#sheetNavStopMode .mode-opt span { display: block; font-size: 14px; color: var(--text-2); margin-top: 3px; }
+#sheetNavStopMode .mode-opt:active { background: var(--btn); }
 .nv-mini { display: flex; align-items: center; gap: 6px; font-size: 13.5px; opacity: .85; margin-top: 3px; }
 .nv-mini svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 #nvBatHint { color: var(--text-2); font-size: 14.5px; margin: 0 2px 12px; }
@@ -1530,6 +1534,15 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <button class="wide-btn near" id="btnNavAddQ"><svg class="i"><use href="#i-search"/></svg>Rechercher un lieu</button>
 </section>
 
+<!-- guidage : arrêt ajouté, sur la trace principale ou en détour -->
+<section class="sheet hidden ov-sheet" id="sheetNavStopMode">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Ajouter un arrêt</h2>
+    <button class="sq-btn" id="btnStopModeX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="veh-chk-t"><b id="stopModeTxt"></b></div>
+  <button class="mode-opt" id="btnStopDet"><b>En détour</b><span>Sortie vers l'arrêt puis retour sur la trace actuelle, comme une recharge</span></button>
+  <button class="mode-opt" id="btnStopMain"><b>Modifier la trace principale</b><span>Nouveau tracé qui passe par l'arrêt</span></button>
+</section>
 <div class="toast hidden" id="toast"></div>
 
 <!-- Icônes -->
@@ -4635,6 +4648,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     L.j = j;
     if (L.f >= 0 && Math.abs(frac - L.f) * tot < 1e-9) return;
     L.f = frac; const C = DET_COL();
+    if (L.key.startsWith('join') && frac > .995 && !nav.joinDone) { nav.joinDone = true; setTimeout(navDetLines, 0); }   // trace principale rejointe
     map.setPaintProperty('nav-det', 'line-gradient', ['step', ['line-progress'], 'rgba(0,0,0,0)', frac, C.line]);
     map.setPaintProperty('nav-det-casing', 'line-gradient', ['step', ['line-progress'], 'rgba(0,0,0,0)', frac, C.casing]);
   }
@@ -4648,15 +4662,18 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       if (!ph) f.push(line(g, 'det'));
     }
     // détour en cours (sortie prise, à la borne, retour) : ligne entière envoyée une fois, coupée à chaque image (navTrail)
-    const cur = nav.dets.find(x => ['out', 'at', 'back'].includes(nav.ph[x.stop.sid]));
-    const key = cur ? cur.stop.sid + ':' + (nav.ph[cur.stop.sid] === 'back' ? 'back' : 'out') : '';
+    // retour vers la trace principale (« Revenir ») en cours : même rendu, prioritaire tant qu'il n'est pas terminé
+    const J = nav.join && !nav.joinDone ? nav.join : null;
+    const cur = J ? null : nav.dets.find(x => ['out', 'at', 'back'].includes(nav.ph[x.stop.sid]));
+    const key = J ? 'join:' + J.D.total.toFixed(0) + ':' + J.mb : cur ? cur.stop.sid + ':' + (nav.ph[cur.stop.sid] === 'back' ? 'back' : 'out') : '';
     if (key !== (nav.detL?.key || '')) {
       let c = null;
-      if (cur) { const g = cur.det.geo, k = Math.max(1, Math.min(g.length - 1, cur.det.ci - cur.det.e)); c = key.endsWith('back') ? g.slice(k) : g.slice(0, k + 1); }
+      if (J) c = J.D.c;
+      else if (cur) { const g = cur.det.geo, k = Math.max(1, Math.min(g.length - 1, cur.det.ci - cur.det.e)); c = key.endsWith('back') ? g.slice(k) : g.slice(0, k + 1); }
       nav.detL = c && c.length > 1 ? { key, c, merc: mercCum(c), f: -1, j: 0 } : null;
       navDetData = FC(nav.detL ? [line(c, 'deton')] : []); map.getSource('nav-det')?.setData(navDetData);
     }
-    if (nav.join) f.push(line(nav.join.D.c, 'det'));
+
     rtData = FC(f); map.getSource('rt')?.setData(rtData);
   }
   // à chaque position : sortie vers la borne prise, retour sur la trace principale, départ de la borne sans le bouton
@@ -4788,8 +4805,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     else if (prev && nav.back && st.s - prev.s >= 5000) { nav.odo += st.s - prev.s; nav.used += pctR(nav.S.R, prev.s, st.s); awayJump(st.s - prev.s); }
     if (!nvIn.classList.contains('swap')) renderBanner();
     renderNavSheet();
-    if (isEV()) navChgTick();
-    if (isEV() && st.off > 25 && !st.arrived && !nav.at) checkMissed();
+    if (st.onRoute && nav.joinNo) nav.joinNo = false;
+    navChgTick();
+    if (st.off > 25 && !st.arrived && !nav.at) checkMissed();        // recharges (VE) et arrêts en détour (tous modes)
   }
   function renderBanner() {
     const st = nav?.st; if (!st) return;
@@ -4826,8 +4844,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       // hors du tracé : pas de recalcul automatique, on propose de guider vers le tracé (la trace principale ne change pas)
       h = `<div class="nv-icw">${nav.joining ? '<div class="nv-spin"></div>' : `<svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg({ sign: -98 })}</svg>`}</div>
         <div class="nv-txt"><div class="nv-dist sm">${st.lost === 'wrong' ? 'Mauvais sens' : 'Hors du tracé'}</div>
-        <div class="nv-road"><span>${nav.joining ? 'Calcul du retour…' : st.lost === 'wrong' ? 'Vous vous éloignez de l\'arrivée' : `Tracé à ${GD.fmtDist(st.off)}`}</span></div></div>
-        ${nav.joining ? '' : '<button class="nv-join" data-join>Me guider<br>vers le tracé</button>'}`;
+        <div class="nv-road"><span>${nav.joining ? 'Calcul du retour…' : st.lost === 'wrong' ? 'Vous vous éloignez de l\'arrivée' : `Tracé à ${GD.fmtDist(st.off)}`}${nav.joining || nav.joinNo ? '' : ' · revenir sur la trace principale ?'}</span></div></div>
+        ${nav.joining ? '' : nav.joinNo ? '<button class="nv-join ghost" data-join>Revenir</button>'
+          : '<div class="nv-btns"><button class="nv-join" data-join>Revenir</button><button class="nv-join ghost" data-join-no>Non</button></div>'}`;
     } else if (st.arrived) {
       const d = st.next || {};
       h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg({ sign: 4 })}</svg></div><div class="nv-txt"><div class="nv-dist sm">Vous êtes arrivé</div><div class="nv-road"><span>${esc(d.name || '')}</span></div></div>`;
@@ -4946,7 +4965,38 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     toast(`Étape retirée : ${rest[k].name}`);
     nav.S.reroute(undefined, rest.filter((_, j) => j !== k)).then(() => nav && navMarkers(), () => toast('Impossible de retirer l\'étape : réessayez'));
   }
+  // choix : modifier la trace principale (nouveau tracé par l'arrêt) ou détour (sortie, arrêt, retour sur la trace)
+  let navAddPending = null;
   function navAddStop(x) {
+    if (!nav) return;
+    navAddPending = x;
+    $('#stopModeTxt').textContent = x.name || x.label || 'Arrêt';
+    setTimeout(() => { if (nav && navAddPending === x) openOv('sheetNavStopMode'); }, 0);   // après closeAll() de l'appelant
+  }
+  $('#btnStopModeX').addEventListener('click', () => { navAddPending = null; closeOv(); });
+  $('#btnStopMain').addEventListener('click', () => { const x = navAddPending; navAddPending = null; closeOv(); if (x) navAddStopMain(x); });
+  $('#btnStopDet').addEventListener('click', () => { const x = navAddPending; navAddPending = null; closeOv(); if (x) navAddDetour(x); });
+  // détour vers un arrêt (comme une recharge) : la trace principale ne change pas
+  async function navAddDetour(x) {
+    if (!nav) return;
+    const name = x.name || x.label || 'Arrêt', sid = 'p:' + x.lon.toFixed(5) + ',' + x.lat.toFixed(5);
+    if (nav.S.remainingStops().some(q => q.sid === sid)) return toast('Cet endroit est déjà un arrêt');
+    const B = nav.base, R = B.R, here = navBaseS(), m = GD.project(R, [x.lon, x.lat], here, R.total);
+    if (m.s < here + 400) return toast('Arrêt déjà dépassé : choisissez « Modifier la trace principale »');
+    toast('Calcul du détour…');
+    let det;
+    try { det = await detourFor(R, { s: { id: sid, lon: x.lon, lat: x.lat, net: name }, d: m.s, off: m.off }, navBounds(here)(m.s)); }
+    catch { return toast('Détour impossible : réessayez'); }
+    if (!nav || nav.base !== B) return;
+    const stop = { name, label: x.label || name, lon: x.lon, lat: x.lat, icon: x.icon || 'pin', final: false, sid };
+    if (det) {
+      if (nav.dets.some(y => !(det.mr <= y.det.mi || det.mi >= y.det.mr))) return toast('Trop proche d\'un autre détour : choisissez « Modifier la trace principale »');
+      nav.dets.push({ det, stop });
+    } else B.stops = [...B.stops, { ...stop, bi: GD.segAt(R, m.s) }].sort((a, b) => a.bi - b.bi);
+    navApplyDets(); navSave();
+    toast(det && det.extraT > 60 ? `Arrêt ajouté en détour : ${name} · +${Math.round(det.extraT / 60)} min` : `Arrêt ajouté : ${name}`);
+  }
+  function navAddStopMain(x) {
     if (!nav) return;
     const S = nav.S, rest = S.remainingStops();
     // placée avant la première étape plus loin qu'elle sur le tracé
@@ -4966,7 +5016,10 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     try { if (navigator.share) await navigator.share({ title: 'Mon arrivée', text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Copié'); } } catch {}
   });
   $('#nvOpts').addEventListener('click', () => openSheet('options'));
-  nvBan.addEventListener('click', e => { if (e.target.closest('[data-join]')) navRejoin(); });
+  nvBan.addEventListener('click', e => {
+    if (e.target.closest('[data-join]')) navRejoin();
+    if (e.target.closest('[data-join-no]')) { nav.joinNo = true; renderBanner(); }      // « Revenir » reste proposé, sans « Non »
+  });
   // ----- Simulation : vitesse et pause (pastille « Simulation ») -----
   const simKey = f => typeof f === 'object' ? 'auto' + f.fast : String(f);
   function renderSim() {
@@ -5008,7 +5061,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       // étape comptée alors qu'on est loin de la borne (positions reprises après une absence) : dépassée sans l'appli
       const f = nav.S.lastFix;
       if (f && hav([f.lon, f.lat], [data.lon, data.lat]) > 300) passedCharge(data); else navArrive(data);
-    }
+    } else if (type === 'stop' && !data.charge && data.sid != null && nav.ph[data.sid]) { nav.ph[data.sid] = 'back'; navDetLines(); }
     else if (type === 'stop') { toast(`Étape atteinte : ${data.name}`); navMarkers(); }
     if (type === 'arrive') { navMarkers(); renderBanner(); renderNavSheet(); }
     if (type === 'denied') toast('Position refusée : le guidage a besoin de la localisation');
@@ -5399,7 +5452,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     }
     pcs.push({ p: base.path, R, a: i, b: R.n - 1 });
     let off = 0; for (const pc of pcs) { pc.off = off; off += pc.b - pc.a; }
-    const path = pcs.length === 1 ? base.path : mergePaths(pcs.map(pc => slicePath(pc.p, pc.R, pc.a, pc.b)));
+    // retour vers le tracé : sa consigne d'arrivée (point de raccord) ne doit pas s'afficher (« 900 m · Arrivée »)
+    const cut = pc => { const q = slicePath(pc.p, pc.R, pc.a, pc.b); return pc.j ? { ...q, instructions: (q.instructions || []).filter(x => x.sign !== 4) } : q; };
+    const path = pcs.length === 1 ? base.path : mergePaths(pcs.map(cut));
     const stops = [];
     for (const q of base.stops) { const pc = pcs.find(pc => !pc.x && !pc.j && q.bi >= pc.a && q.bi <= pc.b); if (pc) stops.push({ ...q, ci: pc.off + q.bi - pc.a }); }
     for (const pc of pcs) if (pc.x) stops.push({ ...pc.x.stop, ci: pc.off + pc.x.det.ci - pc.a });
@@ -5615,11 +5670,11 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       const path = await GD.route([[f.lon, f.lat], A.ll], [hd, A.brg], rtOpts());
       if (!nav || nav.S !== S || nav.base !== B) return;
       const j = GD.segAt(R, tb);
-      nav.join = { path, D: GD.prepare(path, []), mb: Math.min(R.n - 1, R.cum[j] >= tb - .5 ? j : j + 1) };
+      nav.join = { path, D: GD.prepare(path, []), mb: Math.min(R.n - 1, R.cum[j] >= tb - .5 ? j : j + 1) }; nav.joinDone = false;
       const skipped = nav.dets.filter(x => rem.has(x.stop.sid) && x.det.mi < nav.join.mb);
       const C = composePath(B, nav.dets, nav.join);
       S.restart(C.path, C.stops); S.update(true);
-      navLine(); navMarkers();
+      navLine(); navMarkers(); navDetLines();
       toast(skipped.length ? `Retour au tracé · recharge ${skipped[0].stop.name} ignorée` : `Retour au tracé : ${GD.fmtDist(GD.prepare(path, []).total)}`);
     } catch { toast('Retour au tracé impossible : réessayez'); }
     finally { if (nav) { nav.joining = false; renderBanner(); } }
@@ -5640,6 +5695,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const m = GD.project(R, [f.lon, f.lat], e - 200, e + 4000, hd);
     if (m.off > 20 || m.s < e + 80) return;
     nav.dets = nav.dets.filter(y => y !== x); navApplyDets();
+    if (!x.stop.charge) { GD.voice.say(`Sortie vers ${x.stop.name} manquée`, true); toast(`Sortie vers ${x.stop.name} manquée : arrêt retiré`); navSave(); return; }
     missPrompt(x);
   }
   function missPrompt(x, title = '') {
