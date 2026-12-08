@@ -1065,7 +1065,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     <!-- Mode d'utilisation (à la place du choix du véhicule d'ABRP) : guidage seul ou VE (recharges proposées après le calcul) -->
     <div class="mode-card" id="modeCard">
       <div class="seg mode-seg" data-mode-seg>
-        <button data-v="nav"><svg class="i sm"><use href="#i-nav"/></svg>Guidage</button><button data-v="ev"><svg class="i sm"><use href="#i-bolt"/></svg>VE</button>
+        <button data-v="nav"><svg class="i sm"><use href="#i-nav"/></svg>Guidage</button><button data-v="ev"><svg class="i sm"><use href="#i-bolt"/></svg>Électrique</button>
       </div>
       <div class="mode-desc" data-mode-desc></div>
       <div class="ev-only">
@@ -1092,7 +1092,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <div class="scroll">
     <div class="section-title" style="margin-top:4px">Mode</div>
     <div class="seg mode-seg" data-mode-seg>
-      <button data-v="nav"><svg class="i sm"><use href="#i-nav"/></svg>Guidage</button><button data-v="ev"><svg class="i sm"><use href="#i-bolt"/></svg>VE</button>
+      <button data-v="nav"><svg class="i sm"><use href="#i-nav"/></svg>Guidage</button><button data-v="ev"><svg class="i sm"><use href="#i-bolt"/></svg>Électrique</button>
     </div>
     <div class="ev-only"><div class="section-title">Véhicule</div>
     <button class="veh-btn" data-open-chk><svg class="i sm"><use href="#i-car"/></svg><span data-veh-sum></span><i class="veh-dot" data-veh-dot hidden aria-label="À vérifier"></i><svg class="i sm"><use href="#i-chev"/></svg></button></div>
@@ -1657,7 +1657,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   //   'ev'   : voiture électrique : batterie prévue le long du trajet ; une fois l'itinéraire calculé, « Ajouter les
   //            recharges » propose des arrêts (petits détours en trace secondaire), ensuite modifiables comme des étapes
   //            (l'ancien mode « planificateur », qui replanifiait pendant le guidage, est devenu ce mode)
-  let appMode = store.get('mode', 'ev') === 'nav' ? 'nav' : 'ev';
+  let appMode = store.get('mode', 'nav') === 'nav' ? 'nav' : 'ev';    // première ouverture : Guidage ; ancien « plan » → Électrique
   const isEV = () => appMode !== 'nav';
   // pourcentage de batterie prévu : négatif si l'autonomie ne suffit pas (« −12 % » : il manque 12 % pour y arriver)
   const pct = p => { const r = Math.round(p); return (r < 0 ? '−' + -r : r) + '\u00a0%'; };

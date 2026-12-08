@@ -155,17 +155,17 @@ Batterie et recharges selon le mode (voir « Modes » plus haut).
 - Modifier une étape, un point de passage ou les options du trajet recalcule les variantes en
   gardant la variante choisie si elle existe encore. « Retour » revient à la fiche « Destinations ».
 
-## Modes : guidage seul, VE
+## Modes : Guidage, Électrique
 
 Choisis sur l'accueil (carte sous les favoris, à la place du choix de véhicule d'ABRP) ou en tête des
-« Options du trajet » ; gardé dans le navigateur (`ve:mode`).
+« Options du trajet » ; gardé dans le navigateur (`ve:mode`). Première ouverture : **Guidage**.
 
 | Mode | Ce qui change |
 |---|---|
 | **Guidage** | aucune notion électrique : bornes masquées sur la carte, pas de batterie, pas de bornes sur le trajet |
-| **VE** | batterie prévue à chaque étape, à l'arrivée et à chaque borne de la liste « Bornes sur le trajet » ; alerte « Batterie vide vers le km N » avec **« Ajouter les recharges »** (arrêts proposés) et « Bornes » (choix à la main) ; les prévisions deviennent négatives (« −12 % », en rouge) quand l'autonomie ne suffit pas |
+| **Électrique** | batterie prévue à chaque étape, à l'arrivée et à chaque borne de la liste « Bornes sur le trajet » ; alerte « Batterie vide vers le km N » avec **« Ajouter les recharges »** (arrêts proposés) et « Bornes » (choix à la main) ; les prévisions deviennent négatives (« −12 % », en rouge) quand l'autonomie ne suffit pas |
 
-L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) est supprimé : `ve:mode = plan` devient VE.
+L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) est supprimé : `ve:mode = plan` devient Électrique.
 
 - **Profils véhicule** (`ve:cars`, comme LaWatture) : un bouton par voiture, « Nouveau » (copie du profil affiché),
   nom modifiable, suppression en deux appuis (un profil au moins). Chaque profil : batterie utile (kWh), courbe de recharge
