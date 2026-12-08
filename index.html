@@ -2853,6 +2853,15 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (text.length < 2) { $('#results').innerHTML = ''; return; }
     searchT = setTimeout(async () => {
       searchCtl?.abort(); searchCtl = new AbortController();
+      const ctl = searchCtl;
+      // Photon répond parfois très lentement, ou jamais : sans délai la liste restait vide. 2,5 s au plus, puis repli sur la BAN.
+      const get = (url, ms) => {
+        const t = new AbortController(), stop = () => t.abort(), k = setTimeout(stop, ms);
+        ctl.signal.addEventListener('abort', stop);
+        return fetch(url, { signal: t.signal }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .finally(() => { clearTimeout(k); ctl.signal.removeEventListener('abort', stop); });
+      };
+      if (!$('#results [data-i]')) $('#results').innerHTML = '<div class="empty">Recherche…</div>';
       const c = me ? { lat: me.lat, lng: me.lng } : map.getCenter();
       const km = x => Math.hypot((x.lon - c.lng) * 111 * Math.cos(c.lat * Math.PI / 180), (x.lat - c.lat) * 111);
       // numéro de rue tapé avec son suffixe (« 12 », « 2a », « 12 bis »), hors code postal à 5 chiffres
@@ -2863,8 +2872,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       const words = fold(numTok ? text.replace(numTok, ' ') : text).split(/[\s,'’-]+/).filter(w => w.length > 2 && !/^\d{5}$/.test(w));
       let photon = [];
       try {
-        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lang=fr&limit=15&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
-        const j = await r.json();
+        const j = await get(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lang=fr&limit=15&lat=${c.lat}&lon=${c.lng}`, 2500);
         // Libellé « Nom, (n° rue,) commune, pays » ; dédoublonnage (commune / arrondissement…)
         for (const f of j.features) {
           const p = f.properties, name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ');
@@ -2875,7 +2883,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
           const label = [name, street !== name ? street : '', city, dept, p.country].filter(Boolean).join(', ');
           photon.push({ name, label, hn: p.housenumber, icon: placeIcon(p), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] });
         }
-      } catch (e) { if (e.name === 'AbortError') return; }
+      } catch (e) { if (ctl.signal.aborted) return; }      // recherche remplacée par une frappe : on s'arrête ; délai ou erreur : on continue
       // on ne garde que les lieux qui contiennent le texte tapé, sauf s'il n'y en a aucun ;
       // lieux à plus de 800 km écartés quand il y a des résultats plus proches (« Carentan Drive, Austin »)
       let match = photon.filter(x => fold(x.label).includes(fold(text)));
@@ -2890,8 +2898,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
         : match.length > 0 && match !== photon;
       if (!exact && text.length >= 3) {
         try {
-          const r = await fetch(`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(text)}&limit=5&lat=${c.lat}&lon=${c.lng}`, { signal: searchCtl.signal });
-          const j = await r.json();
+          const j = await get(`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(text)}&limit=5&lat=${c.lat}&lon=${c.lng}`, 5000);
           const ban = (j.features || []).filter(f => (f.properties.score ?? 1) >= 0.4).map(f => {
             const p = f.properties;
             const name = p.type === 'municipality' ? p.city || p.name : p.name;
@@ -2901,8 +2908,9 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
           // adresses BAN en tête, puis Photon, sans doublon
           const seen = new Set();
           items = [...ban, ...items].filter(x => !seen.has(fold(x.label)) && seen.add(fold(x.label)));
-        } catch (e) { if (e.name === 'AbortError') return; }
+        } catch (e) { if (ctl.signal.aborted) return; }
       }
+      if (ctl.signal.aborted) return;
       { const seen = new Set([...$$('#searchExtra [data-h] .lbl')].map(x => fold(x.textContent))); items = items.filter(x => !seen.has(fold(x.label)) && seen.add(fold(x.label))).slice(0, 7); }
       $('#results').innerHTML = items.map((x, i) => row(x.icon, x.label, `data-i="${i}"`, text)).join('')
         || '<div class="empty">Aucun résultat.</div>';
