@@ -283,15 +283,21 @@ position sur ce tracé, sans requête, sauf les recalculs.
   Ajouter un arrêt (bornes sur le trajet ou recherche d'un lieu), Partager mon arrivée, Options du trajet, **Fin**.
   Feuille « Arrêts » : heures et tronçons entre les arrêts, retirer une étape.
 - **Aucun recalcul automatique.** **Hors du tracé** (3 positions au-delà de ~30 m) ou **à contresens** (4 positions) :
-  annonce vocale, bandeau gris « Hors du tracé · Tracé à 270 m » avec le bouton **« Me guider vers le tracé »**
+  annonce vocale, bandeau gris « Hors du tracé · Tracé à 270 m · revenir sur la trace principale ? » avec **« Revenir »**
+  et « Non » (« Non » : seul « Revenir » reste proposé, jusqu'au retour sur le tracé)
   (consignes et limitation de vitesse suspendues). Revenu seul sur le tracé : le bandeau disparaît.
   Le bouton calcule un seul trajet de retour (1 requête), de la position avec le cap vers un point de la trace
   principale ~1 km plus loin, rejoint dans le bon sens, jamais au milieu d'un détour de recharge à venir ni au-delà
-  de la prochaine étape ; il est dessiné en trace secondaire. La trace principale et les recharges ne changent pas.
+  de la prochaine étape ; il est dessiné en **trait plein vert**, effacé derrière la flèche comme le retour après une
+  borne, et disparaît une fois la trace principale rejointe (sa consigne « Arrivée » au raccord n'est pas affichée). La trace principale et les recharges ne changent pas.
 - **Recalcul complet seulement sur demande** : étape ajoutée par recherche, étape retirée, options du trajet changées
   (bandeau « Recalcul de l'itinéraire… », depuis la position, avec le cap). Les bornes restantes sont alors des étapes
   de la nouvelle trace principale.
 - **Détour de recharge commencé** (on roule sur le détour) : figé, ne peut plus être retiré.
+- **Ajouter un arrêt pendant le guidage** (« + », recherche, repère sur la carte) : choix **« En détour »** (sortie vers
+  l'arrêt puis retour sur la trace actuelle, comme une recharge : pointillé vert, trait plein une fois la sortie prise,
+  retour en vert plein après l'arrêt ; trace principale inchangée ; sortie manquée : arrêt retiré, avec un message) ou
+  **« Modifier la trace principale »** (nouveau tracé depuis la position, qui passe par l'arrêt).
 - **Arrêt recharge** (modes VE) : avant la sortie, le détour est en pointillé vert. Sortie prise (sur le détour et à
   plus de 40 m de la trace principale) : **trait plein vert jusqu'à la borne**, la partie retour est masquée.
   **À la borne** (étape atteinte) : la zone de manœuvre devient verte, **« Recharge jusqu'à X % pour atteindre … »**
