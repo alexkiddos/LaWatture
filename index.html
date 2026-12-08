@@ -887,7 +887,7 @@ body.m-nav .nv-bat, body.m-nav #sheetNav .nv-socrow, body.m-nav #btnNavAddCh { d
 .peek-btn.hidden { opacity: 0; pointer-events: none; }
 .peek-btn.on { background: var(--accent); color: var(--accent-text); }
 body.peek-on .info-btn { bottom: calc(var(--sheet-h, 0px) + 66px); }
-body.trace-off .rt-label, body.trace-off .rt-alt-tag, body.trace-off2 .rt-mk.v { visibility: hidden; pointer-events: none; }
+body.trace-off .rt-label, body.trace-off .rt-alt-tag, body.trace-off .rt-toll-tag, body.trace-off2 .rt-mk.v { visibility: hidden; pointer-events: none; }
 .peek-btn.away { opacity: 0; pointer-events: none; }
 /* fond de carte pendant le guidage */
 .nv-lpop { position: fixed; z-index: 7; right: 12px; top: 200px; width: min(264px, calc(100vw - 24px)); background: var(--sheet); border-radius: 18px; padding: 12px; box-shadow: var(--shadow);
@@ -6030,11 +6030,11 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // Toucher le bouton œil : tracé estompé (trait pâle, sans liseré) jusqu'au toucher suivant. Rester appuyé (ou touche H) :
   // tracé, détours et bornes cachés tant qu'on appuie.
   const peekBtn = $('#btnPeek');
-  const PEEK_BASE = { 'rt-alt-casing': .9, 'rt-alt': 1, 'rt-old': 1, 'rt-casing': null, 'rt-line': 1, 'rt-det-casing': .9, 'rt-det': 1 };
+  const PEEK_BASE = { 'rt-alt-casing': .9, 'rt-alt': 1, 'rt-old': 1, 'rt-casing': null, 'rt-toll': 1, 'rt-line': 1, 'rt-det-casing': .9, 'rt-det': 1 };
   function applyPeek() {
     for (const [id, b] of Object.entries(PEEK_BASE)) {
       if (!map.getLayer(id)) continue;
-      const base = b ?? (rt?.plan ? 1 : .9), cas = /casing/.test(id);
+      const base = b ?? (rt?.plan ? 1 : .9), cas = /casing|toll/.test(id);     // contours (blanc, orange des péages) : effacés dès l'estompage
       map.setPaintProperty(id, 'line-opacity', peek === 0 ? base : peek === 1 ? (cas ? 0 : .3) : 0);
     }
     document.body.classList.toggle('trace-off', peek > 0); document.body.classList.toggle('trace-off2', peek > 1);
