@@ -318,10 +318,19 @@ position sur ce tracé, sans requête, sauf les recalculs.
   Consommation : profil du véhicule actif, selon la vitesse de chaque tronçon parcouru (voir « Modes ») ; dernier niveau réglé gardé (`ve:navSoc`).
 - **Consigne suivante** : si la manœuvre d'après est à moins de 150 m, bande « Puis ↰ rue … à 80 m » en bas du bandeau.
 - **Étapes** : « Étape atteinte » à 30 m ; **arrivée** : bandeau vert, « Terminer ». Écran maintenu allumé (`wakeLock`).
+- **Quitter l'appli pendant un guidage** : une appli web en arrière-plan ne reçoit plus le GPS (ni voix ni alerte).
+  Le guidage est **sauvegardé** (toutes les 15 s, à chaque mise en arrière-plan et aux moments clés : position, étapes
+  restantes, recharges et niveau visé, batterie, arrêt en cours ; `ve:navSave`). **Retour après plus d'une minute** :
+  les kilomètres roulés sans l'appli sont comptés dans la batterie et la fiche batterie s'ouvre ; une borne dépassée
+  pendant l'absence n'est pas prise pour une arrivée : la zone de manœuvre demande **« avez-vous rechargé ? »** (Oui :
+  batterie au niveau visé, à ajuster ; Non : batterie estimée, autre borne proposée si elle ne suffit pas). **Onglet
+  fermé par le navigateur / page rechargée** (moins de 12 h) : fiche « Guidage interrompu », **« Reprendre le
+  guidage »** recalcule le trajet depuis la position actuelle vers les étapes restantes et relance le guidage (à une
+  borne : bandeau de recharge et « Je repars » rétablis) ; « Abandonner » efface la sauvegarde.
 - **Carte perdue** (mobile : mémoire graphique reprise par le système, carte vide et figée) : si le contexte WebGL ne
   revient pas au bout de 3 s (2 s au retour dans l'appli), la page est rechargée ; le trajet en cours (lieux, recharges,
-  confirmation « Avant de partir ») est rouvert, message « Carte relancée : trajet restauré » (pendant un guidage :
-  « touchez Démarrer pour reprendre »).
+  confirmation « Avant de partir ») est rouvert, message « Carte relancée : trajet restauré » ; pendant un guidage, le
+  guidage est repris directement (« Carte relancée : guidage repris »).
 - **Simulation** : `index.html?sim=1` (ou `?sim=4`, 4 fois plus vite) fait rouler une voiture le long du tracé.
   À une borne de recharge, la voiture attend « Je repars » (pastille « Pause : à la borne »). `&manque` (ex.
   `?sim=auto&manque`) : la voiture reste sur la trace principale et ne prend pas les sorties vers les bornes (test de
