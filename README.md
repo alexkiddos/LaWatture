@@ -3,7 +3,7 @@
 **Page d'accueil de démonstration** : `index.html` (MapLibre GL + les styles ci-dessous).
 En ligne : https://alexkiddos.github.io/test/ (si GitHub Pages sert la branche `main`).
 Thème jour / nuit automatique (ou forcé dans le menu ☰), fond Standard ou Carto,
-bornes de recharge de la Base nationale IRVE avec leur disponibilité, recherche d'adresse (Photon),
+bornes de recharge de la Base nationale IRVE avec leur disponibilité, recherche d'adresse (Photon et Base Adresse Nationale interrogés en parallèle),
 options du trajet et filtres enregistrés dans le navigateur.
 
 ## Bornes de recharge (Base nationale IRVE)
