@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
-<title>Planificateur VE</title>
+<title>LaWatture</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/logo-compact-32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="assets/logo-compact-64.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/logo-compact-192.png">
@@ -17,7 +17,7 @@
 <meta name="theme-color" content="#1d1f1f" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Planif VE">
+<meta name="apple-mobile-web-app-title" content="LaWatture">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Bornes de recharge rapides en France, disponibilité en direct et itinéraires.">
 <!-- connexions ouvertes tôt : tuiles, bornes, polices, itinéraires -->
@@ -973,9 +973,12 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
 /* ---------- Paysage (écran plus large que haut, au moins 700 px ; body.land, voir « Paysage » dans le script) ----------
    Comme ABRP : les feuilles deviennent un panneau flottant à gauche, la carte occupe le reste. En guidage, le bandeau
    et le panneau d'arrivée forment la colonne de gauche ; batterie et vitesse passent côté carte, les boutons à droite. */
-body.land { --pl: calc(372px + env(safe-area-inset-left)); }      /* bord droit du panneau */
+body.land { --pw: 360px; --pl: calc(var(--pw) + 12px + env(safe-area-inset-left)); }      /* largeur et bord droit du panneau */
+/* grand écran (tablette couchée, ordinateur) : panneau plus large, la carte garde au moins ~60 % de la largeur */
+@media (min-width: 1100px) and (min-height: 600px) { body.land { --pw: 420px; } }
+@media (min-width: 1500px) and (min-height: 700px) { body.land { --pw: 460px; } }
 body.land .sheet { left: calc(12px + env(safe-area-inset-left)); right: auto; top: calc(12px + env(safe-area-inset-top)); bottom: auto;
-  width: 360px; max-width: none; margin: 0; border-radius: 24px; padding-bottom: 16px; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); }
+  width: var(--pw); max-width: none; margin: 0; border-radius: 24px; padding-bottom: 16px; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); }
 body.land .sheet.hidden { transform: translateX(calc(-100% - 40px)); }
 body.land .sheet.full { height: calc(100dvh - 24px - env(safe-area-inset-top)); }
 body.land .map-bar.left { left: auto; top: auto; right: calc(16px + env(safe-area-inset-right)); bottom: 16px; }
@@ -985,7 +988,7 @@ body.land .info-btn, body.land.peek-on .info-btn { bottom: 80px; right: calc(16p
 body.land .menu.info-pop { bottom: 116px; }
 body.land .recenter { left: calc(var(--pl) + 12px); bottom: 16px; }
 body.land .toast, body.land.nav .toast { left: calc(var(--pl) + (100vw - var(--pl)) / 2); top: calc(16px + env(safe-area-inset-top)); max-width: calc(100vw - var(--pl) - 140px); }
-body.land .nv-top { left: calc(12px + env(safe-area-inset-left)); right: auto; width: 360px; margin: 0; }
+body.land .nv-top { left: calc(12px + env(safe-area-inset-left)); right: auto; width: var(--pw); margin: 0; }
 body.land .nv-row2 .nv-pills { position: fixed; left: calc(var(--pl) + 12px); top: calc(12px + env(safe-area-inset-top)); right: 150px; }
 body.land .nv-side { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); }
 body.land #sheetNav { top: auto; bottom: 0; border-radius: 22px 22px 0 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 24px); }

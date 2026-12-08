@@ -1,6 +1,6 @@
 # LaWatture — itinéraires, guidage et recharge des véhicules électriques
 
-Application web installable (PWA, nom affiché « Planificateur VE ») : carte MapLibre GL, itinéraires et guidage
+Application web installable (PWA, nom affiché « LaWatture ») : carte MapLibre GL, itinéraires et guidage
 pas à pas, bornes de recharge en direct, prévision de batterie et recharges proposées sur le trajet.
 
 En ligne : **https://alexkiddos.github.io/LaWatture/** (GitHub Pages, branche `main`).
@@ -26,7 +26,8 @@ navigateur (favoris, véhicule, mode…).
 Dès que l'écran est plus large que haut et fait au moins 700 px de large (`body.land`), l'interface prend la
 disposition d'ABRP :
 
-- les feuilles (recherche, repère, trajet, options…) deviennent un **panneau flottant à gauche** (360 px), la carte
+- les feuilles (recherche, repère, trajet, options…) deviennent un **panneau flottant à gauche** (360 px ; 420 px à
+  partir de 1100 × 600, 460 px à partir de 1500 × 700), la carte
   occupe le reste ; cadrages et recentrages tiennent compte du panneau (`sheetL()`) au lieu de la feuille du bas ;
 - boutons de carte sur le **bord droit** : menu en haut ; bornes et position en bas, bouton œil juste à côté ;
 - **guidage** : bandeau de manœuvre et panneau d'arrivée forment la colonne de gauche (le panneau déplié passe

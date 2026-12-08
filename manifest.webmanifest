@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Planificateur VE",
-  "short_name": "Planif VE",
+  "name": "LaWatture",
+  "short_name": "LaWatture",
   "description": "Bornes de recharge rapides en France, disponibilité en direct et itinéraires.",
   "lang": "fr",
   "dir": "ltr",

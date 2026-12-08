@@ -1,4 +1,4 @@
-/* Service worker du Planificateur VE : installation (PWA), démarrage rapide et usage hors ligne.
+/* Service worker de LaWatture : installation (PWA), démarrage rapide et usage hors ligne.
  *
  * Stratégies, par type de ressource :
  *  - appli (index.html, js/, styles/, manifeste, icônes) : réseau d'abord avec délai court (2,5 s),
