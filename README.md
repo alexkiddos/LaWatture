@@ -279,7 +279,7 @@ position sur ce tracé, sans requête, sauf les recalculs.
   **boussole** (sous le bouton calques ; aiguille au nord réel, choix gardé dans `ve:navOrient`) : **3D** (badge
   bleu) carte dans le sens de la marche et inclinée, voiture en bas ; **2D** (badge noir / blanc) nord en haut, à
   plat, voiture un peu sous le milieu. Passage de l'un à l'autre en douceur. Glisser, pincer ou la molette
-  libèrent la carte (2D comme 3D) : « Recentrer », retour seul au suivi 10 s après le dernier geste.
+  libèrent la carte en suivi 2D (en 3D elle reste calée sur la voiture) : « Recentrer », retour seul au suivi 10 s après le dernier geste.
 - **Aperçus** (nord en haut) : bouton en bas à droite, suivi → **jusqu'à la prochaine étape** (icône repère) →
   **trajet complet** → suivi (sans étape intermédiaire : suivi ↔ trajet complet) ; bleu pendant un aperçu. Le panneau
   du bas suit : prochain arrêt en suivi et en aperçu de l'étape, arrivée (temps, heure, distance, batterie) en

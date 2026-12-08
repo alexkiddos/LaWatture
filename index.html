@@ -4602,12 +4602,14 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     }
     nav.raf = requestAnimationFrame(navFrame);
   }
-  // geste sur la carte (glisser, pincer, molette) : caméra libre, « Recentrer » ; retour seul au suivi 10 s après le dernier geste
+  // suivi 2D seulement : geste sur la carte (glisser, pincer, molette) = caméra libre, « Recentrer » ; retour seul au suivi 10 s
+  // après le dernier geste. En suivi 3D, la caméra reste calée sur la voiture.
   const FREE_MS = 10000;
   const armFree = () => { clearTimeout(nav.freeT); nav.freeT = setTimeout(navFollow, FREE_MS); };
   const navFree = e => {
     if (!nav || !e.originalEvent) return;
     if (nav.view !== 'follow') return armOv();                // aperçu : un geste repousse le retour au suivi
+    if (nav.orient === '3d' && nav.follow) return;
     nav.hold = false; nav.follow = false; $('#nvRecenter').classList.remove('hidden');
     armFree();
   };
@@ -4617,7 +4619,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   {
     const box = map.getCanvasContainer(), pts = new Map();
     box.addEventListener('pointerdown', e => {
-      if (!nav || nav.view !== 'follow') return;
+      if (!nav || nav.view !== 'follow' || (nav.orient === '3d' && nav.follow)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (!nav.follow) return armFree();
       nav.hold = true;
