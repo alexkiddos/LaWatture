@@ -3286,11 +3286,13 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   }
   // couleurs de la trace principale pendant le guidage (celles du trajet planifié)
   const NAV_COL = () => mode() === 'night' ? { line: '#5f9dff', casing: '#1d2c40' } : { line: '#1f6fe5', casing: '#ffffff' };
+  const DET_COL = () => mode() === 'night' ? { line: '#6fd08a', casing: '#1d2c40' } : { line: '#1f9d55', casing: '#ffffff' };
+  let navDetData = { type: 'FeatureCollection', features: [] };
   map.on('style.load', () => {
     const night = mode() === 'night';
     const before = map.getLayer(CH_LAYERS[0]) ? CH_LAYERS[0] : undefined;   // bornes au-dessus du tracé
     if (!map.getSource('rt')) map.addSource('rt', { type: 'geojson', data: rtData });
-    const lay = (id, src, filter, paint, layout = {}) => { if (!map.getLayer(id)) map.addLayer({ id, type: 'line', source: src, filter, paint,
+    const lay = (id, src, filter, paint, layout = {}) => { if (!map.getLayer(id)) map.addLayer({ id, type: 'line', source: src, ...(filter ? { filter } : {}), paint,
       layout: { 'line-join': 'round', 'line-cap': 'round', ...layout } }, before); };
     const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 13, b];
     lay('rt-alt-casing', 'rt', ['==', ['get', 'k'], 'alt'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(4.5, 7), 'line-opacity': .9 });
@@ -3316,6 +3318,11 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     // détour vers la borne engagé (sortie prise) ou retour après la recharge : trait plein vert
     lay('rt-deton-casing', 'rt', ['==', ['get', 'k'], 'deton'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(6, 10), 'line-opacity': .95 });
     lay('rt-deton', 'rt', ['==', ['get', 'k'], 'deton'], { 'line-color': night ? '#6fd08a' : '#1f9d55', 'line-width': w(4, 7) });
+    // guidage : détour en cours (vers la borne, puis retour), coupé sous la flèche à chaque image comme la trace principale
+    if (!map.getSource('nav-det')) map.addSource('nav-det', { type: 'geojson', lineMetrics: true, data: navDetData });
+    lay('nav-det-casing', 'nav-det', null, { 'line-width': w(6, 10), 'line-gradient': ['step', ['line-progress'], 'rgba(0,0,0,0)', 0, DET_COL().casing] }, { 'line-cap': 'butt' });
+    lay('nav-det', 'nav-det', null, { 'line-width': w(4, 7), 'line-gradient': ['step', ['line-progress'], 'rgba(0,0,0,0)', 0, DET_COL().line] }, { 'line-cap': 'butt' });
+    if (nav?.detL) nav.detL.f = -1;
     lay('rt-hit', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
     if (nav?.trail) { nav.trail.cur = -1; nav.trail.s = -1; }    // style rechargé (thème) : filtre et dégradé réappliqués
     lineStyle.on = null; lineStyle();
@@ -4486,6 +4493,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     closeLayers();
     N.lock?.release?.().catch(() => {});
     navTraceData = FC([]); map.getSource('nav-trace')?.setData(navTraceData);
+    navDetData = FC([]); map.getSource('nav-det')?.setData(navDetData);
     ['nav-ahead', 'nav-ahead-casing'].forEach(id => map.getLayer(id) && map.setFilter(id, ['>', ['get', 'i'], 1e9]));
     ['nav-cur', 'nav-cur-casing'].forEach(id => map.getLayer(id) && map.setFilter(id, ['==', ['get', 'i'], -1]));
     document.body.classList.remove('nav', 'nv-exp');
@@ -4515,6 +4523,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const D = nav.S.display(dt);
     nav.car.setLngLat(D.ll).setRotation(D.brg);
     navTrail(D);                      // coupure calée sur la trace principale elle-même (aussi hors du tracé suivi)
+    detTrail(D);                      // détour vert en cours, coupé de la même façon
     if (nav.view === 'follow' && nav.follow) {
       const v = nav.S.v, st = nav.st;
       let z = v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8;
@@ -4594,30 +4603,49 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     // même trace principale (détour ajouté ou retiré) : la coupure est gardée ; nouvelle trace (recalcul) : depuis le début
     nav.trail = { R, merc, chunks, cur: -1, s: -1, bs: nav.trail?.R === R ? nav.trail.bs : 0, gT: 0 };
   }
-  // point de la ligne g le plus proche de p, et suite de la ligne à partir de là (détour : partie déjà roulée retirée)
-  function cutFrom(g, p) {
-    if (!p || g.length < 2) return g;
-    const K = Math.cos(p[1] * Math.PI / 180);
-    let best = Infinity, j = 0, q = g[0];
-    for (let i = 0; i < g.length - 1; i++) {
-      const a = g[i], b = g[i + 1], dx = (b[0] - a[0]) * K, dy = b[1] - a[1], L = dx * dx + dy * dy;
-      const t = L ? Math.max(0, Math.min(1, (((p[0] - a[0]) * K) * dx + (p[1] - a[1]) * dy) / L)) : 0;
-      const x = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d = ((x[0] - p[0]) * K) ** 2 + (x[1] - p[1]) ** 2;
-      if (d < best) { best = d; j = i; q = x; }
+  // longueurs Mercator cumulées d'une ligne (line-progress y est proportionnel)
+  function mercCum(c) {
+    const q = p => { const s = Math.sin(p[1] * Math.PI / 180); return [(p[0] + 180) / 360, .5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
+    const m = new Float64Array(c.length); let [px, py] = q(c[0]);
+    for (let i = 1; i < c.length; i++) { const [x, y] = q(c[i]); m[i] = m[i - 1] + Math.hypot(x - px, y - py); px = x; py = y; }
+    return m;
+  }
+  // détour en cours : coupure sous la flèche (fraction de la ligne, jamais en arrière), à chaque image
+  function detTrail(D) {
+    const L = nav.detL; if (!L || !map.getLayer('nav-det')) return;
+    const c = L.c, K = Math.cos(D.ll[1] * Math.PI / 180), p = D.ll;
+    let best = Infinity, j = L.j, t = 0;
+    for (let i = Math.max(0, L.j - 2); i < c.length - 1; i++) {            // vers l'avant seulement, depuis le dernier segment
+      const a = c[i], b = c[i + 1], dx = (b[0] - a[0]) * K, dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      const u = l2 ? Math.max(0, Math.min(1, (((p[0] - a[0]) * K) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+      const d = ((a[0] + (b[0] - a[0]) * u - p[0]) * K) ** 2 + (a[1] + (b[1] - a[1]) * u - p[1]) ** 2;
+      if (d < best) { best = d; j = i; t = u; }
     }
-    return [q, ...g.slice(j + 1)];
+    if (Math.sqrt(best) * 111195 > 80) return;                             // loin du détour : on ne touche à rien
+    const tot = L.merc[c.length - 1], frac = tot > 0 ? Math.max(L.f, (L.merc[j] + (L.merc[j + 1] - L.merc[j]) * t) / tot) : 0;
+    L.j = j;
+    if (L.f >= 0 && Math.abs(frac - L.f) * tot < 1e-9) return;
+    L.f = frac; const C = DET_COL();
+    map.setPaintProperty('nav-det', 'line-gradient', ['step', ['line-progress'], 'rgba(0,0,0,0)', frac, C.line]);
+    map.setPaintProperty('nav-det-casing', 'line-gradient', ['step', ['line-progress'], 'rgba(0,0,0,0)', frac, C.casing]);
   }
   // Détours de recharge (trace secondaire) : pointillés tant que la sortie n'est pas prise ; sortie prise (« out ») et à la
   // borne (« at ») : trait plein jusqu'à la borne, la partie retour est masquée ; après « Je repars » (« back ») : trait
   // plein de la borne jusqu'à la trace principale ; une fois revenu dessus (« done ») : plus rien
   function navDetLines() {
-    const f = [], fx = nav.S?.lastFix, here = fx ? [fx.lon, fx.lat] : null;
+    const f = [];
     for (const x of nav.dets) {
       const ph = nav.ph[x.stop.sid], g = x.det.geo, k = Math.max(1, Math.min(g.length - 1, x.det.ci - x.det.e));
       if (!ph) f.push(line(g, 'det'));
-      else if (ph === 'out') f.push(line(cutFrom(g.slice(0, k + 1), here), 'deton'));     // partie déjà roulée retirée
-      else if (ph === 'at') f.push(line(g.slice(0, k + 1).slice(-2), 'deton'));
-      else if (ph === 'back') f.push(line(cutFrom(g.slice(k), here), 'deton'));
+    }
+    // détour en cours (sortie prise, à la borne, retour) : ligne entière envoyée une fois, coupée à chaque image (navTrail)
+    const cur = nav.dets.find(x => ['out', 'at', 'back'].includes(nav.ph[x.stop.sid]));
+    const key = cur ? cur.stop.sid + ':' + (nav.ph[cur.stop.sid] === 'back' ? 'back' : 'out') : '';
+    if (key !== (nav.detL?.key || '')) {
+      let c = null;
+      if (cur) { const g = cur.det.geo, k = Math.max(1, Math.min(g.length - 1, cur.det.ci - cur.det.e)); c = key.endsWith('back') ? g.slice(k) : g.slice(0, k + 1); }
+      nav.detL = c && c.length > 1 ? { key, c, merc: mercCum(c), f: -1, j: 0 } : null;
+      navDetData = FC(nav.detL ? [line(c, 'deton')] : []); map.getSource('nav-det')?.setData(navDetData);
     }
     if (nav.join) f.push(line(nav.join.D.c, 'det'));
     rtData = FC(f); map.getSource('rt')?.setData(rtData);
@@ -4639,8 +4667,6 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
       if (ph === 'back' && S.onRoute && S.sFix >= q.d + back + 20) nph = 'done';
       if (nph !== ph) { nav.ph[sid] = nph; navDetLines(); }
     }
-    // détour en cours (sortie prise ou retour) : la partie roulée disparaît aussi (une fois par position)
-    if (nav.dets.some(x => nav.ph[x.stop.sid] === 'out' || nav.ph[x.stop.sid] === 'back')) navDetLines();
     // à la borne : on repart sans toucher « Je repars » (plus de 250 m de la borne, en roulant)
     if (nav.at && f && S.v > 4 && hav([f.lon, f.lat], [nav.at.lon, nav.at.lat]) > 250) navDepart(true);
   }
