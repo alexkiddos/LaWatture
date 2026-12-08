@@ -264,7 +264,8 @@ position sur ce tracé, sans requête, sauf les recalculs.
   tronçons passés masqués, tronçon en cours coupé exactement sous la flèche par un dégradé transparent → bleu
   (`line-gradient`), sans renvoyer de géométrie à chaque image. Coupure calée sur la trace principale (aussi après une
   sortie manquée ou un détour retiré) ; sortie vers une borne prise : la portion contournée par le détour disparaît.
-  Détour vert en cours (vers la borne, puis retour) : raccourci à chaque position.
+  Détour vert en cours (vers la borne, puis retour) : coupé de la même façon sous la flèche, à chaque image (source
+  `nav-det` avec `lineMetrics`, envoyée une fois par étape du détour).
 - **Bandeau** (comme ABRP, bleu nuit) : pictogramme de la manœuvre (n° de sortie au rond-point), distance,
   cartouche de route (A/N rouge, D jaune, E vert) et nom de la rue ; la consigne suivante glisse à sa place.
   Bande « Puis ↰ » en bas du bandeau si deux manœuvres se suivent de près. Sous le bandeau : pastille batterie
