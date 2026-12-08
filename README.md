@@ -1,10 +1,25 @@
-# Styles de carte jour / nuit (OpenFreeMap)
+# LaWatture — itinéraires, guidage et recharge des véhicules électriques
 
-**Page d'accueil de démonstration** : `index.html` (MapLibre GL + les styles ci-dessous).
-En ligne : https://alexkiddos.github.io/test/ (si GitHub Pages sert la branche `main`).
-Thème jour / nuit automatique (ou forcé dans le menu ☰), fond Standard ou Carto,
-bornes de recharge de la Base nationale IRVE avec leur disponibilité, recherche d'adresse (Photon et Base Adresse Nationale interrogés en parallèle),
-options du trajet et filtres enregistrés dans le navigateur.
+Application web installable (PWA, nom affiché « Planificateur VE ») : carte MapLibre GL, itinéraires et guidage
+pas à pas, bornes de recharge en direct, prévision de batterie et recharges proposées sur le trajet.
+
+En ligne : **https://alexkiddos.github.io/LaWatture/** (GitHub Pages, branche `main`).
+
+- Deux modes : **Guidage** (par défaut à la première ouverture) et **Électrique** (batterie, recharges) — voir « Modes ».
+- Thème jour / nuit automatique (ou forcé dans le menu ☰), fond Standard, Carto ou Liberty.
+- Bornes de recharge de la Base nationale IRVE avec leur disponibilité, filtres par réseau et par puissance.
+- Recherche d'adresse : Photon et Base Adresse Nationale interrogés en parallèle (la liste s'affiche dès la première réponse).
+- Péages estimés, variantes d'itinéraire, étapes, guidage vocal, simulation de trajet (`?sim=1`).
+- Options du trajet, favoris et profils véhicule enregistrés dans le navigateur (clés `ve:*`).
+
+### Historique du dépôt
+
+Cette version a été développée dans `alexkiddos/test` puis importée ici le 8 décembre 2026 (historique de `test`
+repris sur `main`). L'ancienne application LaWatture (`roadbook.html`, etc.) est conservée sur la branche
+**`ancien-main`** ; les autres branches d'avant l'import sont inchangées.
+
+Les deux sites étant sur le même domaine (`alexkiddos.github.io`), ils partagent les réglages enregistrés dans le
+navigateur (favoris, véhicule, mode…).
 
 ## Bornes de recharge (Base nationale IRVE)
 
@@ -167,7 +182,7 @@ Choisis sur l'accueil (carte sous les favoris, à la place du choix de véhicule
 
 L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) est supprimé : `ve:mode = plan` devient Électrique.
 
-- **Profils véhicule** (`ve:cars`, comme LaWatture) : un bouton par voiture, « Nouveau » (copie du profil affiché),
+- **Profils véhicule** (`ve:cars`, comme l'ancienne LaWatture) : un bouton par voiture, « Nouveau » (copie du profil affiché),
   nom modifiable, suppression en deux appuis (un profil au moins). Chaque profil : batterie utile (kWh), courbe de recharge
   et le tableau **« Real Energy Consumption »** d'[EV Database](https://ev-database.org/) (Wh/km) : ville,
   autoroute (110 km/h), mixte, par temps froid (−10 °C, chauffage) et doux (23 °C, sans clim). Demandé au premier
@@ -256,7 +271,7 @@ position sur ce tracé, sans requête, sauf les recalculs.
 
 - **Position** : GPS haute précision (`watchPosition`) ; positions trop imprécises (> 80 m) ignorées. Projection
   sur le tracé dans une fenêtre autour de la dernière position (un tracé qui repasse près de lui-même ne fait pas
-  sauter la flèche). Comme dans LaWatture (`roadbook.html`) : à chaque image, la flèche avance le long du tracé à la
+  sauter la flèche). Comme dans l'ancienne LaWatture (`roadbook.html`, branche `ancien-main`) : à chaque image, la flèche avance le long du tracé à la
   vitesse mesurée et se corrige en douceur vers la position prédite (pas de retard, jamais de recul ; raccord de
   0,4 s en revenant sur le tracé). Cap de la flèche : celui de la route sous elle, arrondi au passage des virages ;
   la caméra vise un point 100 à 250 m devant et anticipe les virages.
