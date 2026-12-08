@@ -100,7 +100,7 @@ PALETTES = {
 # dans l'appli on peut passer un chemin relatif : python3 outils/build_styles.py ./styles/shields
 import sys
 SHIELD_SPRITE = (sys.argv[1] if len(sys.argv) > 1 else
-                 "https://raw.githubusercontent.com/alexkiddos/test/main/styles/shields")
+                 "https://raw.githubusercontent.com/alexkiddos/LaWatture/main/styles/shields")
 
 SRC = "openmaptiles"
 LINE = ["match", ["geometry-type"], ["LineString", "MultiLineString"], True, False]

@@ -22,7 +22,7 @@ publiée par le Point d'accès national (transport.data.gouv.fr), Licence Ouvert
 - Réseaux : un nom rare qui commence par un réseau connu y est rattaché
   (« 50five-S Agen, Av. … » → 50five) ; « AC 22 kW » et autres puissances → « Réseau inconnu ».
   Lancement manuel : onglet *Actions* → *Données IRVE* → *Run workflow*.
-- L'appli lit sur `https://raw.githubusercontent.com/alexkiddos/test/data/` :
+- L'appli lit sur `https://raw.githubusercontent.com/alexkiddos/LaWatture/data/` :
   `stations.json` au démarrage (~350 Ko compressé : position, puissance, points, réseaux),
   `details.json` à la première ouverture de la liste (nom du lieu, adresse) et
   `status.json` toutes les 2 min (~120 Ko ; recalcul de la carte seulement s'il a changé). En local : `index.html?data=out/` après
@@ -374,7 +374,7 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | `.github/workflows/irve.yml` | lance `irve_build.py` toutes les 10 min, publie sur la branche `data` |
 
 Les styles chargent les cartouches depuis ce dépôt :
-`https://raw.githubusercontent.com/alexkiddos/test/main/styles/shields`
+`https://raw.githubusercontent.com/alexkiddos/LaWatture/main/styles/shields`
 
 ## Régénérer
 
@@ -389,7 +389,7 @@ python3 outils/build_styles.py ./styles/shields       # styles, cartouches en ch
 
 https://maplibre.org/maputnik/ → **Open** → glisser `styles/day.json`, `styles/night.json`, `styles/day-carto.json` ou `styles/night-carto.json`.
 
-Ou coller dans le champ **Style URL** : `https://raw.githubusercontent.com/alexkiddos/test/main/styles/<fichier>.json`
+Ou coller dans le champ **Style URL** : `https://raw.githubusercontent.com/alexkiddos/LaWatture/main/styles/<fichier>.json`
 
 L'ancienne application qui était dans ce dépôt est conservée dans la branche `ancien-main`.
 

@@ -36,7 +36,7 @@ from datetime import datetime, timedelta, timezone
 
 DATASET = "685965d0ab901919e14a4a1b"
 API = f"https://www.data.gouv.fr/api/1/datasets/{DATASET}/"
-UA = {"User-Agent": "alexkiddos-test-irve/1.0 (+https://github.com/alexkiddos/test)"}
+UA = {"User-Agent": "alexkiddos-lawatture-irve/1.0 (+https://github.com/alexkiddos/LaWatture)"}
 
 # Un statut plus vieux que ça est considéré comme « pas de données ».
 # Beaucoup d'opérateurs n'envoient l'horodatage qu'au changement d'état :

@@ -2045,7 +2045,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   // ---------- Bornes (Base nationale IRVE) ----------
   // Fichiers construits toutes les 10 min par .github/workflows/irve.yml sur la branche `data`.
   // ?data=<url/> permet de pointer ailleurs (ex. ?data=out/ en local).
-  const DATA = new URLSearchParams(location.search).get('data') || 'https://raw.githubusercontent.com/alexkiddos/test/data/';
+  const DATA = new URLSearchParams(location.search).get('data') || 'https://raw.githubusercontent.com/alexkiddos/LaWatture/data/';
   const STATUS_EVERY = 2 * 60 * 1000;
   let stations = [], byId = new Map(), status = {}, statusAt = null, version = null, reloaded = false;
   let details = null, lastStatusT = null;
