@@ -281,8 +281,9 @@ position sur ce tracé, sans requête, sauf les recalculs.
   plat, voiture un peu sous le milieu. Passage de l'un à l'autre en douceur. Un geste sur la carte la libère :
   « Recentrer », retour seul au suivi après 10 s.
 - **Aperçus** (nord en haut) : bouton en bas à droite, suivi → **jusqu'à la prochaine étape** (icône repère) →
-  **trajet complet** → suivi (sans étape intermédiaire : suivi ↔ trajet complet) ; bleu pendant un aperçu, une
-  étiquette dit ce qui est montré. Raccourcis : toucher le prochain arrêt du panneau = aperçu jusqu'à lui ; toucher
+  **trajet complet** → suivi (sans étape intermédiaire : suivi ↔ trajet complet) ; bleu pendant un aperçu. Le panneau
+  du bas suit : prochain arrêt en suivi et en aperçu de l'étape, arrivée (temps, heure, distance, batterie) en
+  aperçu du trajet complet. Raccourcis : toucher le prochain arrêt du panneau = aperçu jusqu'à lui ; toucher
   l'arrivée (panneau déplié) = trajet complet. Retour seul au suivi après 15 s sans geste, ou en roulant quand une
   manœuvre arrive à moins de 500 m. La boussole, pendant un aperçu, reprend le suivi.
 - **Panneau du bas** (comme ABRP) : temps jusqu'au prochain arrêt en gros, heure et distance, prochain arrêt.
