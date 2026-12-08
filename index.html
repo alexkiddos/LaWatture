@@ -970,6 +970,30 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   #sheetHome.searching .chip { font-size: 14px; gap: 4px; padding: 0 4px; }
   #sheetHome.searching .chip svg { width: 15px; height: 15px; }
 }
+/* ---------- Paysage (écran plus large que haut, au moins 700 px ; body.land, voir « Paysage » dans le script) ----------
+   Comme ABRP : les feuilles deviennent un panneau flottant à gauche, la carte occupe le reste. En guidage, le bandeau
+   et le panneau d'arrivée forment la colonne de gauche ; batterie et vitesse passent côté carte, les boutons à droite. */
+body.land { --pl: calc(372px + env(safe-area-inset-left)); }      /* bord droit du panneau */
+body.land .sheet { left: calc(12px + env(safe-area-inset-left)); right: auto; top: calc(12px + env(safe-area-inset-top)); bottom: auto;
+  width: 360px; max-width: none; margin: 0; border-radius: 24px; padding-bottom: 16px; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); }
+body.land .sheet.hidden { transform: translateX(calc(-100% - 40px)); }
+body.land .sheet.full { height: calc(100dvh - 24px - env(safe-area-inset-top)); }
+body.land .map-bar.left { left: auto; top: auto; right: calc(16px + env(safe-area-inset-right)); bottom: 16px; }
+body.land .map-bar.right { right: calc(16px + env(safe-area-inset-right)); }
+body.land .peek-btn { right: calc(142px + env(safe-area-inset-right)); bottom: 19px; }
+body.land .info-btn, body.land.peek-on .info-btn { bottom: 80px; right: calc(16px + env(safe-area-inset-right)); }
+body.land .menu.info-pop { bottom: 116px; }
+body.land .recenter { left: calc(var(--pl) + 12px); bottom: 16px; }
+body.land .toast, body.land.nav .toast { left: calc(var(--pl) + (100vw - var(--pl)) / 2); top: calc(16px + env(safe-area-inset-top)); max-width: calc(100vw - var(--pl) - 140px); }
+body.land .nv-top { left: calc(12px + env(safe-area-inset-left)); right: auto; width: 360px; margin: 0; }
+body.land .nv-row2 .nv-pills { position: fixed; left: calc(var(--pl) + 12px); top: calc(12px + env(safe-area-inset-top)); right: 150px; }
+body.land .nv-side { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); }
+body.land #sheetNav { top: auto; bottom: 0; border-radius: 22px 22px 0 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 24px); }
+body.land .nv-speed { left: calc(var(--pl) + 12px); bottom: 16px; }
+body.land .nv-fab { right: calc(12px + env(safe-area-inset-right)); bottom: 16px; }
+body.land .nv-say { left: calc(var(--pl) + 12px); bottom: 96px; }
+body.land #nvRecenter { left: calc(var(--pl) + 96px); }
+body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); }      /* déplié : passe par-dessus le bandeau */
 @media (max-height: 700px) {
   .az { font-size: 10px; }
   .az button { padding: 0 6px; }
@@ -2493,7 +2517,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     loadDetails()?.then(renderStation);
     // centrer la station dans la partie de carte visible au-dessus de la fiche
     requestAnimationFrame(() => map.easeTo({ center: [s.lon, s.lat], zoom: zoom || map.getZoom(),
-      padding: { top: 80, bottom: sheetH(), left: 0, right: 0 }, duration: 450 }));
+      padding: { top: 80, bottom: sheetH(), left: sheetL(), right: 0 }, duration: 450 }));
   }
   function clearSelection() {
     if (!selected) return;
@@ -2560,19 +2584,26 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   let current = 'home';
   let nav = null;                    // guidage en cours (voir « Guidage » plus bas)
   let navTraceData = { type: 'FeatureCollection', features: [] };   // tronçons du tracé pour la partie parcourue (navLine)
-  const sheetH = () => sheets[current].offsetHeight || 0;
+  // ----- Paysage : écran plus large que haut (au moins 700 px) : feuilles en panneau à gauche (CSS body.land) -----
+  const LAND_Q = matchMedia('(orientation: landscape) and (min-width: 700px)');
+  const land = () => document.body.classList.contains('land');
+  document.body.classList.toggle('land', LAND_Q.matches);
+  // place prise par la feuille sur la carte : en bas (portrait), à gauche (paysage)
+  const sheetH = () => land() ? 0 : sheets[current].offsetHeight || 0;
+  const sheetL = () => { if (!land()) return 0; const el = sheets[current]; return el && !el.classList.contains('hidden') ? el.offsetLeft + el.offsetWidth : 0; };
   // hauteur de la feuille visible (sert à placer le bouton « i » juste au-dessus)
   // une seule mesure par image (chaque mesure force la mise en page ; les appels arrivent souvent en rafale)
   let padQ = 0;
   function syncPad() { if (padQ) return; padQ = requestAnimationFrame(() => {
     padQ = 0;
-    const h = sheets[current]?.offsetHeight || 0;
+    const h = land() ? 0 : sheets[current]?.offsetHeight || 0;
     document.documentElement.style.setProperty('--sheet-h', h + 'px');
     // place libre entre les boutons du haut et la feuille : sous ~110 px (60 px sans le bouton « œil »),
     // les petits boutons posés sur la feuille (sources, œil, recentrer) chevaucheraient ceux du haut
     const top = document.querySelector('.map-bar.right').getBoundingClientRect().bottom;
-    document.body.classList.toggle('sheet-tall', innerHeight - h - top < (document.body.classList.contains('peek-on') ? 110 : 60));
+    document.body.classList.toggle('sheet-tall', !land() && innerHeight - h - top < (document.body.classList.contains('peek-on') ? 110 : 60));
   }); }
+  LAND_Q.addEventListener('change', () => { document.body.classList.toggle('land', LAND_Q.matches); syncPad(); if (nav) navPad(); });
   { const ro = new ResizeObserver(() => syncPad()); Object.values(sheets).forEach(el => ro.observe(el)); }
   function openSheet(name) {
     if (name === 'filter') { sheets.filter.classList.remove('hidden'); renderFilters(); return; }
@@ -2695,7 +2726,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     meMarker.setLngLat([me.lng, me.lat]).addTo(map);
     if (current === 'chargers') renderCards();
     // niveau rue (zoom 16), comme les applis de navigation ; on ne dézoome pas si on est déjà plus près
-    const opts = { center: [me.lng, me.lat], zoom: Math.max(startup ? 0 : map.getZoom(), LOCATE_ZOOM), padding: { top: 80, bottom: sheetH() } };
+    const opts = { center: [me.lng, me.lat], zoom: Math.max(startup ? 0 : map.getZoom(), LOCATE_ZOOM), padding: { top: 80, bottom: sheetH(), left: sheetL(), right: 0 } };
     if (!startup) { map.flyTo(opts); setTimeout(() => $('#btnLocate').classList.remove('on'), 600); return; }
     if (startup === 'hidden') return map.jumpTo(opts);
     // « pas touchée » : ni geste, ni déplacement par l'appli (recherche, trajet…) depuis l'ouverture
@@ -3128,7 +3159,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     $('#bpName').textContent = bmName(b);
     $('#bpAddr').textContent = b.label;
     updateBookmarkLayer(); dimOthers();
-    requestAnimationFrame(() => map.easeTo({ center: [b.lon, b.lat], padding: { top: 80, bottom: sheetH(), left: 0, right: 0 }, duration: 450 }));
+    requestAnimationFrame(() => map.easeTo({ center: [b.lon, b.lat], padding: { top: 80, bottom: sheetH(), left: sheetL(), right: 0 }, duration: 450 }));
   }
   function clearBmSelection() { if (!selBm) return; selBm = null; updateBookmarkLayer(); dimOthers(); }
   map.on('click', 'bookmarks', e => { e.preventDefault(); const b = bookmarks().find(x => x.id === e.features[0].properties.id); if (b) selectBookmark(b); });
@@ -3157,7 +3188,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     $('#pinAddr').textContent = 'Recherche de l\'adresse…';
     $('#pinCoords').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
     openSheet('pin');
-    requestAnimationFrame(() => map.easeTo({ center: [lon, lat], padding: { top: 80, bottom: sheetH(), left: 0, right: 0 }, duration: 400 }));
+    requestAnimationFrame(() => map.easeTo({ center: [lon, lat], padding: { top: 80, bottom: sheetH(), left: sheetL(), right: 0 }, duration: 400 }));
     const dist = (a, b) => Math.hypot((a[0] - lon) * 111320 * Math.cos(lat * Math.PI / 180), (a[1] - lat) * 110570);
     const [ban, ph] = await Promise.allSettled([
       fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`).then(r => r.json()),
@@ -3498,15 +3529,15 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (!rt?.legs) return;
     const b = routeBounds(); rt.moved = false; showRecenter(false);
     // le marge laissée par un easeTo précédent (fiche du repère, etc.) s'ajouterait à celle-ci et décentrerait le trajet
-    requestAnimationFrame(() => map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).fitBounds(b, { padding: { top: 90, bottom: sheetH() + 30, left: 40, right: 40 }, duration: 600, maxZoom: 14 }));
+    requestAnimationFrame(() => map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).fitBounds(b, { padding: { top: land() ? 40 : 90, bottom: sheetH() + 30, left: sheetL() + 40, right: land() ? 80 : 40 }, duration: 600, maxZoom: 14 }));
   }
   // « Recentrer » : seulement si l'utilisateur a déplacé ou zoomé la carte ET que le trajet n'est plus entièrement visible
   // (au-dessus de la feuille). Un toucher recadre sur tout le trajet.
   const recenterBtn = $('#btnRecenter');
   function showRecenter(on) { recenterBtn.classList.toggle('hidden', !on); }
   function routeVisible() {
-    const b = routeBounds(), W = map.getContainer().clientWidth, H = map.getContainer().clientHeight - sheetH();
-    return [b.getNorthWest(), b.getSouthEast()].every(ll => { const p = map.project(ll); return p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H; });
+    const b = routeBounds(), W = map.getContainer().clientWidth, H = map.getContainer().clientHeight - sheetH(), L = sheetL();
+    return [b.getNorthWest(), b.getSouthEast()].every(ll => { const p = map.project(ll); return p.x >= L && p.x <= W && p.y >= 0 && p.y <= H; });
   }
   // geste de l'utilisateur : glisser, molette, pincer (la fin d'un zoom à la molette n'a pas d'originalEvent)
   const userMoved = () => { if (rt) rt.moved = true; };
@@ -3536,7 +3567,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     if (a) return computeAll({ fit: true });
     placePoints();                                            // arrivée seule sur la carte
     requestAnimationFrame(() => map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 })
-      .flyTo({ center: [dest.lon, dest.lat], zoom: Math.max(map.getZoom(), 9), padding: { top: 80, bottom: sheetH(), left: 0, right: 0 } }));
+      .flyTo({ center: [dest.lon, dest.lat], zoom: Math.max(map.getZoom(), 9), padding: { top: 80, bottom: sheetH(), left: sheetL(), right: 0 } }));
   }
   // calcul de tout le trajet : ouverture, inversion, options, « Planifier »
   async function computeAll({ fit = false, retry = 0 } = {}) {
@@ -4580,13 +4611,13 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     // 3D : voiture basse (on voit loin devant) ; 2D nord en haut : un peu sous le milieu (la route peut partir dans tous les sens)
     nav.padT3 = Math.round(Math.max(0, Math.min(H * .42, H - bottom - 110)));
     nav.padT2 = Math.round(Math.max(0, Math.min(H * .2, H - bottom - 110)));
-    nav.padB = bottom;
+    nav.padB = bottom; nav.padL = sheetL();          // paysage : la voiture au milieu de la carte libre, à droite du panneau
     map.setPadding(nav.view === 'follow' ? navFollowPad() : { top: 0, bottom: 0, left: 0, right: 0 });
   }
   const smooth = k => k * k * (3 - 2 * k);
   function navFollowPad() {
     const k = smooth(nav.k);
-    return { top: Math.round(nav.padT2 + (nav.padT3 - nav.padT2) * k), bottom: nav.padB, left: 0, right: 0 };
+    return { top: Math.round(nav.padT2 + (nav.padT3 - nav.padT2) * k), bottom: nav.padB, left: nav.padL || 0, right: 0 };
   }
   addEventListener('resize', () => { if (nav) navPad(); });
   // caméra et flèche, à chaque image
@@ -4672,8 +4703,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     const i1 = kind === 'next' ? Math.max(i0 + 1, GD.pointAt(R, st.next.d).i) : R.c.length - 1;
     const c = R.c.slice(i0, i1 + 1), car = nav.car.getLngLat();
     const b = new maplibregl.LngLatBounds(car, car); c.forEach(p => b.extend(p));
-    const top = Math.round(nvBan.getBoundingClientRect().bottom) + 30;
-    map.fitBounds(b, { padding: { top, bottom: sheetH() + 64, left: 40, right: 76 }, bearing: 0, pitch: 0, duration: 700, maxZoom: 16 });
+    const top = land() ? 30 : Math.round(nvBan.getBoundingClientRect().bottom) + 30;
+    map.fitBounds(b, { padding: { top, bottom: sheetH() + 64, left: sheetL() + 40, right: 76 }, bearing: 0, pitch: 0, duration: 700, maxZoom: 16 });
     viewUi(); compassUi(); armOv();
   }
   // bouton Aperçu (icône de l'état en cours, bleu pendant un aperçu) et étiquette sous la carte

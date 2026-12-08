@@ -21,6 +21,20 @@ repris sur `main`). L'ancienne application LaWatture (`roadbook.html`, etc.) est
 Les deux sites étant sur le même domaine (`alexkiddos.github.io`), ils partagent les réglages enregistrés dans le
 navigateur (favoris, véhicule, mode…).
 
+## Paysage (téléphone couché, tablette, ordinateur)
+
+Dès que l'écran est plus large que haut et fait au moins 700 px de large (`body.land`), l'interface prend la
+disposition d'ABRP :
+
+- les feuilles (recherche, repère, trajet, options…) deviennent un **panneau flottant à gauche** (360 px), la carte
+  occupe le reste ; cadrages et recentrages tiennent compte du panneau (`sheetL()`) au lieu de la feuille du bas ;
+- boutons de carte sur le **bord droit** : menu en haut ; bornes et position en bas, bouton œil juste à côté ;
+- **guidage** : bandeau de manœuvre et panneau d'arrivée forment la colonne de gauche (le panneau déplié passe
+  par-dessus le bandeau) ; batterie en haut et vitesse en bas, côté carte ; fond de carte et boussole en haut à
+  droite, voix et aperçu en bas à droite ; la voiture est centrée dans la partie libre de la carte.
+
+En portrait rien ne change. Bascule en direct quand on tourne l'écran.
+
 ## Bornes de recharge (Base nationale IRVE)
 
 Source : [Base nationale des points de recharge (IRVE)](https://www.data.gouv.fr/datasets/685965d0ab901919e14a4a1b),
