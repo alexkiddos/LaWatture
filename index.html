@@ -722,13 +722,6 @@ body.nv-exp .nv-side .map-btn { pointer-events: none; }
 .nv-badge { position: absolute; right: -7px; bottom: -3px; min-width: 22px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; text-align: center;
   font-size: 11.5px; font-weight: 700; line-height: 16px; background: var(--blue); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .nv-compass.d2 .nv-badge { background: var(--accent); color: var(--accent-text); }
-/* aperçu en cours : ce qui est montré */
-.nv-chip { position: fixed; z-index: 6; left: 104px; right: 76px; bottom: calc(var(--sheet-h, 0px) + 24px); display: flex; justify-content: center; pointer-events: none; transition: opacity .25s, transform .25s; }
-.nv-chip > span { height: 38px; border-radius: 19px; background: rgba(20,24,28,.86); color: #fff; display: flex; align-items: center; gap: 5px; padding: 0 14px; font-size: 14px; font-weight: 500;
-  white-space: nowrap; max-width: 100%; min-width: 0; box-sizing: border-box; }
-.nv-chip .n { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.nv-chip .d { flex: none; opacity: .8; }
-.nv-chip.hidden, body.nv-exp .nv-chip { opacity: 0; transform: translateY(6px); }
 #nvNext { cursor: pointer; }
 .nv-say { position: fixed; z-index: 6; left: 12px; right: 76px; bottom: calc(var(--sheet-h, 0px) + 96px); max-width: 420px; background: rgba(20,24,28,.86); color: #fff;
   border-radius: 14px; padding: 10px 14px; font-size: 14px; line-height: 1.35; transition: opacity .25s, transform .25s; pointer-events: none; }
@@ -1522,7 +1515,6 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   <div class="seg" id="lpTheme"><button data-v="auto">Auto</button><button data-v="day">Jour</button><button data-v="night">Nuit</button></div>
 </div>
 <button class="recenter hidden" id="nvRecenter">Recentrer</button>
-<div class="nv-chip hidden" id="nvChip" aria-live="polite"><span id="nvChipT"></span></div>
 <div class="nv-say hidden" id="nvSay" aria-live="polite"></div>
 <section class="sheet hidden" id="sheetNav">
   <div class="handle-zone" id="nvGrip"><div class="handle"></div></div>
@@ -4560,7 +4552,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     ['nav-ahead', 'nav-ahead-casing'].forEach(id => map.getLayer(id) && map.setFilter(id, ['>', ['get', 'i'], 1e9]));
     ['nav-cur', 'nav-cur-casing'].forEach(id => map.getLayer(id) && map.setFilter(id, ['==', ['get', 'i'], -1]));
     document.body.classList.remove('nav', 'nv-exp');
-    nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvSpeed').classList.add('hidden'); document.body.classList.remove('nv-on'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden'); $('#nvChip').classList.add('hidden');
+    nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvSpeed').classList.add('hidden'); document.body.classList.remove('nv-on'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden');
     closeOv();
     if (me) meMarker?.addTo(map);
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).easeTo({ pitch: 0, bearing: 0, duration: 500 });
@@ -4595,7 +4587,7 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     nav.car.setLngLat(D.ll).setRotation(D.brg);
     navTrail(D);                      // coupure calée sur la trace principale elle-même (aussi hors du tracé suivi)
     detTrail(D);                      // détour vert en cours, coupé de la même façon
-    if (nav.view === 'follow' && nav.follow) {
+    if (nav.view === 'follow' && nav.follow && !nav.hold) {
       const v = nav.S.v, st = nav.st;
       let z = v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8;
       if (st && !st.arrived && st.dist < 220) z = Math.max(z, 16.8);       // on se rapproche avant une manœuvre
@@ -4610,17 +4602,45 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     }
     nav.raf = requestAnimationFrame(navFrame);
   }
-  // geste sur la carte : caméra libre, « Recentrer » ; retour seul au suivi après 10 s sans geste
+  // suivi 2D seulement : geste sur la carte (glisser, pincer, molette) = caméra libre, « Recentrer » ; retour seul au suivi 10 s
+  // après le dernier geste. En suivi 3D, la caméra reste calée sur la voiture.
+  const FREE_MS = 10000;
+  const armFree = () => { clearTimeout(nav.freeT); nav.freeT = setTimeout(navFollow, FREE_MS); };
   const navFree = e => {
     if (!nav || !e.originalEvent) return;
     if (nav.view !== 'follow') return armOv();                // aperçu : un geste repousse le retour au suivi
-    nav.follow = false; $('#nvRecenter').classList.remove('hidden');
-    clearTimeout(nav.freeT); nav.freeT = setTimeout(navFollow, 10000);
+    if (nav.orient === '3d' && nav.follow) return;
+    nav.hold = false; nav.follow = false; $('#nvRecenter').classList.remove('hidden');
+    armFree();
   };
   map.on('dragstart', navFree); map.on('zoomstart', navFree); map.on('wheel', e => navFree({ originalEvent: e.originalEvent || e }));
+  // La caméra suit la voiture image par image (jumpTo), ce qui annulait un glisser avant qu'il ne démarre :
+  // dès qu'un doigt se pose, elle se met en pause ; au-delà de 6 px ou à deux doigts, carte libre ; simple toucher : reprise.
+  {
+    const box = map.getCanvasContainer(), pts = new Map();
+    box.addEventListener('pointerdown', e => {
+      if (!nav || nav.view !== 'follow' || (nav.orient === '3d' && nav.follow)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!nav.follow) return armFree();
+      nav.hold = true;
+      if (pts.size > 1) navFree({ originalEvent: e });       // pincer
+    });
+    box.addEventListener('pointermove', e => {
+      const p = pts.get(e.pointerId);
+      if (!p || !nav?.hold) return;
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) navFree({ originalEvent: e });
+    });
+    const up = e => {
+      pts.delete(e.pointerId);
+      if (!nav || pts.size) return;
+      nav.hold = false;
+      if (!nav.follow && nav.view === 'follow') armFree();    // le délai part de la fin du geste
+    };
+    box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+  }
   function navFollow() {
     if (!nav) return;
-    clearTimeout(nav.freeT); clearTimeout(nav.ovT); nav.follow = true; nav.view = 'follow';
+    clearTimeout(nav.freeT); clearTimeout(nav.ovT); nav.follow = true; nav.hold = false; nav.view = 'follow';
     $('#nvRecenter').classList.add('hidden');
     viewUi(); compassUi(); navPad();
   }
@@ -4653,10 +4673,8 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
     b.classList.toggle('on', v !== 'follow');
     b.querySelector('use').setAttribute('href', v === 'next' ? '#i-pin' : '#i-route');
     b.setAttribute('aria-label', v === 'follow' ? (navHasMid() ? 'Aperçu jusqu\u2019à la prochaine étape' : 'Aperçu du trajet') : v === 'next' ? 'Aperçu du trajet complet' : 'Reprendre le suivi');
-    const chip = $('#nvChip');
-    chip.classList.toggle('hidden', v === 'follow' || !st);
-    // nom raccourci si besoin, distance toujours visible
-    if (v !== 'follow' && st) $('#nvChipT').innerHTML = `<span class="n">${v === 'next' ? `Jusqu\u2019à ${esc(st.next?.name || 'la prochaine étape')}` : 'Trajet complet'}</span><span class="d">· ${GD.fmtDist(v === 'next' ? st.nextD : st.destD)}</span>`;
+    // la tuile du bas dit ce qui est montré : prochain arrêt (suivi, aperçu étape) ou arrivée (trajet complet)
+    if (st && v !== nav.tile) renderNavSheet();
   }
   $('#nvView').addEventListener('click', () => {
     if (!nav) return;
@@ -4994,15 +5012,19 @@ body.sheet-tall .info-btn, body.sheet-tall .peek-btn, body.sheet-tall .recenter:
   const stopIcon = (q, k) => q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : `<span class="nv-num">${k}</span>`;
   function renderNavSheet() {
     const st = nav?.st; if (!st) return;
-    const now = Date.now(), nx = st.next || {}, dest = st.stops[st.stops.length - 1] || nx;
+    const now = Date.now(), dest = st.stops[st.stops.length - 1] || st.next || {};
+    // aperçu du trajet complet : la tuile passe à l'arrivée (temps, heure, distance, batterie à l'arrivée)
+    const toDest = nav.view === 'trip' && !st.arrived;
+    const nx = toDest ? dest : st.next || {}, T = toDest ? st.destT : st.nextT, Dd = toDest ? st.destD : st.nextD;
+    nav.tile = nav.view;
     const big = $('#nvBig');
     big.className = 'nv-big' + (st.arrived ? ' ok' : st.rerouting ? ' grey' : '');
     // comme ABRP : temps jusqu'au prochain arrêt (étape ou arrivée)
-    big.textContent = st.arrived ? 'Arrivé' : (st.rerouting ? '≈ ' : '') + fmtDur(st.nextT * 1000);
-    $('#nvSub').textContent = st.arrived ? `à ${hhmm(now)}` : st.rerouting ? 'Recalcul en cours…' : `${hhmm(now + st.nextT * 1000)} · ${GD.fmtDist(st.nextD)}`;
+    big.textContent = st.arrived ? 'Arrivé' : (st.rerouting ? '≈ ' : '') + fmtDur(T * 1000);
+    $('#nvSub').textContent = st.arrived ? `à ${hhmm(now)}` : st.rerouting ? 'Recalcul en cours…' : `${hhmm(now + T * 1000)} · ${GD.fmtDist(Dd)}`;
     const num = nav.S.reached + 1;
     // comme ABRP : prochain arrêt et batterie prévue à son arrivée
-    $('#nvNext').innerHTML = st.arrived ? '' : `<svg class="i"${nx.charge ? ' style="color:var(--green)"' : ''}><use href="#i-${nx.final ? 'flag' : nx.charge ? 'bolt' : 'pin'}"/></svg><span>${esc(nx.name || '')}</span>${batHtml(socAt(st.nextD))}${nx.charge && isEV() ? `<small>→ ${nx.charge.socB} %</small>` : ''}`;
+    $('#nvNext').innerHTML = st.arrived ? '' : `<svg class="i"${nx.charge ? ' style="color:var(--green)"' : ''}><use href="#i-${nx.final ? 'flag' : nx.charge ? 'bolt' : 'pin'}"/></svg><span>${esc(nx.name || '')}</span>${batHtml(socAt(Dd))}${nx.charge && isEV() ? `<small>→ ${nx.charge.socB} %</small>` : ''}`;
     $('#nvDone').hidden = !st.arrived;
     if (!sheets.nav.classList.contains('expanded')) return;
     renderSoc();
