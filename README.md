@@ -251,13 +251,14 @@ L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) es
   0–100 % (énergie / temps, comme EVKX) pour comparer. Durée de charge : par tranche de 1 %, la plus faible de la borne et
   de la courbe, + 3 min. Les anciens profils (puissance max seule) reçoivent une courbe type.
 - **Péages** (trajet calculé) : portions payantes du tracé choisi (`details.toll` de GraphHopper, trous de moins de 3 km
-  comblés) dessinées avec un contour orange sous le trait bleu, une bulle de prix par portion (≥ 3 km). Prix **estimé** :
-  km × tarif moyen au km de la société d'autoroute (voiture, classe 1), d'après le numéro d'autoroute le plus présent
-  (`TOLL_RATE`, 0,105 €/km par défaut) ; affiché « ≈ », arrondi à l'euro supérieur. Carte du trajet : « Péages ≈ 37 € ».
-  Fiche dépliée : bloc « Péages » (total, barre de la part payante, une ligne par portion avec autoroute, entrée →
-  sortie par géocodage inverse, km et prix) ; toucher une portion ou sa bulle la met en avant et cadre la carte dessus.
-  Frise : « dont N km à péage » par tronçon. À remplacer par les tarifs exacts entrée → sortie quand une source couvrira
-  toutes les sociétés (data.gouv : APRR seulement).
+  comblés) dessinées avec un contour orange sous le trait bleu, une bulle de prix par portion (≥ 3 km). Prix **estimé**
+  d'après `synthese_par_route.csv` (repris de LaWatture_beta, voiture classe 1), route par route (`details.street_ref`) :
+  tarif **linéaire** = km × `cout_km` ; tarif **forfait** (tunnels du Mont-Blanc et du Fréjus, viaduc de Millau, ponts de
+  Normandie et de Tancarville, A14…) = `cout_total`, compté une fois par passage continu sur la route. Route absente du
+  fichier : 0,105 €/km (`TOLL_DEF`). Affiché « ≈ », arrondi à l'euro supérieur. Carte du trajet : « Péages ≈ 37 € ».
+  Fiche dépliée : bloc « Péages » (total, barre de la part payante, une ligne par portion avec autoroute ou ouvrage,
+  entrée → sortie par géocodage inverse, km et prix) ; toucher une portion ou sa bulle la met en avant et cadre la carte
+  dessus. Frise : « dont N km à péage » par tronçon. Le fichier est mis en cache par le service worker (hors ligne).
 - **Consommation selon la vitesse** : pour la **température extérieure** réglée dans la fiche Véhicule (`ve:temp`),
   valeurs interpolées entre froid et doux ; puis Wh/km(v) = A + B·v², courbe qui passe par la valeur ville à 35 km/h
   et la valeur autoroute à 110 km/h (sous 35 km/h : valeur ville ; au-delà de 110 : la part aérodynamique continue de
