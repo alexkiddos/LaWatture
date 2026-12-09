@@ -4825,6 +4825,14 @@
 
   renderBookmarks();
 
+  // ---------- Zoom de la page bloqué (choix assumé : pas de fausse manipulation, surtout en conduite) ----------
+  // Android : maximum-scale=1 / user-scalable=no (viewport). Ordinateur : Ctrl + molette et pincement du pavé tactile
+  // (envoyé comme Ctrl + molette) ne zooment plus la page ; sur la carte, MapLibre les traite avant (zoom de la carte).
+  // Safari (iPhone, iPad, Mac) ignore le viewport : ses événements gesture* sont annulés ; la carte n'en dépend pas
+  // (elle suit les événements tactiles). Les champs de saisie font au moins 16 px : pas de zoom automatique d'iOS.
+  document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+
   // ---------- PWA : service worker, installation, hors ligne ----------
   // sw.js met l'appli, MapLibre, les polices, les tuiles déjà vues et les bornes en cache :
   // démarrage plus rapide et carte utilisable hors ligne (voir l'en-tête de sw.js)
