@@ -75,3 +75,16 @@ test('police Inter servie par l\'appli, aucune requête vers Google Fonts', asyn
   expect(ok).toBe(true);
   expect(demandes.some((u) => /fonts\.(googleapis|gstatic)\.com/.test(u))).toBe(false);
 });
+
+test('zoom de la page bloqué (viewport et Ctrl + molette hors carte)', async ({ page }) => {
+  await preparer(page);
+  await page.goto('index.html');
+  await expect(page.locator('#btnMenu')).toBeVisible();
+  expect(await page.locator('meta[name=viewport]').getAttribute('content')).toContain('maximum-scale=1');
+  const bloque = await page.evaluate(() => {
+    const e = new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true });
+    document.querySelector('#btnMenu').dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  expect(bloque).toBe(true);
+});
