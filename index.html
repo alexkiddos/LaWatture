@@ -687,6 +687,12 @@ body.nv-on .recenter { left: 104px; }
 .nv-batv { display: inline-flex; align-items: center; gap: 6px; flex: none; font-variant-numeric: tabular-nums; }
 .nv-batv.low { color: var(--busy); }
 .nv-next .nv-batv { flex: none; overflow: visible; font-size: 17px; }
+.nv-av { display: inline-flex; align-items: center; gap: 5px; flex: none; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.nv-av::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--grey-dot); }
+.nv-av.free::before { background: var(--free); }
+.nv-av.busy::before { background: var(--busy); }
+.nv-next .nv-av { font-size: 16px; }
+.nv-row small .nv-av, .nv-stop small .nv-av { margin-left: 10px; }
 /* niveau de batterie (comme ABRP) : −, barre verte, + */
 .nv-socrow { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
 .nv-socrow .sq { width: 52px; height: 52px; border-radius: 50%; background: var(--btn); color: var(--text); font-size: 26px; line-height: 1; flex: none; }
@@ -5277,6 +5283,12 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
       $('#nvSimTag').classList.toggle('fast', !paused && !wait && st.sim > 1); $('#nvSimTag').classList.toggle('paused', paused || wait);
     }
   }
+  // dispo d'une borne du trajet : « ● 3/6 » (libres / total) en vert ou rouge ; rien si inconnue ou option coupée
+  function navAvail(sid) {
+    const s = byId.get(sid), a = s ? avail(s) : 'none'; if (a === 'none') return '';
+    const x = status[s.id];
+    return `<span class="nv-av ${a}" title="${x[0]} libre(s) sur ${x[1]} point(s) renseigné(s)">${x[0]}/${Math.max(s.stalls, x[1])}</span>`;
+  }
   const stopIcon = (q, k) => q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : `<span class="nv-num">${k}</span>`;
   function renderNavSheet() {
     const st = nav?.st; if (!st) return;
@@ -5292,7 +5304,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     $('#nvSub').textContent = st.arrived ? `à ${hhmm(now)}` : st.rerouting ? 'Recalcul en cours…' : `${hhmm(now + T * 1000)} · ${GD.fmtDist(Dd)}`;
     const num = nav.S.reached + 1;
     // comme ABRP : prochain arrêt et batterie prévue à son arrivée
-    $('#nvNext').innerHTML = st.arrived ? '' : `<svg class="i"${nx.charge ? ' style="color:var(--green)"' : ''}><use href="#i-${nx.final ? 'flag' : nx.charge ? 'bolt' : 'pin'}"/></svg><span>${esc(nx.name || '')}</span>${batHtml(socAt(Dd))}${nx.charge && isEV() ? `<small>→ ${nx.charge.socB} %</small>` : ''}`;
+    $('#nvNext').innerHTML = st.arrived ? '' : `<svg class="i"${nx.charge ? ' style="color:var(--green)"' : ''}><use href="#i-${nx.final ? 'flag' : nx.charge ? 'bolt' : 'pin'}"/></svg><span>${esc(nx.name || '')}</span>${nx.charge && isEV() ? navAvail(nx.sid) : ''}${batHtml(socAt(Dd))}`;
     $('#nvDone').hidden = !st.arrived;
     if (!sheets.nav.classList.contains('expanded')) return;
     renderSoc();
@@ -5303,7 +5315,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
       if (mid.length) {
         // prochain arrêt (celui du temps affiché en grand), puis les autres
         const q = mid[0], ch = q.charge && isEV(), a = navSocAt(rest, 0);
-        h += `<button class="nv-row" ${ch ? `data-nv-chg="${q.sid}"` : 'data-nv-stops'}><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${ch ? 'bolt' : 'pin'}"/></svg><div class="nm"><b>${esc(q.name)}</b><small>${batHtml(a)}${ch ? ` → ${q.charge.socB} % · ~${chargeMin(a, q.charge.socB, q.charge.kw)} min` : ''}</small></div><span class="tm">${hhmm(now + q.inT * 1000)}</span></button>`;
+        h += `<button class="nv-row" ${ch ? `data-nv-chg="${q.sid}"` : 'data-nv-stops'}><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${ch ? 'bolt' : 'pin'}"/></svg><div class="nm"><b>${esc(q.name)}</b><small>${batHtml(a)}${ch ? ` → ${q.charge.socB} % · ~${chargeMin(a, q.charge.socB, q.charge.kw)} min` : ''}${ch ? navAvail(q.sid) : ''}</small></div><span class="tm">${hhmm(now + q.inT * 1000)}</span></button>`;
         if (mid.length > 1) h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-pin"/></svg><div class="nm"><b>${mid.length - 1} autre${mid.length > 2 ? 's' : ''} arrêt${mid.length > 2 ? 's' : ''}</b></div><svg class="i sm"><use href="#i-down"/></svg></button>`;
       }
       h += `<button class="nv-row" data-nv-trip><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name)}</b><small>${batHtml(navSocAt(rest, rest.length - 1))}</small></div><span class="tm">${hhmm(now + dest.inT * 1000 + navChargeMs(rest, rest.length - 1))}</span></button>`;
@@ -5320,7 +5332,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
       const what = q.final ? 'Arrivée' : ch ? `Recharge jusqu'à ${q.charge.socB} % · ~${chargeMin(soc, q.charge.socB, q.charge.kw)} min` : 'Étape ' + (num0 + k);
       return leg + `<div class="nv-stop"><div class="t"><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${q.final ? 'flag' : ch ? 'bolt' : 'pin'}"/></svg><span>${esc(q.name)}</span><b>${hhmm(now + q.inT * 1000 + navChargeMs(st.stops, k))}</b></div>
         <small>${what} · dans ${GD.fmtDist(q.inD)}</small>
-        <small>${batHtml(soc)}</small>
+        <small>${batHtml(soc)}${ch ? navAvail(q.sid) : ''}</small>
         ${q.final ? '' : ch ? `<button class="x" data-nv-chdel="${q.sid}">Retirer la recharge</button>` : `<button class="x" data-nv-del="${k}">Retirer l'étape</button>`}</div>`;
     }).join('');
   }
@@ -5337,7 +5349,11 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
       const dy = e.clientY - d.y, nx = d.nx; d = null;
       const ex = sheets.nav.classList.contains('expanded');
       // toucher le prochain arrêt (panneau replié) : aperçu jusqu'à lui
-      if (Math.abs(dy) < 8 && nx && !ex && nav?.st && !nav.st.arrived) return navOverview('next');
+      if (Math.abs(dy) < 8 && nx && !ex && nav?.st && !nav.st.arrived) {
+        // recharge : la fiche de la borne (remplace l'aperçu de l'étape) ; autre étape : aperçu jusqu'à elle
+        const q = nav.view === 'trip' ? null : nav.st.next;
+        return q?.charge && isEV() ? openNavCharge(q.sid) : navOverview('next');
+      }
       if (Math.abs(dy) < 8) setNavExpanded(!ex); else if (dy < -30 && !ex) setNavExpanded(true); else if (dy > 30 && ex) setNavExpanded(false);
     };
     for (const z of [$('#nvGrip'), $('#nvHead')]) { z.addEventListener('pointerdown', down); z.addEventListener('pointerup', up); z.addEventListener('pointercancel', () => { d = null; }); }
@@ -6018,7 +6034,8 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     const q = st.stops[k], a = navSocAt(st.stops, k), s = byId.get(sid);
     chEd = { sid, nav: true };
     $('#chgBox').hidden = false; $('#chgPlan').hidden = true;
-    showCharge(q.name, [s?.site, s?.addr, q.charge.kw ? q.charge.kw + ' kW' : ''].filter(Boolean).join(' · '), a, q.charge.socB, chargeMin(a, q.charge.socB, q.charge.kw));
+    const x = s && avail(s) !== 'none' ? status[s.id] : null;
+    showCharge(q.name, [s?.site, s?.addr, q.charge.kw ? q.charge.kw + ' kW' : '', x ? `${x[0]}/${Math.max(s.stalls, x[1])} libres · ${ago(x[2])}` : ''].filter(Boolean).join(' · '), a, q.charge.socB, chargeMin(a, q.charge.socB, q.charge.kw));
   }
   function dropCharge(e) {
     if (e.nav) return navRemoveCharge(e.sid);
