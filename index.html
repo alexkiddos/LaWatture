@@ -962,8 +962,8 @@ body.trace-off .rt-label, body.trace-off .rt-alt-tag, body.trace-off .rt-toll-ta
 .nv-upr .nm small { font-size: 13.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nv-upr .tag { flex: none; font-size: 12px; font-weight: 600; color: #0f1a10; background: var(--free); border-radius: 8px; padding: 2px 7px; }
 .nv-upr .rt { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.nv-upr .soc { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.nv-upr .soc.low { color: var(--busy); }
+.nv-upr .usoc { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nv-upr .usoc.low { color: var(--busy); }
 .nv-upr .av { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; border-radius: 8px; padding: 1px 7px; background: var(--btn); font-variant-numeric: tabular-nums; }
 .nv-upr .av::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--grey-dot); }
 .nv-upr .av.free { background: var(--green-soft); } .nv-upr .av.free::before { background: var(--free); }
@@ -6402,7 +6402,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
       return `<button class="nv-upr${p ? ' plan' : ''}" data-up="${s.id}"${p ? ' data-plan' : ''}>
         <div class="km"><b>${km < 10 ? km.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : Math.round(km)}</b><small>km</small></div>
         <div class="nm"><span><b>${esc(s.net)}</b>${p ? '<span class="tag">Recharge prévue</span>' : ''}</span><small>${s.kw ? s.kw + ' kW · ' : ''}${det}</small></div>
-        <div class="rt"><span class="soc${sp < 10 ? ' low' : ''}">${pct(sp)}</span><span class="av ${a}">${av}</span></div></button>`;
+        <div class="rt"><span class="usoc${sp < 10 ? ' low' : ''}">${pct(sp)}</span><span class="av ${a}">${av}</span></div></button>`;
     }).join('');
     const html = h || '<div class="nv-empty">Aucune borne rapide sur le trajet restant.</div>';
     if ($('#nvUpList').innerHTML !== html) $('#nvUpList').innerHTML = html;
