@@ -9,7 +9,10 @@ Licence Ouverte. Deux ressources CSV :
 
 Fichiers produits dans --out :
   stations.json   stations pour la carte : position, puissance, points, réseaux (lu au démarrage)
-  details.json    nom du lieu, adresse, prises (type, points, kW), 24 h/24, carte bancaire ; même ordre (lu à l'ouverture de la liste)
+  details/X_Y.json  nom du lieu, adresse, prises (type, points, kW), 24 h/24, carte bancaire, par tuile de 0,5°
+                  (X = floor(lon × 2), Y = floor(lat × 2)) ; colonne « i » = indice de la station dans stations.json.
+                  L'appli ne lit que les tuiles des bornes affichées.
+  details.json    les mêmes détails pour toutes les stations, dans l'ordre (repli, et anciennes versions de l'appli)
   status.json     disponibilité par indice de station (relue toutes les 2 min par l'appli)
   pdc.json.gz     correspondance PDC -> station (sert au calcul de status.json)
   meta.json       dates de génération, compteurs, URL sources
@@ -28,6 +31,7 @@ import hashlib
 import io
 import json
 import math
+import shutil
 import os
 import re
 import sys
@@ -537,6 +541,25 @@ def write_json(path, obj, gz=False):
     log(f"écrit {path} ({os.path.getsize(path) / 1e6:.2f} Mo)")
 
 
+def write_detail_tiles(out_dir, stations, details):
+    """Découpe details.json en tuiles de 0,5° (même calcul de clé que l'appli : floor(lon × 2)_floor(lat × 2))."""
+    tiles = {}
+    for k, (st, det) in enumerate(zip(stations["rows"], details["rows"])):
+        key = f"{math.floor(st[0] * 2)}_{math.floor(st[1] * 2)}"
+        tiles.setdefault(key, []).append([k] + det)
+    d = os.path.join(out_dir, "details")
+    tmp = d + ".tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    cols = ["i"] + details["cols"]
+    for key, rows in tiles.items():
+        with open(os.path.join(tmp, key + ".json"), "wb") as fh:
+            fh.write(json.dumps({"v": details["v"], "cols": cols, "rows": rows}, ensure_ascii=False, separators=(",", ":")).encode())
+    shutil.rmtree(d, ignore_errors=True)       # les tuiles devenues vides disparaissent
+    os.replace(tmp, d)
+    log(f"écrit {d}/ ({len(tiles)} tuiles, la plus grosse : {max(len(r) for r in tiles.values())} stations)")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default="out")
@@ -559,7 +582,7 @@ def main():
     if os.path.exists(P("pdc.json.gz")):
         with gzip.open(P("pdc.json.gz")) as fh:
             pm_ok = json.load(fh).get("f") == 2       # format courant (indices de stations)
-    redo = (a.static or a.static_csv or not pm_ok or not os.path.exists(P("details.json"))
+    redo = (a.static or a.static_csv or not pm_ok or not os.path.exists(P("details.json")) or not os.path.isdir(P("details"))
             or not os.path.exists(P("stations.json")) or not last or NOW - last > STATIC_MAX_AGE)
     if redo:
         stations, details, pdc_map = build_static(static_src)
@@ -567,6 +590,7 @@ def main():
             raise SystemExit("Moins de 10 stations : fichier statique suspect, on ne publie pas.")
         write_json(P("stations.json"), stations)
         write_json(P("details.json"), details)
+        write_detail_tiles(a.out, stations, details)
         write_json(P("pdc.json.gz"), {"v": stations["v"], "f": 2, "m": pdc_map}, gz=True)
         meta.update(static_at=NOW.isoformat(timespec="seconds"), static_src=static_src,
                     stations=len(stations["rows"]), pdc=len(pdc_map), version=stations["v"])
