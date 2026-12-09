@@ -295,6 +295,8 @@ svg.i.sm { width: 18px; height: 18px; }
 .bolts { display: inline-flex; }
 .bolts svg { width: 15px; height: 18px; fill: currentColor; stroke: none; margin-right: -3px; }
 .ccard .bolts { color: var(--green); }
+.ccard.rep-cur { box-shadow: inset 0 0 0 2px var(--green); }
+#cards .ccard { scroll-margin-top: 56px; }
 .ccard .stalls { display: inline-flex; align-items: center; gap: 6px; }
 .ccard .stalls::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--grey-dot); }
 .ccard .stalls.free::before { background: var(--free); }
@@ -4660,8 +4662,8 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     const si = stopIdx(), list = alongRoute();
     const sorts = { distance: (a, b) => a.km - b.km || a.off - b.off, power: (a, b) => b.s.kw - a.s.kw || a.km - b.km, stalls: (a, b) => b.s.stalls - a.s.stalls || a.km - b.km };
     const rep = chMode?.replace;
-    if (rep) list.sort((a, b) => Math.abs(a.km - rep.d) - Math.abs(b.km - rep.d));      // remplacement : les plus proches d'abord
-    else list.sort(sorts[filters.sort] || sorts.distance);
+    list.sort(rep ? sorts.distance : sorts[filters.sort] || sorts.distance);      // remplacement : toujours dans l'ordre du trajet
+    const W = rep ? repWindow(list, rep, x => x.km, 60) : null;
     const V = curVar(), chs = isEV() ? V.ch || [] : [];
     const isStop = s => rt.pts.some(p => !p.via && hav(xy(p), [s.lon, s.lat]) < 80) || chs.some(c => c.s.id === s.id);
     const card = ({ s, km, off }) => {
@@ -4677,7 +4679,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     };
     const head = rep ? repHead(rep) : `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span><b>${list.length} station${list.length > 1 ? 's' : ''}${filters.speed ? '' : ' rapides'}</b>${filters.speed ? '' : ' (≥ 50 kW)'} à moins de ${CORRIDOR / 1000} km du tracé</span></div>`;
     let html = head;
-    if (rep) html += list.slice(0, 60).map(card).join('');
+    if (rep) html += W.list.map(card).join('');
     else for (let k = 0; k < si.length - 1; k++) {
       const g = list.filter(x => x.seg === k); if (!g.length) continue;     // toutes les bornes du tronçon (pas de plafond)
       const a = rt.pts[si[k]], b = rt.pts[si[k + 1]];
@@ -4685,10 +4687,27 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
       html += g.map(card).join('');
     }
     $('#cards').innerHTML = list.length ? html : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres le long du trajet.' : 'Aucune borne chargée.'}</div>`;
+    if (W) repScroll(rep, W.focus);
+  }
+  // remplacement : bornes dans l'ordre du trajet, fenêtre de n bornes autour de la recharge prévue
+  function repWindow(list, rep, at, n) {
+    let i = list.findIndex(x => x.s.id === rep.id);
+    if (i < 0) list.forEach((x, k) => { if (i < 0 || Math.abs(at(x) - rep.d) < Math.abs(at(list[i]) - rep.d)) i = k; });
+    const a = Math.max(0, Math.min(i - (n >> 1), list.length - n));
+    return { list: list.slice(a, a + n), focus: list[i]?.s.id };
+  }
+  // la liste s'ouvre sur la borne prévue (une seule fois : pas de saut à chaque mise à jour des dispos)
+  function repScroll(rep, id) {
+    $(`#cards [data-go="${rep.id}"]`)?.classList.add('rep-cur');      // la recharge prévue, si elle passe les filtres
+    if (rep._scrolled || id == null) return;
+    requestAnimationFrame(() => {
+      const el = $(`#cards [data-go="${id}"]`); if (!el) return;
+      rep._scrolled = true; el.scrollIntoView({ block: 'start' });
+    });
   }
   const repHead = rep => `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span>${rep.missed
-    ? `Sortie manquée pour <b>${esc(rep.name)}</b> : bornes à venir, les plus proches d'abord. Touchez « + » pour la remplacer ; fermer : continuer sans recharge.`
-    : `Remplace <b>${esc(rep.name)}</b> : bornes les plus proches d'abord. Touchez « + » pour la remplacer ; fermer garde la recharge actuelle.`}</span></div>`;
+    ? `Sortie manquée pour <b>${esc(rep.name)}</b> : bornes à venir, dans l'ordre du trajet. Touchez « + » pour la remplacer ; fermer : continuer sans recharge.`
+    : `Remplace <b>${esc(rep.name)}</b> : bornes dans l'ordre du trajet, la recharge prévue est en surbrillance. Touchez « + » pour la remplacer ; fermer garde la recharge actuelle.`}</span></div>`;
   // borne ajoutée comme étape, au meilleur endroit du trajet (le trajet planifié est recalculé)
   function addChargerStop(s) {
     const rep = chMode?.replace;
@@ -6370,10 +6389,10 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     const R = nav.S.R, s0 = nav.S.sFix, list = alongR(R, s0 + 450, R.total, CORRIDOR, !filters.speed).slice();   // ajout possible à 400 m au moins (navAddCharge)
     const sorts = { distance: (a, b) => a.d - b.d, power: (a, b) => b.s.kw - a.s.kw || a.d - b.d, stalls: (a, b) => b.s.stalls - a.s.stalls || a.d - b.d };
     const rep = chMode?.replace;
-    if (rep) list.sort((a, b) => Math.abs(a.d - rep.d) - Math.abs(b.d - rep.d));
-    else list.sort(sorts[filters.sort] || sorts.distance);
+    list.sort(rep ? sorts.distance : sorts[filters.sort] || sorts.distance);      // remplacement : toujours dans l'ordre du trajet
+    const W = rep ? repWindow(list, rep, x => x.d, 80) : { list: list.slice(0, 80) };
     const ids = new Set(nav.S.remainingStops().map(q => q.sid));
-    const html = list.slice(0, 80).map(({ s, d, off }) => {
+    const html = W.list.map(({ s, d, off }) => {
       const det = off < 300 ? 'sur le trajet' : `détour +${Math.max(1, Math.round(off * 2 / 1000 / 45 * 60))} min`, added = ids.has(s.id), sp = isEV() ? socAt(d - (nav.st?.s ?? s0), off) : null;
       return `<article class="ccard${added ? ' added' : ''}" data-go="${s.id}">
         <div class="net" title="${esc(s.net)}">${esc(s.net)}</div>
@@ -6385,6 +6404,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     }).join('');
     const head = rep ? repHead(rep) : `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span><b>${list.length} station${list.length > 1 ? 's' : ''}${filters.speed ? '' : ' rapides'}</b> sur le trajet restant${isEV() ? ' · batterie prévue à l\'arrivée' : ''}</span></div>`;
     $('#cards').innerHTML = list.length ? head + html : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres sur le trajet restant.' : 'Aucune borne chargée.'}</div>`;
+    if (rep) repScroll(rep, W.focus);
   }
 
   // ----- Bornes masquées en guidage seul (et pendant « cacher le tracé ») -----
