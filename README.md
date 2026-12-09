@@ -68,14 +68,17 @@ publiée par le Point d'accès national (transport.data.gouv.fr), Licence Ouvert
   se relance elle-même ; un cron horaire sert de filet si la chaîne s'arrête.
 - Positions vérifiées : une borne hors de la métropole et des outre-mer est écartée, sauf si
   latitude et longitude inversées la replacent en France (elles sont alors remises dans l'ordre).
-- `details.json` : nom du lieu, adresse, prises (type, nombre de points, kW max), ouvert 24 h/24, carte bancaire
-  (colonnes `prise_type_*`, `horaires`, `paiement_cb` de la base IRVE).
+- `details/X_Y.json` : nom du lieu, adresse, prises (type, nombre de points, kW max), ouvert 24 h/24, carte bancaire
+  (colonnes `prise_type_*`, `horaires`, `paiement_cb` de la base IRVE), **par tuile de 0,5°** (≈ 50 km ;
+  X = floor(lon × 2), Y = floor(lat × 2), colonne `i` = indice dans `stations.json`) : environ 340 tuiles,
+  11 Ko en moyenne, 314 Ko pour Paris. `details.json` (toutes les stations, 3,4 Mo) reste publié en repli.
 - Réseaux : un nom rare qui commence par un réseau connu y est rattaché
   (« 50five-S Agen, Av. … » → 50five) ; « AC 22 kW » et autres puissances → « Réseau inconnu ».
   Lancement manuel : onglet *Actions* → *Données IRVE* → *Run workflow*.
 - L'appli lit sur `https://raw.githubusercontent.com/alexkiddos/LaWatture/data/` :
   `stations.json` au démarrage (~350 Ko compressé : position, puissance, points, réseaux),
-  `details.json` à la première ouverture de la liste (nom du lieu, adresse) et
+  les tuiles `details/X_Y.json` des seules bornes affichées (liste, fiche, recharges du trajet ; `details.json` entier
+  seulement si une tuile manque) et
   `status.json` toutes les 2 min (~120 Ko ; recalcul de la carte seulement s'il a changé). En local : `index.html?data=out/` après
   `python3 outils/irve_build.py --out out`.
 
@@ -457,7 +460,7 @@ l'application » ; iPhone/iPad : Partager → « Sur l'écran d'accueil »). Ell
     au prochain chargement, rien à incrémenter dans `sw.js` ;
   - MapLibre (version figée), polices, tuiles / glyphes / sprites OpenFreeMap (URL versionnées) : **cache
     d'abord** ; tuiles plafonnées à 2 500 (les plus anciennes partent d'abord) ;
-  - `stations.json` / `details.json` : servis **tout de suite depuis le cache** puis rafraîchis en arrière-plan ;
+  - `stations.json` / `details.json` / `details/X_Y.json` : servis **tout de suite depuis le cache** puis rafraîchis en arrière-plan ;
     si `status.json` annonce une autre version, l'appli les redemande avec `&fresh=1` (réseau forcé) ;
   - `status.json` (dispo en direct) : réseau d'abord (4 s), sinon dernier statut connu ;
   - recherche d'adresses et itinéraires : réseau seulement.

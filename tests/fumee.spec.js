@@ -37,3 +37,30 @@ test('?data= vers un autre site est ignoré', async ({ page }) => {
   expect(demandes.some((u) => new URL(u).hostname === 'exemple.invalid')).toBe(false);
   expect(demandes.some((u) => u.includes('raw.githubusercontent.com/alexkiddos/LaWatture/data/stations.json'))).toBe(true);
 });
+
+// Détails par tuiles (details/X_Y.json) : seules les tuiles des bornes affichées sont téléchargées.
+// Ignoré tant que la branche `data` n'a pas encore de tuiles (premier passage après la fusion).
+test('adresses chargées par tuiles, sans details.json entier', async ({ page, request }) => {
+  const enLigne = !process.env.LW_DATA;
+  if (enLigne) {
+    const r = await request.get('https://raw.githubusercontent.com/alexkiddos/LaWatture/data/details/4_97.json');
+    test.skip(!r.ok(), 'tuiles pas encore publiées sur la branche data');
+  }
+  await preparer(page);
+  const demandes = [];
+  page.on('request', (r) => demandes.push(r.url()));
+  await page.goto('index.html?vue=bornes');
+  await expect(page.locator('#cards .ccard').first().locator('.addr')).not.toHaveText('—', { timeout: 20_000 });
+  expect(demandes.some((u) => /\/data\/details\/-?\d+_-?\d+\.json/.test(u))).toBe(true);
+  expect(demandes.some((u) => /\/data\/details\.json/.test(u))).toBe(false);
+});
+
+test('repli sur details.json quand les tuiles manquent', async ({ page }) => {
+  await preparer(page);
+  await page.route(/\/data\/details\/-?\d+_-?\d+\.json/, (r) => r.fulfill({ status: 404, body: '404: Not Found' }));
+  const demandes = [];
+  page.on('request', (r) => demandes.push(r.url()));
+  await page.goto('index.html?vue=bornes');
+  await expect(page.locator('#cards .ccard').first().locator('.addr')).not.toHaveText('—', { timeout: 20_000 });
+  expect(demandes.some((u) => /\/data\/details\.json/.test(u))).toBe(true);
+});

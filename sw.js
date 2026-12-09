@@ -8,7 +8,7 @@
  *  - fond de carte OpenFreeMap : tuiles, glyphes et sprites (URL versionnées) en cache d'abord,
  *    plafonné ; TileJSON et style Liberty (non versionnés) en « périmé puis rafraîchi » ;
  *  - bornes (branche data) : stations.json / details.json servis tout de suite depuis le cache et
- *    rafraîchis en arrière-plan ; status.json (dispo en direct) réseau d'abord. `fresh=1` dans l'URL
+ *    rafraîchis en arrière-plan (de même pour les tuiles details/X_Y.json) ; status.json (dispo en direct) réseau d'abord. `fresh=1` dans l'URL
  *    force le réseau (l'appli s'en sert quand la version des stations a changé) ;
  *  - recherche d'adresses, calcul d'itinéraire (API) : réseau seulement (jamais mis en cache).
  * Les paramètres de requête des données (?t=…) sont ignorés pour la clé de cache.
@@ -102,7 +102,7 @@ self.addEventListener('fetch', e => {
   }
   if (same) {
     // jeu de données local (?data=…) ou autre JSON de données : traité comme les données distantes
-    if (/\/(stations|details|status)\.json$/.test(url.pathname)) return e.respondWith(data(e, url));
+    if (isData(url)) return e.respondWith(data(e, url));
     e.respondWith(networkFirst(req, C.app, APP_TIMEOUT));
     return;
   }
@@ -117,13 +117,15 @@ self.addEventListener('fetch', e => {
       if (url.pathname === '/planet' || url.pathname.startsWith('/styles/')) return e.respondWith(staleWhileRevalidate(e, req, C.tiles));
       return e.respondWith(cacheFirst(req, C.tiles, { max: TILE_MAX }));
     case 'raw.githubusercontent.com':
-      if (/\/(stations|details|status)\.json$/.test(url.pathname)) return e.respondWith(data(e, url));
+      if (isData(url)) return e.respondWith(data(e, url));
       return e.respondWith(staleWhileRevalidate(e, req, C.app));   // sprite des cartouches de routes
     default:
       return;                                            // recherche d'adresses, autres : réseau normal
   }
 });
 
+// fichiers de bornes : stations, statut, détails entiers ou par tuile (details/X_Y.json)
+const isData = url => /\/(stations|details|status)\.json$|\/details\/-?\d+_-?\d+\.json$/.test(url.pathname);
 // bornes : clé sans paramètres (le ?t=… change toutes les 2 min)
 function data(e, url) {
   const key = new Request(url.origin + url.pathname);

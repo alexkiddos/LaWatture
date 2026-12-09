@@ -434,6 +434,11 @@
   const STATUS_EVERY = 2 * 60 * 1000;
   let stations = [], byId = new Map(), status = {}, statusAt = null, version = null, reloaded = false;
   let details = null, lastStatusT = null;
+  // Détails (nom du lieu, adresse, prises…) découpés en tuiles de 0,5° (≈ 50 km) : details/<x>_<y>.json,
+  // x = floor(lon × 2), y = floor(lat × 2), même calcul que outils/irve_build.py. Seules les tuiles des bornes
+  // affichées sont téléchargées. Repli sur details.json entier si les tuiles manquent (données pas encore reconstruites).
+  const detTileKey = o => `${Math.floor(o.lon * 2)}_${Math.floor(o.lat * 2)}`;
+  let detTiles = new Map();          // clé -> { p: promesse, ok: chargée, err: date de l'échec }
   const filters = Object.assign({ speed: 0, minStalls: 0, nets: [], netMode: 'only', sort: 'distance' }, store.get('filters', {}));
 
   // ---------- Réseaux regroupés ----------
@@ -490,7 +495,7 @@
       const pending = getJSON('stations.json', fresh);
       await mapReady;
       const j = await pending;
-      version = j.v; details = null; lastStatusT = null;
+      version = j.v; details = null; detTiles = new Map(); lastStatusT = null;
       // format compact : la position dans la liste sert d'identifiant, réseaux en indices,
       // nom du lieu et adresse dans details.json (chargé à l'ouverture de la liste)
       // nets : réseaux présents (plusieurs si des stations voisines ont été fusionnées)
@@ -502,13 +507,13 @@
           })
         : j.rows.map(([id, lon, lat, kw, n, nets, site, addr]) => {
             nets = (Array.isArray(nets) ? nets : [nets]).map(String);
-            return { id: safeId(id), lon: toNum(lon), lat: toNum(lat), kw: toNum(kw), stalls: toNum(n), nets, net: nets.join(' · '), site: String(site || ''), addr: String(addr || '') };
+            return { id: safeId(id), lon: toNum(lon), lat: toNum(lat), kw: toNum(kw), stalls: toNum(n), nets, net: nets.join(' · '), site: String(site || ''), addr: String(addr || ''), _d: true };
           });
       if (j.f !== 2) details = Promise.resolve();
       byId = new Map(stations.map(s => [s.id, s]));
       buildNetGroups();
-      // liste déjà ouverte (raccourci « Bornes autour de moi », réseau lent) : adresses à charger maintenant
-      if (current === 'chargers') loadDetails();
+      // liste déjà ouverte (raccourci « Bornes autour de moi », réseau lent) : refresh() la redessine après le
+      // statut, et renderCards() demande alors les tuiles de détails des bornes affichées
     } catch (err) {
       $('#cards').innerHTML = '<div class="empty">Impossible de charger la base IRVE. Réessayez dans un instant.</div>';
       toast('Bornes indisponibles');
@@ -532,16 +537,56 @@
     refresh();
   }
   // nom du lieu et adresse : chargés une seule fois, à la première ouverture de la liste
-  function loadDetails() {
+  // applique une ligne de détails ([site, addr, plugs, h24, cb] selon cols) à la station k
+  function applyDetails(cols, k, r) {
+    const s = stations[k]; if (!s) return;
+    const c = n => cols.indexOf(n), iS = c('site'), iA = c('addr'), iP = c('plugs'), iH = c('h24'), iC = c('cb');
+    s.site = String(r[iS] || ''); s.addr = String(r[iA] || '');
+    if (iP >= 0 && Array.isArray(r[iP])) s.plugs = r[iP]; if (iH >= 0) s.h24 = !!r[iH]; if (iC >= 0) s.cb = !!r[iC];
+    s._d = true;
+  }
+  // repli : tout details.json d'un coup (ancien fonctionnement)
+  function loadAllDetails() {
     if (!details) details = getJSON('details.json').then(j => j.v === version ? j : getJSON('details.json', true)).then(j => {
       if (j.v !== version) return;
-      const c = n => (j.cols || ['site', 'addr']).indexOf(n);
-      const [iS, iA, iP, iH, iC] = ['site', 'addr', 'plugs', 'h24', 'cb'].map(c);
-      j.rows.forEach((r, k) => { const s = stations[k]; if (!s) return; s.site = r[iS]; s.addr = r[iA];
-        if (iP >= 0) s.plugs = r[iP]; if (iH >= 0) s.h24 = !!r[iH]; if (iC >= 0) s.cb = !!r[iC]; });
+      const cols = j.cols || ['site', 'addr'];
+      j.rows.forEach((r, k) => applyDetails(cols, k, r));
       if (current === 'chargers') renderCards();
     }).catch(() => { details = null; });
     return details;
+  }
+  async function loadTile(key) {
+    let j = await getJSON(`details/${key}.json`);
+    if (j.v !== version) j = await getJSON(`details/${key}.json`, true);
+    if (j.v !== version) return;                    // stations et détails pas de la même génération : on attend la suivante
+    const cols = j.cols, iI = cols.indexOf('i'), rest = cols.filter((_, n) => n !== iI);
+    for (const r of j.rows) applyDetails(rest, r[iI], r.filter((_, n) => n !== iI));
+  }
+  // Charge les détails des stations de `list` (objets avec lon/lat). Renvoie une promesse si au moins une
+  // tuile n'était pas encore chargée (null sinon : rien de neuf à attendre, pas de rendu en boucle).
+  function loadDetails(list = []) {
+    if (!stations.length) return null;
+    if (details) return null;                       // fichier entier déjà chargé (repli ou ancien format)
+    const keys = [...new Set(list.filter(Boolean).map(detTileKey))], wait = [];
+    for (const key of keys) {
+      let t = detTiles.get(key);
+      if (t?.err && Date.now() - t.err > 60e3) t = null;       // nouvel essai une minute après un échec
+      if (!t) {
+        t = { ok: false, err: 0 };
+        t.p = loadTile(key).then(() => { t.ok = true; }, e => {
+          t.err = Date.now();
+          if (/ 404$/.test(e.message)) loadAllDetails();     // tuiles pas encore publiées : fichier entier
+        });
+        detTiles.set(key, t);
+      }
+      if (!t.ok && !t.err) wait.push(t.p);
+    }
+    return wait.length ? Promise.all(wait).then(() => details) : null;
+  }
+  // demande les détails manquants des stations affichées, puis redessine une fois
+  function needDetails(list, redraw) {
+    const p = loadDetails(list.filter(s => !s._d));
+    if (p) p.then(redraw);
   }
   setInterval(() => { if (document.visibilityState === 'visible' && stations.length) loadStatus(); }, STATUS_EVERY);
   document.addEventListener('visibilitychange', () => {
@@ -616,6 +661,7 @@
     list.sort(sorts[filters.sort]);
     if (focusId) { const i = list.findIndex(s => s.id === focusId); if (i > 0) list.unshift(list.splice(i, 1)[0]); }
     list = list.slice(0, 80);
+    needDetails(list, () => { if (current === 'chargers' && !chMode?.route) renderCards(focusId); });
     $('#cards').innerHTML = list.length ? list.map(s => `
       <article class="ccard">
         <div class="net" title="${esc(s.net)}">${esc(s.net)}</div>
@@ -875,7 +921,7 @@
     const s = selected; if (!s) return;
     $('#stName').textContent = s.net;
     $('#stSite').textContent = s.site || ''; $('#stSite').hidden = !s.site;
-    $('#stAddr').textContent = s.addr || (details ? '' : '…');
+    $('#stAddr').textContent = s.addr || (s._d ? '' : '…');
     $('#stMeta').innerHTML = powerHtml(s) + availHtml(s);
     $('#btnNav').innerHTML = rt && rt.legs ? '<svg class="i"><use href="#i-plus"/></svg>Ajouter au trajet' : '<svg class="i"><use href="#i-nav"/></svg>Itinéraire';
     $('#btnStGo').hidden = !(rt && rt.legs) || !!nav;
@@ -920,7 +966,9 @@
     selected = s;
     openSheet('station');
     renderStation(); dimOthers();
-    loadDetails()?.then(renderStation);
+    // tuiles de la borne et de ses voisines (« À proximité » : ±0,14° / ±0,1°, même filtre que stationMore)
+    loadDetails(stations.filter(o => o === s || (Math.abs(o.lat - s.lat) < .1 && Math.abs(o.lon - s.lon) < .14)))
+      ?.then(() => { if (selected === s) renderStation(); });
     // centrer la station dans la partie de carte visible au-dessus de la fiche
     requestAnimationFrame(() => map.easeTo({ center: [s.lon, s.lat], zoom: zoom || map.getZoom(),
       padding: { top: 80, bottom: sheetH(), left: sheetL(), right: sideSheet === 'station' ? sheets.station.offsetWidth + 24 : 0 }, duration: 450 }));
@@ -1032,7 +1080,7 @@
     closeShare(); closeOv();
     $('#scrim').classList.toggle('on', name === 'options');
     $('#btnChargers').classList.toggle('on', name === 'chargers');
-    if (name === 'chargers') { if (!stations.length) loadStations(); else { loadDetails(); renderCards(); } }
+    if (name === 'chargers') { if (!stations.length) loadStations(); else renderCards(); }
     syncPad(); syncPeek();
   }
   function closeAll() { openSheet(nav ? 'nav' : rt ? 'route' : 'home'); }
@@ -2600,6 +2648,7 @@
     }
     chargesAll();
     const sch = P.vars.map(schedule);
+    needDetails(sch.flatMap(x => (x.ch || []).map(c => c.c.s)), () => { if (rt?.plan === P) renderPlan({ scroll: false }); });
     car.innerHTML = P.vars.map((v, k) => `<button class="pl-card" data-var="${k}">${varHead(v, sch[k], k, tollTag(v) + evMeta(v, sch[k]))}</button>`).join('');
     $('#plPager').innerHTML = P.vars.length > 1 ? P.vars.map((_, k) => `<i class="${k === P.sel ? 'on' : ''}"></i>`).join('') : '';
     if (scroll && !busy) carGo(P.sel);
@@ -2901,6 +2950,7 @@
       if (si.length > 2) html += `<div class="leg-h"><svg class="i"><use href="#i-route"/></svg><span>${esc(a.name)} → ${esc(b.name)}</span><span class="n">${g.length} station${g.length > 1 ? 's' : ''}</span></div>`;
       html += g.map(card).join('');
     }
+    needDetails((rep ? W.list : list).map(x => x.s), () => { if (current === 'chargers' && chMode?.route) renderCards(); });
     $('#cards').innerHTML = list.length ? html : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres le long du trajet.' : 'Aucune borne chargée.'}</div>`;
     if (W) repScroll(rep, W.focus);
   }
@@ -4246,7 +4296,7 @@
   }
   function openCharge(c, again = false) {
     const x = schedule(curVar()).ch.find(q => q.c.s.id === c.s.id) || { socA: c.socA, socB: c.socB, min: c.min };
-    if (!again && !c.s.site && !c.s.addr && stations.length) loadDetails()?.then(() => { if (chEd?.c === c) openCharge(c, true); });
+    if (!again && !c.s.site && !c.s.addr && stations.length) loadDetails([c.s])?.then(() => { if (chEd?.c === c) openCharge(c, true); });
     chEd = { c };
     showCharge(c.s.net, [c.s.site, c.s.addr, c.s.kw ? c.s.kw + ' kW' : ''].filter(Boolean).join(' · '), x.socA, x.socB, x.min);
     $('#chgBox').hidden = true; $('#chgPlan').hidden = false; renderChargeEd();
@@ -4657,6 +4707,7 @@
       </article>`;
     }).join('');
     const head = rep ? repHead(rep) : `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span><b>${list.length} station${list.length > 1 ? 's' : ''}${filters.speed ? '' : ' rapides'}</b> sur le trajet restant${isEV() ? ' · batterie prévue à l\'arrivée' : ''}</span></div>`;
+    needDetails(W.list.map(x => x.s), () => { if (current === 'chargers' && chMode?.route && nav) renderCards(); });
     $('#cards').innerHTML = list.length ? head + html : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres sur le trajet restant.' : 'Aucune borne chargée.'}</div>`;
     if (rep) repScroll(rep, W.focus);
   }
