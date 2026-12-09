@@ -64,3 +64,14 @@ test('repli sur details.json quand les tuiles manquent', async ({ page }) => {
   await expect(page.locator('#cards .ccard').first().locator('.addr')).not.toHaveText('—', { timeout: 20_000 });
   expect(demandes.some((u) => /\/data\/details\.json/.test(u))).toBe(true);
 });
+
+test('police Inter servie par l\'appli, aucune requête vers Google Fonts', async ({ page }) => {
+  await preparer(page);
+  const demandes = [];
+  page.on('request', (r) => demandes.push(r.url()));
+  await page.goto('index.html');
+  await expect(page.locator('#btnMenu')).toBeVisible();
+  const ok = await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 16px Inter'); });
+  expect(ok).toBe(true);
+  expect(demandes.some((u) => /fonts\.(googleapis|gstatic)\.com/.test(u))).toBe(false);
+});

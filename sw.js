@@ -4,7 +4,7 @@
  *  - appli (index.html, js/, styles/, manifeste, icônes) : réseau d'abord avec délai court (2,5 s),
  *    repli sur le cache : une mise à jour poussée sur GitHub Pages est prise au prochain chargement,
  *    sans numéro de version à incrémenter ici ;
- *  - bibliothèques versionnées (MapLibre @x.y.z sur jsDelivr), polices Inter : cache d'abord ;
+ *  - bibliothèques versionnées (MapLibre @x.y.z sur jsDelivr) : cache d'abord ; police Inter : avec l'appli ;
  *  - fond de carte OpenFreeMap : tuiles, glyphes et sprites (URL versionnées) en cache d'abord,
  *    plafonné ; TileJSON et style Liberty (non versionnés) en « périmé puis rafraîchi » ;
  *  - bornes (branche data) : stations.json / details.json servis tout de suite depuis le cache et
@@ -14,13 +14,15 @@
  * Les paramètres de requête des données (?t=…) sont ignorés pour la clé de cache.
  */
 const V = 'v1';
-const C = { app: `app-${V}`, lib: `lib-${V}`, tiles: `tiles-${V}`, data: `data-${V}` };
+// lib-v2 : MapLibre est maintenant chargé en CORS (vérification d'intégrité SRI) ; les copies opaques de lib-v1
+// feraient échouer cette vérification.
+const C = { app: `app-${V}`, lib: 'lib-v2', tiles: `tiles-${V}`, data: `data-${V}` };
 const TILE_MAX = 2500;           // ≈ 60–100 Mo de tuiles vectorielles au plus
 const APP_TIMEOUT = 2500, DATA_TIMEOUT = 4000;
 
 const SHELL = ['./', 'index.html', 'styles/app.css', 'js/app.js', 'js/routage.js', 'js/guidage.js', 'manifest.webmanifest',
   'styles/day.json', 'styles/night.json', 'styles/shields.json', 'styles/shields.png', 'styles/shields@2x.json', 'styles/shields@2x.png',
-  'assets/icon-192.png', 'assets/splash-logo.png', 'assets/search-logo.png', 'assets/logo-compact-32.png', 'assets/logo-compact-64.png', 'assets/logo-compact-192.png'];
+  'assets/icon-192.png', 'assets/fonts/inter-latin-wght-normal.woff2', 'assets/fonts/inter-latin-ext-wght-normal.woff2', 'assets/splash-logo.png', 'assets/search-logo.png', 'assets/logo-compact-32.png', 'assets/logo-compact-64.png', 'assets/logo-compact-192.png'];
 const LIBS = ['https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js',
   'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css'];
 
@@ -30,7 +32,7 @@ self.addEventListener('install', e => {
     // un fichier manquant ne doit pas bloquer l'installation
     await Promise.all(SHELL.map(u => app.add(new Request(u, { cache: 'reload' })).catch(() => {})));
     const lib = await caches.open(C.lib);
-    await Promise.all(LIBS.map(u => lib.add(u).catch(() => {})));
+    await Promise.all(LIBS.map(u => lib.add(new Request(u, { mode: 'cors' })).catch(() => {})));
     await self.skipWaiting();
   })());
 });
@@ -108,10 +110,7 @@ self.addEventListener('fetch', e => {
   }
   switch (url.hostname) {
     case 'cdn.jsdelivr.net':
-    case 'fonts.gstatic.com':
       return e.respondWith(cacheFirst(req, C.lib));
-    case 'fonts.googleapis.com':
-      return e.respondWith(staleWhileRevalidate(e, req, C.lib));
     case 'tiles.openfreemap.org':
       // /planet (TileJSON) et /styles/… : non versionnés ; tuiles, glyphes et sprites : versionnés
       if (url.pathname === '/planet' || url.pathname.startsWith('/styles/')) return e.respondWith(staleWhileRevalidate(e, req, C.tiles));
@@ -125,11 +124,11 @@ self.addEventListener('fetch', e => {
 });
 
 // fichiers de bornes : stations, statut, détails entiers ou par tuile (details/X_Y.json)
-const isData = url => /\/(stations|details|status)\.json$|\/details\/-?\d+_-?\d+\.json$/.test(url.pathname);
+const isData = url => /\/(stations|details|status|meta)\.json$|\/details\/-?\d+_-?\d+\.json$/.test(url.pathname);
 // bornes : clé sans paramètres (le ?t=… change toutes les 2 min)
 function data(e, url) {
   const key = new Request(url.origin + url.pathname);
   const fresh = url.searchParams.has('fresh');
-  if (url.pathname.endsWith('/status.json') || fresh) return networkFirst(e.request, C.data, fresh ? 15000 : DATA_TIMEOUT, key);
+  if (/\/(status|meta)\.json$/.test(url.pathname) || fresh) return networkFirst(e.request, C.data, fresh ? 15000 : DATA_TIMEOUT, key);
   return staleWhileRevalidate(e, e.request, C.data, key);
 }
