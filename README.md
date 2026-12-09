@@ -487,3 +487,19 @@ l'application » ; iPhone/iPad : Partager → « Sur l'écran d'accueil »). Ell
 - **Mes réseaux** : sélections enregistrées (`ve:netPresets`) ; appui = appliquer / retirer, appui long ou
   clic droit = renommer, remplacer par la sélection actuelle, supprimer.
 - **Tous les réseaux** : liste complète A→Z avec index de lettres, variantes dépliables.
+
+## Développement : lint, tests et prévisualisation
+
+Le code de l'appli est dans `js/app.js` (et `js/routage.js`, `js/guidage.js`), les styles dans `styles/app.css` ;
+`index.html` ne garde que la structure de la page. Toujours pas d'étape de build : GitHub Pages sert les fichiers tels quels.
+
+```sh
+npm install
+npm run lint      # ESLint : erreurs réelles seulement (variables non définies, doublons…)
+npm test          # tests de fumée Playwright (sert le dépôt sur http://localhost:8765)
+```
+
+Le workflow `.github/workflows/tests.yml` lance les deux à chaque push hors `main` et à chaque pull request.
+
+**Tester une branche avant la mise en ligne** : `https://raw.githack.com/alexkiddos/LaWatture/<branche>/index.html`
+(données réelles, autre domaine que le site : favoris et réglages séparés de la production). Fusionner dans `main` met en ligne.
