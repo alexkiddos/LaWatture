@@ -739,6 +739,19 @@ body.nv-exp .nv-side .map-btn { pointer-events: none; }
 .nv-big.ok { color: var(--green); }
 .nv-big.grey { color: var(--text-2); }
 .nv-sub { font-size: 18px; color: var(--text-2); margin-top: 2px; }
+/* dispo de la prochaine borne, à droite du temps (tuile repliée) */
+.nv-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nv-tt { min-width: 0; }
+.nv-avb { flex: none; min-width: 84px; box-sizing: border-box; border-radius: 16px; padding: 8px 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--card); color: var(--text); }
+.nv-avb[hidden], #sheetNav.expanded .nv-avb { display: none; }
+.nv-avb b { display: inline-flex; align-items: center; gap: 7px; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.nv-avb b::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--grey-dot); }
+.nv-avb small { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.nv-avb.free { background: var(--green-soft); }
+.nv-avb.free b::before { background: var(--free); }
+.nv-avb.busy { background: color-mix(in srgb, var(--busy) 22%, var(--card)); }
+.nv-avb.busy b::before { background: var(--busy); }
+.nv-avb.stale { opacity: .7; background: var(--card); }
 .nv-next { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 17px; font-weight: 500; min-width: 0; transition: opacity .25s; }
 .nv-next span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nv-next small { color: var(--text-2); font-size: 15px; font-weight: 400; flex: none; }
@@ -1670,8 +1683,10 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
 <section class="sheet hidden" id="sheetNav">
   <div class="handle-zone" id="nvGrip"><div class="handle"></div></div>
   <div id="nvHead">
-    <div class="nv-big" id="nvBig"></div>
-    <div class="nv-sub" id="nvSub"></div>
+    <div class="nv-top"><div class="nv-tt">
+      <div class="nv-big" id="nvBig"></div>
+      <div class="nv-sub" id="nvSub"></div>
+    </div><div class="nv-avb" id="nvAv" hidden></div></div>
     <div class="nv-next" id="nvNext"></div>
   </div>
   <button class="nav-btn nv-end" id="nvDone" hidden>Terminer</button>
@@ -5289,6 +5304,14 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     const x = status[s.id];
     return `<span class="nv-av ${a}" title="${x[0]} libre(s) sur ${x[1]} point(s) renseigné(s)">${x[0]}/${Math.max(s.stalls, x[1])}</span>`;
   }
+  // bloc de la tuile repliée : « ● 3/6 » + fraîcheur ; atténué au-delà d'1 h ; « 6 pts · pas de données » si inconnue
+  function navAvailBox(sid) {
+    const s = byId.get(sid); if (!s) return null;
+    const a = avail(s), x = status[s.id];
+    if (a === 'none') return drv.avail && s.stalls ? { cls: '', h: `<b>${s.stalls} pt${s.stalls > 1 ? 's' : ''}</b><small>pas de données</small>` } : null;
+    const stale = Date.now() / 60000 - x[2] > 60 ? ' stale' : '';
+    return { cls: a + stale, h: `<b>${x[0]}/${Math.max(s.stalls, x[1])}</b><small>${ago(x[2])}</small>` };
+  }
   const stopIcon = (q, k) => q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : `<span class="nv-num">${k}</span>`;
   function renderNavSheet() {
     const st = nav?.st; if (!st) return;
@@ -5304,7 +5327,10 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     $('#nvSub').textContent = st.arrived ? `à ${hhmm(now)}` : st.rerouting ? 'Recalcul en cours…' : `${hhmm(now + T * 1000)} · ${GD.fmtDist(Dd)}`;
     const num = nav.S.reached + 1;
     // comme ABRP : prochain arrêt et batterie prévue à son arrivée
-    $('#nvNext').innerHTML = st.arrived ? '' : `<svg class="i"${nx.charge ? ' style="color:var(--green)"' : ''}><use href="#i-${nx.final ? 'flag' : nx.charge ? 'bolt' : 'pin'}"/></svg><span>${esc(nx.name || '')}</span>${nx.charge && isEV() ? navAvail(nx.sid) : ''}${batHtml(socAt(Dd))}`;
+    $('#nvNext').innerHTML = st.arrived ? '' : `<svg class="i"${nx.charge ? ' style="color:var(--green)"' : ''}><use href="#i-${nx.final ? 'flag' : nx.charge ? 'bolt' : 'pin'}"/></svg><span>${esc(nx.name || '')}</span>${batHtml(socAt(Dd))}`;
+    const ab = !st.arrived && nx.charge && isEV() ? navAvailBox(nx.sid) : null, av = $('#nvAv');
+    av.hidden = !ab;
+    if (ab) { const c = 'nv-avb ' + ab.cls; if (av.className !== c) av.className = c; if (av.innerHTML !== ab.h) av.innerHTML = ab.h; }
     $('#nvDone').hidden = !st.arrived;
     if (!sheets.nav.classList.contains('expanded')) return;
     renderSoc();
@@ -5343,7 +5369,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
   // panneau : toucher la poignée ou l'en-tête = déplier / replier ; glisser vers le haut / le bas aussi
   {
     let d = null;
-    const down = e => { d = { y: e.clientY, id: e.pointerId, nx: !!e.target.closest?.('#nvNext') }; e.currentTarget.setPointerCapture(e.pointerId); };
+    const down = e => { d = { y: e.clientY, id: e.pointerId, nx: !!e.target.closest?.('#nvNext, #nvAv') }; e.currentTarget.setPointerCapture(e.pointerId); };
     const up = e => {
       if (!d || e.pointerId !== d.id) return;
       const dy = e.clientY - d.y, nx = d.nx; d = null;
