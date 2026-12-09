@@ -2580,13 +2580,22 @@
   const tollSum = v => tollParts(v).reduce((t, x) => t + x.eur, 0);
   const tollKm = (v, a, b) => tollParts(v).reduce((t, x) => t + Math.max(0, Math.min(b, x.db) - Math.max(a, x.da)), 0);
   // noms des entrées / sorties (géocodage inverse, une fois par portion), pour la liste de la fiche
+  const tollCity = new Map();
   function tollNames(v) {
-    // nom de commune seulement (jamais un numéro ou des coordonnées) : Géoplateforme, sinon Photon
+    // nom de commune seulement (jamais un numéro ou des coordonnées) : commune qui contient le point (geo.api.gouv.fr,
+    // répond aussi en pleine campagne, contrairement au géocodage d'adresses), sinon Photon (hors de France) ;
+    // chaque appel limité à 4 s, résultats gardés par point arrondi (~100 m)
     const ok = t => t && !/^[\d\s.,°-]+$/.test(t) ? t : '';
+    const get = async u => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+      try { return await (await fetch(u, { signal: ac.signal })).json(); } finally { clearTimeout(t); } };
     const R = vR(v), city = async d => {
-      const [lon, lat] = GD.pointAt(R, d).ll;
-      try { const p = (await (await fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`)).json()).features?.[0]?.properties; const c = ok(p?.city || p?.municipality); if (c) return c; } catch {}
-      try { const p = (await (await fetch(`https://photon.komoot.io/reverse?lon=${lon}&lat=${lat}&lang=fr&limit=1`)).json()).features?.[0]?.properties; return ok(p?.city || p?.town || p?.village || p?.county); } catch { return ''; }
+      const [lon, lat] = GD.pointAt(R, d).ll, key = lon.toFixed(3) + ',' + lat.toFixed(3);
+      if (tollCity.has(key)) return tollCity.get(key);
+      let c = '';
+      try { c = ok((await get(`https://geo.api.gouv.fr/communes?lon=${lon}&lat=${lat}&fields=nom&format=json`))?.[0]?.nom); } catch {}
+      if (!c) try { const p = (await get(`https://photon.komoot.io/reverse?lon=${lon}&lat=${lat}&lang=fr&limit=1`)).features?.[0]?.properties; c = ok(p?.city || p?.town || p?.village || p?.county); } catch {}
+      if (c) tollCity.set(key, c);
+      return c;
     };
     tollParts(v).forEach(x => {
       if (x.from !== null) return;
@@ -2603,7 +2612,8 @@
       const el = document.createElement('div'); el.className = 'rt-toll-tag' + (rt.plan.tollSel === k ? ' sel' : '');
       el.textContent = eurUp(x.eur);
       el.addEventListener('click', e => { e.stopPropagation(); selectToll(k, true); });
-      tollTags.push(new maplibregl.Marker({ element: el }).setLngLat(x.ll).addTo(map));
+      // au-dessus du tracé (pointe vers la route) ; les bulles d'écart des variantes sont en dessous : jamais superposées
+      tollTags.push(new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -3] }).setLngLat(x.ll).addTo(map));
     });
   }
   // une portion choisie (bulle ou ligne de la liste) : mise en avant, carte cadrée dessus ; re-toucher la désélectionne
@@ -2655,7 +2665,7 @@
       // écart de durée seul (« Le plus rapide », « Péages » sont sur les cartes de la fiche) : bulles courtes
       el.textContent = m === 0 ? '≈ même durée' : (m > 0 ? '+' : '−') + Math.abs(m) + ' min';
       el.addEventListener('click', e => { e.stopPropagation(); navigator.vibrate?.(15); applyVar(k); });
-      altTags.push(new maplibregl.Marker({ element: el }).setLngLat(best).addTo(map));
+      altTags.push(new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 3] }).setLngLat(best).addTo(map));
     });
   }
   // toucher le tracé d'une autre variante (hors partie commune avec le tracé choisi) : il devient le tracé choisi

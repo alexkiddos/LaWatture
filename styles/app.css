@@ -519,6 +519,12 @@ svg.i.sm { width: 18px; height: 18px; }
 .rt-toll-tag.sel { background: #e8901a; color: #fff; }
 [data-theme="night"] .rt-toll-tag { background: #1d1f1f; color: #ffd08a; border-color: #f2a93b; }
 [data-theme="night"] .rt-toll-tag.sel { background: #f2a93b; color: #2a1d00; }
+/* pointes : prix au-dessus du tracé (pointe en bas), écarts de durée en dessous (pointe en haut) ; les bulles sont des
+   marqueurs MapLibre déjà en position absolue (ne pas leur donner position: relative) */
+.rt-toll-tag::after, .rt-alt-tag::after { content: ''; position: absolute; left: 50%; width: 7px; height: 7px; margin-left: -4.5px;
+  background: inherit; border: inherit; border-radius: 0; transform: rotate(45deg); }
+.rt-toll-tag::after { bottom: -5px; border-top: 0; border-left: 0; }
+.rt-alt-tag::after { top: -5px; border-bottom: 0; border-right: 0; }
 .pl-toll { background: var(--card); border-radius: 16px; padding: 14px 16px 10px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .pl-toll .pt-h { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .pl-toll .pt-h .i { color: #c77700; }
