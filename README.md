@@ -80,7 +80,8 @@ publiée par le Point d'accès national (transport.data.gouv.fr), Licence Ouvert
   les tuiles `details/X_Y.json` des seules bornes affichées (liste, fiche, recharges du trajet ; `details.json` entier
   seulement si une tuile manque) et
   `status.json` toutes les 2 min (~120 Ko ; recalcul de la carte seulement s'il a changé). En local : `index.html?data=out/` après
-  `python3 outils/irve_build.py --out out`.
+  `python3 outils/irve_build.py --out out`. `?data=` n'accepte que le même site ou les branches de
+  `alexkiddos/LaWatture` sur raw.githubusercontent.com (toute autre source est ignorée).
 
 Sur la carte :
 
@@ -133,9 +134,8 @@ les relancer depuis l'onglet *Actions* si besoin.
 
 ## Itinéraire (aperçu, étapes, points de passage)
 
-Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js`, copie de
-`LaWatture_beta/js/routage.js` (garder les deux identiques, sauf l'initialisation de `LW2` et le détail
-`max_speed` — limitations de vitesse pour le guidage — demandé ici seulement).
+Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js` (issu de LaWatture_beta, il évolue
+désormais ici seul ; le détail `max_speed` — limitations de vitesse pour le guidage — y est demandé en plus).
 Le **tracé estimé** ignore les options du trajet (péages, autoroutes, ferries) : profil voiture par
 défaut, mode le plus rapide de GraphHopper, étapes et points de passage compris. Les options ne
 servent qu'au calcul complet de « Planifier ».
@@ -418,7 +418,7 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | Fichier | Rôle |
 |---|---|
 | `index.html` | page d'accueil (carte + feuilles « Options du trajet », « Trouver des bornes », « Filtres », « Destinations ») |
-| `js/routage.js` | recherche et calcul d'itinéraires GraphHopper (copie de LaWatture_beta) |
+| `js/routage.js` | recherche et calcul d'itinéraires GraphHopper |
 | `js/guidage.js` | guidage : projection GPS sur le tracé, consignes, annonces vocales, recalcul, simulation |
 | `styles/day.json` / `styles/night.json` | styles jour / nuit |
 | `styles/day-carto.json` / `styles/night-carto.json` | variante : tracé coloré des routes d'[openstreetmap-carto-de](https://github.com/giggls/openstreetmap-carto-de) (autoroutes orange à bande centrale jaune, voies rapides roses à bande blanche, nationales roses, D pêche/jaune, rues blanches, chemins colorés) |

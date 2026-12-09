@@ -417,14 +417,14 @@
   // ---------- Bornes (Base nationale IRVE) ----------
   // Fichiers construits toutes les 10 min par .github/workflows/irve.yml sur la branche `data`.
   // ?data=<url/> permet de pointer ailleurs (ex. ?data=out/ en local).
-  // Seules sources acceptées : le même site (ex. ?data=out/) ou les fichiers du dépôt alexkiddos sur GitHub.
+  // Seules sources acceptées : le même site (ex. ?data=out/) ou les branches du dépôt alexkiddos/LaWatture sur GitHub.
   // Une autre URL est ignorée : un lien piégé ne doit pas pouvoir injecter ses propres données.
   const DATA_DEF = 'https://raw.githubusercontent.com/alexkiddos/LaWatture/data/';
   const DATA = (q => {
     if (!q) return DATA_DEF;
     try {
       const u = new URL(q, location.href);
-      if (u.origin === location.origin || (u.origin === 'https://raw.githubusercontent.com' && u.pathname.startsWith('/alexkiddos/'))) return q;
+      if (u.origin === location.origin || (u.origin === 'https://raw.githubusercontent.com' && u.pathname.toLowerCase().startsWith('/alexkiddos/lawatture/'))) return q;
     } catch {}
     console.warn('?data= ignoré (source non autorisée)');
     return DATA_DEF;
@@ -1731,7 +1731,7 @@
   });
 
   // ---------- Itinéraire : fiche « Destinations », tracé estimé, points de passage ----------
-  // Moteur : GraphHopper de LaWatture (js/routage.js, copie de LaWatture_beta). Le tracé estimé ignore
+  // Moteur : GraphHopper de LaWatture (js/routage.js). Le tracé estimé ignore
   // les options du trajet (péages, autoroutes, ferries, vitesse) : profil voiture par défaut, sans
   // custom_model, donc mode rapide de GraphHopper (contraction hierarchies), étapes et points de passage
   // compris. Les options ne servent qu'au calcul de « Planifier ». Le trajet est gardé en tronçons (un par paire de points consécutifs) :

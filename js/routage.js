@@ -2,9 +2,7 @@
    routage.js — recherche d'adresses (Photon, BAN de la Géoplateforme IGN en repli) et calcul
    d'itinéraires GraphHopper (api.lawatture.fr), avec trois variantes :
    « rapide » (par défaut), « eco » (évite les péages) et « court » (distance).
-   Copie de LaWatture_beta/js/routage.js (alexkiddos/LaWatture_beta) : garder les deux fichiers
-   identiques, sauf l'initialisation de global.LW2 ci-dessous (base.js n'existe pas ici) et le détail
-   max_speed (limitations de vitesse, pour le guidage), demandé ici seulement.
+   Issu de LaWatture_beta/js/routage.js ; LaWatture est autonome : ce fichier évolue ici seul.
    ========================================================================== */
 (function (global) {
   'use strict';
