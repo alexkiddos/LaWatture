@@ -521,7 +521,15 @@
     }
     await loadStatus();
   }
-  async function loadStatus() {
+  // poll : relève périodique. On lit d'abord meta.json (≈ 400 octets) : status.json (≈ 400 Ko) n'est retéléchargé
+  // que s'il a été republié (toutes les 10 min) ou si les stations ont changé de version.
+  async function loadStatus(poll = false) {
+    if (poll && lastStatusT) {
+      try {
+        const m = await getJSON('meta.json');
+        if (m.dyn_at === lastStatusT && (!m.version || m.version === version)) return;
+      } catch { /* meta.json indisponible : on lit status.json comme avant */ }
+    }
     try {
       const j = await getJSON('status.json');
       // stations reconstruites entre-temps : on recharge la liste une fois
@@ -588,9 +596,9 @@
     const p = loadDetails(list.filter(s => !s._d));
     if (p) p.then(redraw);
   }
-  setInterval(() => { if (document.visibilityState === 'visible' && stations.length) loadStatus(); }, STATUS_EVERY);
+  setInterval(() => { if (document.visibilityState === 'visible' && stations.length) loadStatus(true); }, STATUS_EVERY);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && statusAt && Date.now() - statusAt > STATUS_EVERY) loadStatus();
+    if (document.visibilityState === 'visible' && statusAt && Date.now() - statusAt > STATUS_EVERY) loadStatus(true);
   });
 
   // gris « none » : pas de statut ; vert « free » : au moins un point libre ; rouge « busy » : aucun libre
