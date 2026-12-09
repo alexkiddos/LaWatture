@@ -945,6 +945,31 @@ body.trace-off .rt-label, body.trace-off .rt-alt-tag, body.trace-off .rt-toll-ta
 .nv-mini { display: flex; align-items: center; gap: 6px; font-size: 13.5px; opacity: .85; margin-top: 3px; }
 .nv-mini svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 #nvBatHint { color: var(--text-2); font-size: 14.5px; margin: 0 2px 12px; }
+/* bornes à venir (feuille de la pastille batterie) */
+.nv-uplbl { color: var(--text-2); font-size: 14px; margin: 0 2px -6px; }
+.nv-up { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; min-height: 0; }
+.nv-up[hidden] { display: none; }
+.nv-uph { display: flex; justify-content: space-between; padding: 0 4px; font-size: 12.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+.nv-upl { display: flex; flex-direction: column; gap: 8px; }
+.nv-upr { width: 100%; min-height: 64px; box-sizing: border-box; background: var(--card); color: var(--text); border-radius: 16px; padding: 10px 12px 10px 14px; display: flex; align-items: center; gap: 12px; text-align: left; }
+.nv-upr.plan { box-shadow: inset 0 0 0 2px var(--green); }
+.nv-upr .km { flex: none; width: 54px; text-align: right; line-height: 1.15; }
+.nv-upr .km b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nv-upr .km small { display: block; font-size: 12px; color: var(--text-2); }
+.nv-upr .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.nv-upr .nm > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nv-upr .nm b { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-upr .nm small { font-size: 13.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-upr .tag { flex: none; font-size: 12px; font-weight: 600; color: #0f1a10; background: var(--free); border-radius: 8px; padding: 2px 7px; }
+.nv-upr .rt { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.nv-upr .soc { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nv-upr .soc.low { color: var(--busy); }
+.nv-upr .av { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; border-radius: 8px; padding: 1px 7px; background: var(--btn); font-variant-numeric: tabular-nums; }
+.nv-upr .av::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--grey-dot); }
+.nv-upr .av.free { background: var(--green-soft); } .nv-upr .av.free::before { background: var(--free); }
+.nv-upr .av.busy { background: color-mix(in srgb, var(--busy) 22%, var(--card)); } .nv-upr .av.busy::before { background: var(--busy); }
+.nv-upall { align-self: center; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 500; color: var(--text); }
+.nv-empty { color: var(--text-2); font-size: 15px; padding: 8px 4px; }
 .opt-note { color: var(--text-3); font-size: 12.5px; margin: 8px 4px 0; line-height: 1.35; }
 
 /* ---------- Petits écrans en portrait ---------- */
@@ -1715,7 +1740,14 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
   <div class="sheet-head"><span></span><h2 id="nvBatT">Batterie du véhicule</h2>
     <button class="sq-btn" id="btnNavBatX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
   <div id="nvBatHint" hidden></div>
+  <div class="nv-uplbl" id="nvBatLbl" hidden>Batterie actuelle</div>
   <div class="nv-socrow"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie du véhicule" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
+  <!-- bornes à venir (toucher la pastille batterie pendant le guidage) -->
+  <div class="nv-up" id="nvUp" hidden>
+    <div class="nv-uph"><span>Rapides · dans l'ordre du trajet</span><span>à l'arrivée</span></div>
+    <div class="nv-upl" id="nvUpList"></div>
+    <button class="nv-upall" id="btnNvUpAll">Toutes les bornes du trajet<svg class="i sm"><use href="#i-chev"/></svg></button>
+  </div>
 </section>
 <section class="sheet hidden ov-sheet" id="sheetNavAdd">
   <div class="handle-zone"><div class="handle"></div></div>
@@ -5207,6 +5239,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     if (!nav) renderSum();
     $$('.nv-soc').forEach(t => { t.querySelector('i').style.width = p + '%'; t.querySelector('b').textContent = p + ' %'; t.setAttribute('aria-valuenow', p); });
     $$('[data-soc="5"]').forEach(b => { b.disabled = p >= 100; }); $$('[data-soc="-5"]').forEach(b => { b.disabled = p <= 0; });
+    if (nav) renderUp(true);
   }
   $('#btnNavBatX').addEventListener('click', closeOv);
   document.addEventListener('click', e => { const b = e.target.closest('[data-soc]'); if (b) setSoc(socNow() + +b.dataset.soc); });
@@ -5351,6 +5384,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     av.hidden = !ab;
     if (ab) { const c = 'nv-avb ' + ab.cls; if (av.className !== c) av.className = c; if (av.innerHTML !== ab.h) av.innerHTML = ab.h; }
     $('#nvDone').hidden = !st.arrived;
+    renderUp();
     if (!sheets.nav.classList.contains('expanded')) return;
     renderSoc();
     // panneau déplié (comme ABRP) : « N arrêts » (ouvre la liste), puis l'arrivée avec son heure et la batterie prévue
@@ -6339,11 +6373,48 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
     return { t: Math.min(100, Math.ceil(need)), need, name: q.name, ok: socNow() >= Math.ceil(need), at: socNow() - pctR(S.R, d0, q.d) };
   }
   function batSheet(title, hint) {
-    $('#nvBatT').textContent = title || 'Batterie du véhicule';
+    // pastille batterie pendant le guidage (électrique) : bornes à venir + réglage de la batterie
+    const up = !title && !!nav && isEV() && !nav.st?.arrived;
+    $('#nvBatT').textContent = title || (up ? 'Bornes à venir' : 'Batterie du véhicule');
     $('#nvBatHint').textContent = hint || ''; $('#nvBatHint').hidden = !hint;
-    renderSoc(); openOv('sheetNavBat');
+    $('#nvUp').hidden = !up; $('#nvBatLbl').hidden = !up;
+    renderSoc(); if (up) renderUp(true);
+    openOv('sheetNavBat');
   }
   $('#nvBat').addEventListener('click', () => batSheet());
+  // 6 prochaines bornes rapides le long du trajet restant : distance depuis la position, détour,
+  // batterie prévue à l'arrivée, dispo x/y ; la recharge prévue est mise en évidence
+  const UP_N = 6;
+  let upAt = 0;
+  function renderUp(force) {
+    if ($('#nvUp').hidden || $('#sheetNavBat').classList.contains('hidden') || !nav?.S) return;
+    if (!force && Date.now() - upAt < 4000) return;     // pendant la conduite : au plus toutes les 4 s
+    upAt = Date.now();
+    if (!stations.length) { $('#nvUpList').innerHTML = '<div class="nv-empty">Chargement des bornes…</div>'; return; }
+    const R = nav.S.R, s0 = nav.S.sFix, here = nav.st?.s ?? s0;
+    const plan = new Set(nav.S.remainingStops().filter(q => q.charge).map(q => q.sid));
+    const list = alongR(R, 0, R.total, CORRIDOR, true).filter(x => x.d > s0 + 450).sort((a, b) => a.d - b.d).slice(0, UP_N);
+    const h = list.map(({ s, d, off }) => {
+      const det = off < 300 ? 'sur le trajet' : `détour +${Math.max(1, Math.round(off * 2 / 1000 / 45 * 60))} min`;
+      const sp = socAt(d - here, off), a = avail(s), x = status[s.id], p = plan.has(s.id);
+      const av = a === 'none' ? (s.stalls ? `${s.stalls} pt${s.stalls > 1 ? 's' : ''}` : '—') : `${x[0]}/${Math.max(s.stalls, x[1])}`;
+      const km = (d - s0) / 1000;
+      return `<button class="nv-upr${p ? ' plan' : ''}" data-up="${s.id}"${p ? ' data-plan' : ''}>
+        <div class="km"><b>${km < 10 ? km.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : Math.round(km)}</b><small>km</small></div>
+        <div class="nm"><span><b>${esc(s.net)}</b>${p ? '<span class="tag">Recharge prévue</span>' : ''}</span><small>${s.kw ? s.kw + ' kW · ' : ''}${det}</small></div>
+        <div class="rt"><span class="soc${sp < 10 ? ' low' : ''}">${pct(sp)}</span><span class="av ${a}">${av}</span></div></button>`;
+    }).join('');
+    const html = h || '<div class="nv-empty">Aucune borne rapide sur le trajet restant.</div>';
+    if ($('#nvUpList').innerHTML !== html) $('#nvUpList').innerHTML = html;
+  }
+  $('#nvUpList').addEventListener('click', e => {
+    const b = e.target.closest('[data-up]'); if (!b) return;
+    const s = byId.get(+b.dataset.up) || byId.get(b.dataset.up); if (!s) return;
+    closeOv();
+    if (b.hasAttribute('data-plan')) return openNavCharge(s.id);       // recharge prévue : sa fiche (niveau visé, autre borne…)
+    selectStation(s, { zoom: 15 });                                    // autre borne : sa fiche, pour l'ajouter au trajet
+  });
+  $('#btnNvUpAll').addEventListener('click', () => { closeOv(); chMode = { route: true }; openSheet('chargers'); });
   // fiche batterie à la borne : objectif et niveau prévu à l'arrêt suivant, mis à jour à chaque saisie
   function chkHint() {
     if (!nav?.at || $('#sheetNavBat').classList.contains('hidden') || $('#nvBatT').textContent !== 'Batterie à la borne') return;
