@@ -36,6 +36,9 @@ disposition d'ABRP :
 
 En portrait rien ne change. Bascule en direct quand on tourne l'écran.
 
+**Fiche d'une borne en portrait** : deux positions (`twoPos`, gestes communs avec le tiroir batterie). Basse à l'ouverture,
+jusqu'au bouton « Itinéraire » ; haute : prises, bornes proches, réseau. Glisser ou toucher la poignée.
+
 Repris d'ABRP (maquette « Idées ABRP ») :
 
 - **Options du trajet** et **fiche d'une borne** : second panneau, à droite (paysage) ; le panneau de gauche reste

@@ -294,7 +294,13 @@ svg.i.sm { width: 18px; height: 18px; }
 .empty { padding: 26px 10px; text-align: center; color: var(--text-2); }
 
 /* Fiche station (clic sur une icône de la carte) */
-#sheetStation .sheet-head { grid-template-columns: auto minmax(0, 1fr) auto; margin-bottom: 10px; }
+#sheetStation .sheet-head { grid-template-columns: auto minmax(0, 1fr) auto; margin-bottom: 0; }
+/* poignée, partage et croix restent en haut ; tout le reste défile d'un seul tenant (une seule zone de défilement) */
+#sheetStation { padding-top: 0; }
+#sheetStation .st-top { position: sticky; top: 0; z-index: 3; background: var(--sheet); margin: 0 -18px; padding: 10px 18px; touch-action: none; }
+/* position basse : rien sous le bouton « Itinéraire » */
+body:not(.land) #sheetStation.low { touch-action: none; }
+body:not(.land) #sheetStation.low .st-more { display: none; }
 .st-name { font-size: 25px; font-weight: 500; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-site { font-size: 16px; color: var(--text); opacity: .8; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-addr { font-size: 16px; color: var(--text-2); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1066,7 +1072,7 @@ body.land #sheetCharge { left: calc(var(--pl) + 24px); top: calc(40px + env(safe
 .st-acts { display: flex; gap: 8px; }
 .st-acts .nav-btn { flex: 1; min-width: 0; font-size: 16px; padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-acts #btnStGo:not([hidden]) + #btnNav { background: var(--card); color: var(--text); }
-.st-more { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; overflow-y: auto; min-height: 0; flex: 1 1 auto; overscroll-behavior: contain; }
+.st-more { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .st-more:empty { display: none; }
 .st-more h3 { margin: 6px 2px 0; font-size: 14px; font-weight: 600; }
 .st-rows { background: var(--card); border-radius: 14px; overflow: hidden; }
