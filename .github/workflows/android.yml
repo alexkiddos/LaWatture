@@ -5,7 +5,7 @@ name: Android
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['android/**', 'js/guidage.js', '.github/workflows/android.yml']
+    paths: ['android/**', 'js/guidage.js', 'js/app.js', '.github/workflows/android.yml']
   push:
     branches: [main]
     paths: ['android/**', 'js/**', 'styles/**', 'index.html', '.github/workflows/android.yml']

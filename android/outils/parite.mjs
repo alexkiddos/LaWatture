@@ -54,6 +54,22 @@ const cas = [[14, 12, 'ville'], [10, 24, 'route'], [6, 33, 'autoroute'], [24, 9,
   return { nom, ...t, depart, consignes: R.ins.map(x => ({ genre: GD.icon(x), delta: x.delta, phrase: GD.phrase(x), futur: GD.phrase(x, true) })), total: R.total, temps: R.time, positions: pos };
 });
 const dites = [12, 87, 240, 310, 949, 950, 1000, 1500, 1950, 2000, 12340].map(d => [d, GD.sayDist(d)]);
+// Réseaux regroupés et filtres : le code même de js/app.js, sur des noms qui couvrent tous ses cas (LW_STATIONS : vrai stations.json)
+const app = fs.readFileSync(path.join(racine, 'js/app.js'), 'utf8');
+const extrait = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); if (i < 0 || j < 0) throw new Error('js/app.js a changé : ' + a); return app.slice(i, j); };
+const noms = process.env.LW_STATIONS ? JSON.parse(fs.readFileSync(process.env.LW_STATIONS, 'utf8')).nets
+  : ['Electra', 'Electra A7', 'ELECTRA', 'Électra', 'Electrabel', '50five', '50five-S Agen, centre', 'IZIVIA', 'IZIVIA FAST', 'Izivia Grand Lyon', 'TotalEnergies', 'TotalEnergies Marketing', 'TotalEnergies (Paris)', 'Parking', 'Parking Indigo',
+    'Ville', 'Ville de Lyon', 'Ionity', 'IONITY GmbH', 'AB', 'AB Charge', 'Œuvre', 'Réseau  double', 'Réseau double\u00a0Nord', 'Tesla', 'Tesla Supercharger', 'E.Leclerc', 'E.Leclerc,Rouen', 'İstanbul'];
+const stations = noms.map((n, i) => ({ nets: i % 5 === 4 ? [n, noms[i - 1]] : [n], kw: [7, 22, 49, 50, 149, 150, 300][i % 7], stalls: [1, 4, 8, 12, 20][i % 5] }));
+const filtrer = new Function('stations', 'filters', 'store', `${extrait('  const NO_GROUP', '  let me = null;')}${extrait('  function speedClass', '\n')}
+  const isFast = s => s.kw >= 50; buildNetGroups();
+  ${extrait('const passOthers =', 'function zoneCounts')}
+  const ok = s => passOthers(s) && netOk(s) && (filters.speed || isFast(s));
+  return { groupes: stations.flatMap(s => s.nets.map(n => [n, grp(n)])), gardes: stations.map(s => ok(s) ? 1 : 0) };`);
+const base = { speed: 0, minStalls: 0, nets: [], netMode: 'only' }, essais = [{}, { speed: 1 }, { speed: 2 }, { speed: 3 }, { speed: 4 }, { minStalls: 8 }, { nets: noms.slice(1, 2) }, { nets: [noms[1], noms[noms.length - 4]], netMode: 'exclude' }, { speed: 2, minStalls: 4, nets: noms.slice(0, 12) }]
+  .map(f => { const filtre = { ...base, ...f }; return { filtre: JSON.parse(JSON.stringify(filtre)), ...filtrer(stations, filtre, { set() {} }) }; });
+const reseaux = { stations, groupes: essais[0].groupes, essais: essais.map(({ filtre, gardes }) => ({ filtre, gardes })) };
 const dest = path.join(ici, '../app/src/test/resources/parite.json');
-fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, JSON.stringify({ dites, cas }));
+fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, JSON.stringify({ dites, cas, reseaux }));
+console.log(`${noms.length} réseaux, ${essais.map(e => e.gardes.reduce((a, b) => a + b)).join(' ')} bornes gardées selon le filtre`);
 console.log(cas.map(c => `${c.nom} : ${c.positions.length} positions, ${c.positions.flatMap(p => p.dit).length} annonces, ${c.positions.flatMap(p => p.ev).join(' ')}`).join('\n'));

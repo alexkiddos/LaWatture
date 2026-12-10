@@ -24,6 +24,15 @@ Bouton liste, avant le départ et pendant le guidage : heure, batterie à l'arri
 distance restante, détour estimé, batterie à l'arrivée et disponibilité ; toucher un arrêt permet de changer le niveau visé (± 5 %)
 ou de le retirer. Le trajet est alors recalculé ; changer le niveau visé ne demande aucun calcul d'itinéraire.
 
+## Filtres et réseaux
+
+Les filtres du téléphone (puissance, nombre de points, réseaux) s'appliquent aux listes et à la carte. Sans filtre de
+puissance, seules les bornes d'au moins 50 kW sont montrées. Sur le trajet, les réseaux « Éviter » ne sont pas proposés
+et les « Préférer » passent devant (★). Le bouton filtre permet de choisir une sélection « Mes réseaux » ou aucun filtre.
+Le regroupement des réseaux est celui de `js/app.js`, comparé par `PariteTest`.
+
+Android Auto accepte cinq écrans au plus par tâche, et pas de liste en cinquième : voir `placePourListe` dans `Ecrans.kt`.
+
 ## Affichage de la carte
 
 L'écran « Affichage » de l'accueil choisit le fond (Standard, Carto, Liberty), le mode (Auto, Jour, Nuit) et l'affichage
@@ -77,6 +86,5 @@ et `PariteTest` exige les mêmes du moteur Kotlin, à chaque compilation.
 ## Différences avec le site
 
 - Une borne ajoutée pendant le guidage devient une étape du trajet, recalculé en entier ; pas de détour en pointillé.
-- La liste « Bornes sur le trajet » ne tient pas compte des filtres ni des réseaux préférés, seulement des bornes écartées.
 - Pas d'ajout automatique des recharges, de prix des péages ni de calibrage de la consommation : à préparer sur le téléphone.
 - Un guidage interrompu par l'arrêt de l'application n'est pas repris.

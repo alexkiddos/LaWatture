@@ -17,6 +17,11 @@ class Reglages(json: String?) {
 
     /** Bornes écartées sur le téléphone (« Ne plus proposer »). */
     val bornesEcartees: Set<String> = brut("chBan")?.let { runCatching { JSONArray(it) }.getOrNull() }?.let { a -> (0 until a.length()).map { a.optString(it, "") }.toSet() } ?: emptySet()
+    private fun noms(a: JSONArray?) = a?.let { (0 until it.length()).map { i -> it.optString(i, "") }.filter { n -> n.isNotEmpty() } }.orEmpty()
+    val filtre = obj("filters").let { f -> if (f == null) FiltreBornes() else FiltreBornes(f.optInt("speed", 0), f.optInt("minStalls", 0), noms(f.optJSONArray("nets")), f.optString("netMode", "only") == "exclude") }
+    /** « Mes réseaux » : sélections enregistrées sur le téléphone. */
+    val selections: List<Selection> = liste("netPresets").map { Selection(it.optString("name", "Sélection"), noms(it.optJSONArray("nets")), it.optString("mode", "only") == "exclude") }.filter { it.reseaux.isNotEmpty() }
+    val avisReseaux: Map<String, String> = obj("netPref")?.let { p -> p.keys().asSequence().associateWith { p.optString(it, "") } }.orEmpty()
     val electrique = texte("mode", "nav") != "nav"
     val theme = texte("theme", "auto")
     val fond = texte("variant", "")

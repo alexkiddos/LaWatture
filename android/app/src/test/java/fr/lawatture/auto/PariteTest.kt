@@ -78,6 +78,26 @@ class PariteTest {
         assertEquals(52.0, Reglages(null).vehicule.kwh, 0.0); assertFalse(Reglages("{").electrique)
     }
 
+    /** Réseaux regroupés et filtres : mêmes réponses que le code de js/app.js. */
+    @Test fun filtresEtReseaux() {
+        val o = j.getJSONObject("reseaux"); val st = o.getJSONArray("stations"); fun textes(a: org.json.JSONArray) = List(a.length()) { a.getString(it) }
+        val b = List(st.length()) { i -> st.getJSONObject(i).let { Borne(i, 2.0, 48.0, it.d("kw"), it.getInt("stalls"), textes(it.getJSONArray("nets"))) } }
+        val r = Reseaux(b); val g = o.getJSONArray("groupes")
+        for (i in 0 until g.length()) g.getJSONArray(i).let { assertEquals(it.getString(0), it.getString(1), r.groupe(it.getString(0))) }
+        val e = o.getJSONArray("essais")
+        for (i in 0 until e.length()) { val x = e.getJSONObject(i); val f = Reglages(JSONObject().put("ve:filters", x.getJSONObject("filtre").toString()).toString()).filtre
+            val garde = x.getJSONArray("gardes"); assertEquals("$f", List(garde.length()) { garde.getInt(it) }, b.map { if (f.passe(it, r)) 1 else 0 }) }
+    }
+    @Test fun reseauxPreferes() {
+        val l = listOf("Electra" to 150.0, "Electra A7" to 150.0, "Ionity" to 300.0, "Lidl" to 150.0).mapIndexed { i, (n, kw) -> Borne(i, 2.0, 48.0, kw, 4, listOf(n)) }; val r = Reseaux(l)
+        val g = Reglages(JSONObject().put("ve:netPref", "{\"Electra\":\"prefer\",\"Lidl\":\"avoid\"}").put("ve:netPresets", "[{\"name\":\"Autoroute\",\"nets\":[\"Ionity\",\"Electra\"],\"mode\":\"only\"}]").toString())
+        assertEquals(listOf(Avis.PREFERE, Avis.PREFERE, Avis.NEUTRE, Avis.EVITE), l.map { avis(it, r, g.avisReseaux) })
+        assertEquals("Autoroute", g.selections.single().nom)
+        // deux bornes dans la même portion : la préférée passe devant la plus puissante
+        val q = listOf(BorneTrajet(l[2], 1000.0, 0.0), BorneTrajet(l[1], 2000.0, 900.0, preferee = true), BorneTrajet(l[3], 60000.0, 0.0))
+        assertEquals(listOf(1, 3), Bornes.choisir(q, 0.0, 100000.0, 6).map { it.borne.id })
+    }
+
     /** Détour et bornes écartées : mêmes règles que js/app.js. */
     @Test fun detours() {
         val b = Borne(0, 2.35224, 48.0, 150.0, 4, listOf("X")); fun t(m: Double) = BorneTrajet(b, 0.0, m).detour
