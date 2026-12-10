@@ -89,7 +89,7 @@ test('zoom de la page bloqué (viewport et Ctrl + molette hors carte)', async ({
   expect(bloque).toBe(true);
 });
 
-test('fiche d\'une borne : croix toujours visible en défilant, reprise du haut pour une autre borne', async ({ page }) => {
+test('fiche d\'une borne : positions basse et haute, croix toujours visible en défilant', async ({ page }) => {
   const erreurs = await preparer(page);
   await page.setViewportSize({ width: 360, height: 715 });
   await page.goto('index.html?vue=bornes');
@@ -97,7 +97,24 @@ test('fiche d\'une borne : croix toujours visible en défilant, reprise du haut 
   await expect(carte.locator('.addr')).not.toHaveText('—', { timeout: 30_000 });       // adresses arrivées : liste stable
   await carte.locator('[data-go]').click();
   const fiche = page.locator('#sheetStation');
-  await expect(page.locator('#stMore .st-rows').first()).toBeVisible();
+  const plus = page.locator('#stMore'), poignee = fiche.locator('.handle-zone');
+  const glisser = async (cible, dy) => {
+    await page.waitForTimeout(500);
+    const r = await cible.boundingBox(), x = r.x + r.width / 2, y0 = r.y + r.height / 2;
+    await page.mouse.move(x, y0); await page.mouse.down(); await page.mouse.move(x, y0 + dy / 2); await page.mouse.move(x, y0 + dy); await page.mouse.up();
+  };
+  // à l'ouverture, position basse : rien sous le bouton « Itinéraire »
+  await expect(page.locator('#btnNav')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#stMore .st-rows').first()).toBeAttached();
+  await expect(plus).toBeHidden();
+  await glisser(page.locator('#btnNav'), -120);                     // depuis le bouton : agrandit, ne lance pas l'itinéraire
+  await expect(plus).toBeVisible();
+  await expect(fiche).not.toHaveClass(/hidden/);
+  await glisser(poignee, 120);
+  await expect(plus).toBeHidden();
+  await page.waitForTimeout(400);
+  await poignee.click();
+  await expect(plus).toBeVisible();
   await page.waitForTimeout(600);
   const y = () => page.evaluate(() => ({ haut: document.querySelector('#sheetStation').getBoundingClientRect().top, croix: document.querySelector('#sheetStation [data-close]').getBoundingClientRect().top, nom: document.querySelector('#stName').getBoundingClientRect().top, defile: document.querySelector('#sheetStation').scrollTop }));
   const avant = await y();
@@ -115,7 +132,10 @@ test('fiche d\'une borne : croix toujours visible en défilant, reprise du haut 
   await fiche.locator('#stMore [data-near]').first().click();       // « À proximité »
   await page.waitForTimeout(400);
   expect((await y()).defile).toBe(0);
-  await fiche.locator('[data-close]').click();
+  await expect(plus).toBeVisible();                                 // position gardée d'une borne à l'autre
+  await glisser(poignee, 120);
+  await expect(plus).toBeHidden();
+  await glisser(poignee, 90);                                       // encore vers le bas : fermée
   await expect(fiche).toHaveClass(/hidden/);
   expect(erreurs).toEqual([]);
 });

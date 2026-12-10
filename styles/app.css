@@ -297,7 +297,10 @@ svg.i.sm { width: 18px; height: 18px; }
 #sheetStation .sheet-head { grid-template-columns: auto minmax(0, 1fr) auto; margin-bottom: 0; }
 /* poignée, partage et croix restent en haut ; tout le reste défile d'un seul tenant (une seule zone de défilement) */
 #sheetStation { padding-top: 0; }
-#sheetStation .st-top { position: sticky; top: 0; z-index: 3; background: var(--sheet); margin: 0 -18px; padding: 10px 18px; }
+#sheetStation .st-top { position: sticky; top: 0; z-index: 3; background: var(--sheet); margin: 0 -18px; padding: 10px 18px; touch-action: none; }
+/* position basse : rien sous le bouton « Itinéraire » */
+body:not(.land) #sheetStation.low { touch-action: none; }
+body:not(.land) #sheetStation.low .st-more { display: none; }
 .st-name { font-size: 25px; font-weight: 500; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-site { font-size: 16px; color: var(--text); opacity: .8; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-addr { font-size: 16px; color: var(--text-2); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

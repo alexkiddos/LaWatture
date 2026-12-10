@@ -973,17 +973,58 @@
     }
   });
   $('#btnStGo').addEventListener('click', () => { const s = selected; if (!s) return; startRoute({ name: s.net, label: s.addr || s.net, lon: s.lon, lat: s.lat }); });
+  // Gestes d'une fiche à deux positions, basse (classe low) et haute : glisser vers le haut / le bas, ou toucher la poignée ;
+  // vers le bas en position basse : fermer. on() : fiche à deux positions en ce moment ; set(basse) ; close()
+  function twoPos(sh, { on, set, close }) {
+    let d = null, noClick = false;
+    sh.addEventListener('pointerdown', e => {
+      noClick = false;
+      if (e.button > 0 || d || !on() || e.target.closest('[data-soc-track]')) return;     // barre de batterie : règle le niveau
+      // position haute : poignée et en-tête seulement (le reste défile) ; position basse : toute la fiche, sauf la barre
+      const grip = !!e.target.closest('.handle-zone');
+      if (!sh.classList.contains('low') && !grip && !e.target.closest('.sheet-head')) return;
+      d = { y: e.clientY, dy: 0, id: e.pointerId, grip };
+    });
+    addEventListener('pointermove', e => {
+      if (!d || e.pointerId !== d.id) return;
+      d.dy = e.clientY - d.y;
+      if (!sh.classList.contains('dragging')) { if (Math.abs(d.dy) < 6) return; sh.classList.add('dragging'); noClick = true; }
+      sh.style.transform = `translateY(${Math.max(-24, d.dy)}px)`;
+    });
+    const up = e => {
+      if (!d || e.pointerId !== d.id) return;
+      const { dy, grip } = d, moved = sh.classList.contains('dragging'), low = sh.classList.contains('low'); d = null;
+      sh.classList.remove('dragging'); sh.style.transform = '';
+      if (e.type === 'pointercancel' || !on()) return;
+      if (!moved) { if (grip) set(!low); return; }
+      if (dy < -30 && low) set(false); else if (dy > 40) low ? close() : set(true);
+    };
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    // après un glissement, pas de clic sur le bouton d'où il est parti
+    sh.addEventListener('click', e => { if (noClick) { noClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  }
+  // Fiche d'une borne : basse à l'ouverture = jusqu'au bouton « Itinéraire » ; haute = prises, bornes proches, réseau.
+  // En paysage (panneau latéral), toujours entière.
+  function stLow(on) {
+    sheets.station.classList.toggle('low', on); sheets.station.scrollTop = 0;
+    if (!on && selected) stCenter(selected);           // fiche plus haute : la borne reste visible au-dessus
+  }
+  twoPos($('#sheetStation'), { on: () => !land(), set: stLow, close: () => closeAll() });
+  // centrer la station dans la partie de carte visible au-dessus de la fiche
+  function stCenter(s, zoom) {
+    requestAnimationFrame(() => map.easeTo({ center: [s.lon, s.lat], zoom: zoom || map.getZoom(),
+      padding: { top: 80, bottom: sheetH(), left: sheetL(), right: sideSheet === 'station' ? sheets.station.offsetWidth + 24 : 0 }, duration: 450 }));
+  }
   function selectStation(s, { zoom } = {}) {
     selected = s;
+    if (sheets.station.classList.contains('hidden')) sheets.station.classList.add('low');     // déjà ouverte : position gardée
     openSheet('station');
     renderStation(); dimOthers();
     sheets.station.scrollTop = 0;                      // autre borne (« À proximité »…) : fiche reprise du haut
     // tuiles de la borne et de ses voisines (« À proximité » : ±0,14° / ±0,1°, même filtre que stationMore)
     loadDetails(stations.filter(o => o === s || (Math.abs(o.lat - s.lat) < .1 && Math.abs(o.lon - s.lon) < .14)))
       ?.then(() => { if (selected === s) renderStation(); });
-    // centrer la station dans la partie de carte visible au-dessus de la fiche
-    requestAnimationFrame(() => map.easeTo({ center: [s.lon, s.lat], zoom: zoom || map.getZoom(),
-      padding: { top: 80, bottom: sheetH(), left: sheetL(), right: sideSheet === 'station' ? sheets.station.offsetWidth + 24 : 0 }, duration: 450 }));
+    stCenter(s, zoom);
   }
   function clearSelection() {
     if (!selected) return;
@@ -4728,34 +4769,7 @@
     batSh.classList.toggle('low', on); $('#scrim').classList.toggle('clear', on);
     batSh.scrollTop = 0;
   }
-  {
-    let d = null, noClick = false;
-    batSh.addEventListener('pointerdown', e => {
-      noClick = false;
-      if (e.button > 0 || d || $('#nvUp').hidden || e.target.closest('[data-soc-track]')) return;     // barre : règle le niveau
-      // position haute : poignée et en-tête seulement (le reste défile) ; position basse : toute la fiche, sauf la barre
-      const grip = !!e.target.closest('.handle-zone');
-      if (!batSh.classList.contains('low') && !grip && !e.target.closest('.sheet-head')) return;
-      d = { y: e.clientY, dy: 0, id: e.pointerId, grip };
-    });
-    addEventListener('pointermove', e => {
-      if (!d || e.pointerId !== d.id) return;
-      d.dy = e.clientY - d.y;
-      if (!batSh.classList.contains('dragging')) { if (Math.abs(d.dy) < 6) return; batSh.classList.add('dragging'); noClick = true; }
-      batSh.style.transform = `translateY(${Math.max(-24, d.dy)}px)`;
-    });
-    const up = e => {
-      if (!d || e.pointerId !== d.id) return;
-      const { dy, grip } = d, moved = batSh.classList.contains('dragging'), low = batSh.classList.contains('low'); d = null;
-      batSh.classList.remove('dragging'); batSh.style.transform = '';
-      if (e.type === 'pointercancel' || $('#nvUp').hidden) return;
-      if (!moved) { if (grip) batLow(!low); return; }
-      if (dy < -30 && low) batLow(false); else if (dy > 40) low ? closeOv() : batLow(true);
-    };
-    addEventListener('pointerup', up); addEventListener('pointercancel', up);
-    // après un glissement, pas de clic (il ouvrirait la fiche de la borne)
-    batSh.addEventListener('click', e => { if (noClick) { noClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
-  }
+  twoPos(batSh, { on: () => !$('#nvUp').hidden, set: batLow, close: closeOv });
   // 6 prochaines bornes rapides le long du trajet restant : distance depuis la position, détour,
   // batterie prévue à l'arrivée, dispo x/y ; la recharge prévue est mise en évidence
   const UP_N = 6;
