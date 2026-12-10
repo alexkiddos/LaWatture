@@ -326,7 +326,7 @@ position sur ce tracé, sans requête, sauf les recalculs.
 - **Bandeau** (comme ABRP, bleu nuit) : pictogramme de la manœuvre (n° de sortie au rond-point), distance,
   cartouche de route (A/N rouge, D jaune, E vert) et nom de la rue ; la consigne suivante glisse à sa place.
   Bande « Puis ↰ » en bas du bandeau si deux manœuvres se suivent de près. Sous le bandeau : pastille batterie
-  (toucher : tiroir à deux positions, glisser ou toucher la poignée ; basse à l'ouverture, « Prochaine borne » seule ;
+  (toucher : tiroir à deux positions, glisser ou toucher la poignée ; basse à l'ouverture : réglage de la batterie et prochaine borne dessous ;
   haute, « Bornes à venir » : réglage de la batterie et 6 prochaines bornes rapides)
   et « Signal GPS faible » (plus de position depuis 6 s ou précision > 40 m).
 - **Vitesse** : bulle ronde en bas à gauche, juste au-dessus du panneau, avec le panneau de limitation en

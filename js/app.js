@@ -4666,26 +4666,25 @@
     const up = !title && !!nav && isEV() && !nav.st?.arrived;
     $('#nvBatHint').textContent = hint || ''; $('#nvBatHint').hidden = !hint;
     $('#nvUp').hidden = !up; $('#nvBatLbl').hidden = !up;
-    batLow(up); if (!up) $('#nvBatT').textContent = title || 'Batterie du véhicule';
+    batLow(up); $('#nvBatT').textContent = title || (up ? 'Bornes à venir' : 'Batterie du véhicule');
     openOv('sheetNavBat');                             // avant la liste : elle n'est dessinée que fiche ouverte
     renderSoc(); if (up) renderUp(true);
   }
   $('#nvBat').addEventListener('click', () => { if (sheets.nav.classList.contains('expanded')) setNavExpanded(false); batSheet(); });
-  // Deux positions pour « Bornes à venir » : basse (classe low, à l'ouverture) = la prochaine borne seule, carte visible ;
-  // haute = toute la fiche (batterie, 6 bornes). Glisser vers le haut / le bas, ou toucher la poignée ; vers le bas en
+  // Deux positions pour « Bornes à venir » : basse (classe low, à l'ouverture) = réglage de la batterie et prochaine borne, carte visible ;
+  // haute = toute la fiche (titre, batterie, 6 bornes). Glisser vers le haut / le bas, ou toucher la poignée ; vers le bas en
   // position basse : fermer. Les autres fiches batterie (à la borne, au départ…) sont toujours entières.
   const batSh = $('#sheetNavBat');
   function batLow(on) {
     batSh.classList.toggle('low', on); $('#scrim').classList.toggle('clear', on);
     batSh.scrollTop = 0;
-    if (!$('#nvUp').hidden) $('#nvBatT').textContent = on ? 'Prochaine borne' : 'Bornes à venir';
   }
   {
     let d = null, noClick = false;
     batSh.addEventListener('pointerdown', e => {
       noClick = false;
-      if (e.button > 0 || d || $('#nvUp').hidden) return;
-      // position haute : poignée et en-tête seulement (le reste défile) ; position basse : toute la fiche
+      if (e.button > 0 || d || $('#nvUp').hidden || e.target.closest('[data-soc-track]')) return;     // barre : règle le niveau
+      // position haute : poignée et en-tête seulement (le reste défile) ; position basse : toute la fiche, sauf la barre
       const grip = !!e.target.closest('.handle-zone');
       if (!batSh.classList.contains('low') && !grip && !e.target.closest('.sheet-head')) return;
       d = { y: e.clientY, dy: 0, id: e.pointerId, grip };

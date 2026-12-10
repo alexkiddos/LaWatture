@@ -64,19 +64,25 @@ test('prix des péages : au début de la portion payante, masquables dans les op
   expect(erreurs).toEqual([]);
 });
 
-test('tiroir batterie : prochaine borne seule, puis toute la fiche', async ({ page }) => {
+test('tiroir batterie : niveau et prochaine borne, puis toute la fiche', async ({ page }) => {
   const erreurs = await ouvrirTrajet(page);
   await demarrer(page);
-  const fiche = page.locator('#sheetNavBat'), lignes = page.locator('#nvUpList .nv-upr:visible'), reglage = fiche.locator('.nv-socrow');
+  const fiche = page.locator('#sheetNavBat'), lignes = page.locator('#nvUpList .nv-upr:visible'), reglage = fiche.locator('.nv-socrow'), titre = page.locator('#nvBatT');
   await page.locator('#nvBat').click();
   await expect(lignes).toHaveCount(1, { timeout: 20_000 });
-  await expect(page.locator('#nvBatT')).toHaveText('Prochaine borne');
-  await expect(reglage).toBeHidden();
+  await expect(reglage).toBeVisible();
+  await expect(titre).toBeHidden();
   await page.waitForTimeout(400);
+  const haut = async (l) => (await l.boundingBox()).y;
+  expect(await haut(reglage)).toBeLessThan(await haut(lignes.first()));      // batterie au-dessus de la borne
+  await reglage.locator('[data-soc="-5"]').click();
+  await expect(reglage.locator('b')).toHaveText('95 %');
+  await glisser(page, '#sheetNavBat .nv-soc', -120);         // la barre règle le niveau, elle ne déplace pas le tiroir
+  await expect(lignes).toHaveCount(1);
 
   await glisser(page, '#nvUpList .nv-upr', -120);            // vers le haut, depuis la ligne : pas d'ouverture de la borne
-  await expect(reglage).toBeVisible();
-  await expect(page.locator('#nvBatT')).toHaveText('Bornes à venir');
+  await expect(titre).toBeVisible();
+  await expect(titre).toHaveText('Bornes à venir');
   expect(await lignes.count()).toBeGreaterThan(1);
 
   await page.waitForTimeout(400);
@@ -84,9 +90,9 @@ test('tiroir batterie : prochaine borne seule, puis toute la fiche', async ({ pa
   await expect(lignes).toHaveCount(1);
   await page.waitForTimeout(400);
   await page.locator('#sheetNavBat .handle-zone').click();   // toucher la poignée : bascule
-  await expect(reglage).toBeVisible();
+  await expect(titre).toBeVisible();
   await page.locator('#sheetNavBat .handle-zone').click();
-  await expect(reglage).toBeHidden();
+  await expect(titre).toBeHidden();
   await glisser(page, '#sheetNavBat .handle-zone', 90);      // encore vers le bas : fermée
   await expect(fiche).toHaveClass(/hidden/);
 
