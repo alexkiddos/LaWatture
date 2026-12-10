@@ -121,7 +121,7 @@ test('trajet modifié en route : mêmes prévisions partout', async ({ page }) =
   await page.waitForTimeout(4500);
   const txt = (q) => page.locator(q).textContent().then((t) => t.replace(/\u00a0/g, ' '));
   const pc = (t) => (t.match(/[−-]?\d+ %/g) || []).map((x) => x.replace('−', '-'));
-  const heure = (t) => t.match(/\d\d:\d\d/)[0];
+  const minutes = (t) => { const [, h, m] = t.match(/(\d\d):(\d\d)/); return h * 60 + +m; };
   const fermer = async () => { await page.mouse.click(190, 60); await expect(page.locator('.ov-sheet:not(.hidden)')).toHaveCount(0); await page.waitForTimeout(350); };
   const plier = async (on) => { const n = page.locator('#sheetNav'); if ((await n.getAttribute('class')).includes('expanded') !== on) await page.locator('#nvGrip').click(); await page.waitForTimeout(450); };
 
@@ -137,7 +137,8 @@ test('trajet modifié en route : mêmes prévisions partout', async ({ page }) =
     await page.locator('#nvCard [data-nv-trip]').click();
     await page.waitForTimeout(900);
     expect(pc(await txt('#nvNext'))[0]).toBe(pc(arrivee)[0]);
-    expect(heure(await txt('#nvSub'))).toBe(heure(arrivee));
+    // une minute d'écart admise : l'horloge peut changer de minute entre les deux lectures
+    expect([0, 1]).toContain((minutes(await txt('#nvSub')) - minutes(arrivee) + 1440) % 1440);
     await page.locator('#nvView').click(); await page.waitForTimeout(300);
     const r = { niveau, suivant, arrivee: pc(arrivee)[0] };
     await page.locator('#nvBat').click(); await page.waitForTimeout(400);
