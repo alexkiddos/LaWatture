@@ -4710,12 +4710,12 @@
   // 6 prochaines bornes rapides le long du trajet restant : distance depuis la position, détour,
   // batterie prévue à l'arrivée, dispo x/y ; la recharge prévue est mise en évidence
   const UP_N = 6;
-  let upAt = 0;
+  let upAt = 0, upHtml = '';
   function renderUp(force) {
     if ($('#nvUp').hidden || $('#sheetNavBat').classList.contains('hidden') || !nav?.S) return;
     if (!force && Date.now() - upAt < 4000) return;     // pendant la conduite : au plus toutes les 4 s
     upAt = Date.now();
-    if (!stations.length) { $('#nvUpList').innerHTML = '<div class="nv-empty">Chargement des bornes…</div>'; return; }
+    if (!stations.length) { $('#nvUpList').innerHTML = upHtml = '<div class="nv-empty">Chargement des bornes…</div>'; return; }
     const R = nav.S.R, s0 = nav.S.sFix, here = nav.st?.s ?? s0;
     const plan = new Set(nav.S.remainingStops().filter(q => q.charge).map(q => q.sid));
     const list = alongR(R, 0, R.total, CORRIDOR, true).filter(x => x.d > s0 + 450).sort((a, b) => a.d - b.d).slice(0, UP_N);
@@ -4730,7 +4730,9 @@
         <div class="rt"><span class="usoc${sp < 10 ? ' low' : ''}">${pct(sp)}</span><span class="av ${a}">${av}</span></div></button>`;
     }).join('');
     const html = h || '<div class="nv-empty">Aucune borne rapide sur le trajet restant.</div>';
-    if ($('#nvUpList').innerHTML !== html) $('#nvUpList').innerHTML = html;
+    // comparé au dernier texte écrit (et non à innerHTML, qui réécrit les espaces insécables) : liste redessinée seulement
+    // si elle change, sinon un toucher sur une borne pouvait se perdre
+    if (upHtml !== html) $('#nvUpList').innerHTML = upHtml = html;
   }
   $('#nvUpList').addEventListener('click', e => {
     const b = e.target.closest('[data-up]'); if (!b) return;

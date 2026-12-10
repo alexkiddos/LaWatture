@@ -35,8 +35,10 @@ const demarrer = async (page) => {
   await expect(page.locator('#nvBat')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#sheetNav')).not.toHaveClass(/hidden/);
 };
+// position lue en une fois dans la page : la liste des bornes peut être redessinée entre deux appels de Playwright
+const cadre = (page, cible) => page.evaluate((c) => { const r = document.querySelector(c).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }, cible);
 const glisser = async (page, cible, dy) => {
-  const b = await page.locator(cible).first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+  const b = await cadre(page, cible), x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y); await page.mouse.down();
   await page.mouse.move(x, y + dy / 2); await page.mouse.move(x, y + dy); await page.mouse.up();
 };
@@ -73,8 +75,7 @@ test('tiroir batterie : niveau et prochaine borne, puis toute la fiche', async (
   await expect(reglage).toBeVisible();
   await expect(titre).toBeHidden();
   await page.waitForTimeout(400);
-  const haut = async (l) => (await l.boundingBox()).y;
-  expect(await haut(reglage)).toBeLessThan(await haut(lignes.first()));      // batterie au-dessus de la borne
+  expect((await cadre(page, '#sheetNavBat .nv-socrow')).y).toBeLessThan((await cadre(page, '#nvUpList .nv-upr')).y);      // batterie au-dessus de la borne
   await reglage.locator('[data-soc="-5"]').click();
   await expect(reglage.locator('b')).toHaveText('95 %');
   await glisser(page, '#sheetNavBat .nv-soc', -120);         // la barre règle le niveau, elle ne déplace pas le tiroir
