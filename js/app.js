@@ -3031,7 +3031,7 @@
   }
   const repHead = rep => `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span>${rep.missed
     ? `Sortie manquée pour <b>${esc(rep.name)}</b> : bornes à venir, dans l'ordre du trajet. Touchez « + » pour la remplacer ; fermer : continuer sans recharge.`
-    : `Remplace <b>${esc(rep.name)}</b> : bornes dans l'ordre du trajet, la recharge prévue est en surbrillance. Touchez « + » pour la remplacer ; fermer garde la recharge actuelle.`}</span></div>`;
+    : `Remplace <b>${esc(rep.name)}</b> : bornes dans l'ordre du trajet, la recharge prévue est en surbrillance. Touchez « + » pour la remplacer ; fermer garde la recharge actuelle.${rep.nav ? ' Batterie affichée : à l\'arrivée à chaque borne, sans cette recharge.' : ''}`}</span></div>`;
   // borne ajoutée comme étape, au meilleur endroit du trajet (le trajet planifié est recalculé)
   function addChargerStop(s) {
     const rep = chMode?.replace;
@@ -3495,10 +3495,11 @@
   const socNow = () => !nav ? socStart : Math.max(0, Math.min(100, nav.bat.soc - (nav.used - nav.bat.used)));
   // guidage : prévision à d mètres devant (sur le tracé suivi), plus m mètres de détour, recharges prévues avant ce point
   // comprises (même calcul que navWalk, pour les arrêts) : peut être négative (autonomie insuffisante)
-  const socAt = (d, m = 0) => {
+  // skip : recharge à ne pas compter (celle que l'on cherche à remplacer)
+  const socAt = (d, m = 0, skip = null) => {
     const s = nav.st?.s || 0, stops = nav.st?.stops || []; let k = -1;
-    if (isEV()) stops.forEach((q, j) => { if (q.charge && q.inD < d - 1) k = j; });
-    const a = k < 0 ? socNow() : Math.max(navSocAt(stops, k), stops[k].charge.socB), d0 = k < 0 ? 0 : stops[k].inD;
+    if (isEV()) stops.forEach((q, j) => { if (q.charge && (skip == null || q.sid !== skip) && q.inD < d - 1) k = j; });
+    const a = k < 0 ? socNow() : Math.max(navSocAt(stops, k, skip), stops[k].charge.socB), d0 = k < 0 ? 0 : stops[k].inD;
     return a - pctR(nav.S.R, s + d0, s + d) - pctOff(m);
   };
   // recharge prévue, en arrivant avec a % : niveau au départ (jamais sous celui de l'arrivée) et durée
@@ -4820,23 +4821,32 @@
   }
 
   // batterie prévue à l'arrivée à l'étape k des étapes restantes, et temps de charge cumulé avant elle (ms)
-  function navWalk(stops, k) {
+  function navWalk(stops, k, skip = null) {
     const R = nav.S.R, s = nav.st?.s || 0; let soc = socNow(), d0 = 0, ms = 0;
     for (let j = 0; j <= k; j++) {
       const q = stops[j]; soc -= pctR(R, s + d0, s + q.inD); d0 = q.inD;
-      if (j < k && q.charge && isEV()) { const b = Math.max(soc, q.charge.socB); ms += b > soc ? chargeMin(soc, b, q.charge.kw) * 60000 : 0; soc = b; }
+      if (j < k && q.charge && isEV() && (skip == null || q.sid !== skip)) { const b = Math.max(soc, q.charge.socB); ms += b > soc ? chargeMin(soc, b, q.charge.kw) * 60000 : 0; soc = b; }
     }
     return { soc, ms };
   }
-  const navSocAt = (stops, k) => k < 0 ? socNow() : navWalk(stops, k).soc;
+  const navSocAt = (stops, k, skip = null) => k < 0 ? socNow() : navWalk(stops, k, skip).soc;
   const navChargeMs = (stops, k) => k < 0 || !isEV() ? 0 : navWalk(stops, k).ms;
   // distance, détour et batterie prévue d'une borne de la liste ; recharge prévue : ceux de l'arrêt (comme le panneau)
+  // remplacement d'une recharge : batterie sans cette recharge, ni son détour pour les bornes situées après
   let navCards = new Map();
+  // détour vers la recharge remplacée : fin (distance d'ici), batterie (%) et mètres en moins si on ne le fait pas
+  function navSkipDet(skip) {
+    const st = nav.st, x = skip == null ? null : nav.dets.find(x => x.stop.sid === skip), q = x && st?.stops.find(q => q.sid === skip);
+    if (!q) return null;
+    const { D, e, ci, r, mi, mr } = x.det, B = nav.base.R, a = q.inD - (D.cum[ci] - D.cum[e]), b = q.inD + (D.cum[r] - D.cum[ci]);
+    return { end: b, soc: Math.max(0, pctR(nav.S.R, st.s + a, st.s + b) - pctR(B, B.cum[mi], B.cum[mr])), m: Math.max(0, b - a - (B.cum[mr] - B.cum[mi])) };
+  }
   function navCardFig({ s, d, off }) {
     const st = nav.st, s0 = st?.s ?? nav.S.sFix, stops = st?.stops || [], k = stops.findIndex(q => q.sid === s.id);
     const det = off < 300 ? 'sur le trajet' : `détour +${Math.max(1, Math.round(off * 2 / 1000 / 45 * 60))} min`;
-    const sp = isEV() ? (k >= 0 ? navSocAt(stops, k) : socAt(d - s0, off)) : null;
-    return `<b>${GD.fmtDist(k >= 0 ? stops[k].inD : d - s0)}</b>${det}${sp != null ? `<span class="soc-p${sp < 10 ? ' low' : ''}">${pct(sp)}</span>` : ''}`;
+    const skip = chMode?.replace?.id ?? null, D = k >= 0 ? stops[k].inD : d - s0, X = navSkipDet(skip), after = X && D >= X.end;
+    const sp = isEV() ? (k >= 0 ? navSocAt(stops, k, skip) : socAt(D, off, skip)) + (after ? X.soc : 0) : null;
+    return `<b>${GD.fmtDist(D - (after ? X.m : 0))}</b>${det}${sp != null ? `<span class="soc-p${sp < 10 ? ' low' : ''}">${pct(sp)}</span>` : ''}`;
   }
   // liste ouverte en roulant : chiffres mis à jour sur place (la liste ne bouge pas) ; borne dépassée : liste refaite
   function navCardFigs() {

@@ -160,9 +160,11 @@ test('trajet modifié en route : mêmes prévisions partout', async ({ page }) =
   }
   // liste des bornes du trajet : « + » sur la énième borne à plus d'un kilomètre
   async function choisir(rang) {
-    await page.evaluate((n) => {
+    return page.evaluate((n) => {
       const l = [...document.querySelectorAll('#cards [data-go]')].filter((e) => { return / km$/.test(e.querySelector('.go small b').textContent) && !e.classList.contains('added'); });
+      const p = parseInt(l[n].querySelector('.soc-p').textContent.replace('−', '-'));
       l[n].querySelector('[data-add]').click();
+      return p;
     }, rang);
   }
   const depart = await comparer(false);
@@ -201,9 +203,14 @@ test('trajet modifié en route : mêmes prévisions partout', async ({ page }) =
   const prevue = page.locator('#cards .ccard.added');
   await expect(prevue).toHaveCount(1);
   expect(pc((await prevue.locator('.go small').textContent()).replace(/\u00a0/g, ' '))[0]).toBe(vise.suivant);
-  await choisir(1);
+  // bornes suivantes : batterie sans la recharge à remplacer (jamais plus qu'à la recharge prévue)
+  const suite = (await page.locator('#cards .ccard.added ~ .ccard .soc-p').allTextContents()).map((t) => parseInt(t.replace('−', '-')));
+  expect(suite.length).toBeGreaterThan(5);
+  expect(Math.max(...suite)).toBeLessThanOrEqual(parseInt(vise.suivant));
+  const annonce = await choisir(1);
   await expect(page.locator('#toast')).toContainText('Recharge remplacée', { timeout: 15_000 });
   const remplace = await comparer(true);
+  expect(Math.abs(parseInt(remplace.suivant) - annonce)).toBeLessThanOrEqual(1);      // le % de la liste est celui du trajet obtenu
   expect(remplace.cible).toBe(vise.cible);
 
   // recalcul complet (options du trajet, étape retirée…)
