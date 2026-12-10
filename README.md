@@ -352,7 +352,7 @@ position sur ce tracé, sans requête, sauf les recalculs.
 - **Prévisions cohérentes** : toute modification en route (recharge ajoutée, retirée, remplacée ou niveau visé changé, étape,
   options, niveau de batterie, retour au tracé) passe par `navRefresh`, qui redessine ensemble bandeau, pastille, panneau
   replié et déplié, fiches ouvertes et liste des bornes. Même calcul partout (`navWalk` aux arrêts, `socAt` ailleurs) :
-  recharges prévues avant le point comprises, sauf dans la liste « Remplacer la recharge » (batterie sans la recharge à
+  recharges prévues avant le point comprises, sauf dans la liste « Remplacer la recharge », aussi avant le départ (batterie sans la recharge à
   remplacer, ni son détour) ; heure d'arrivée (panneau, « Partager mon arrivée ») avec le temps de charge.
 - **Aucun recalcul automatique.** **Hors du tracé** (3 positions au-delà de ~30 m) ou **à contresens** (4 positions) :
   annonce vocale, bandeau gris « Hors du tracé · Tracé à 270 m · revenir sur la trace principale ? » avec **« Revenir »**

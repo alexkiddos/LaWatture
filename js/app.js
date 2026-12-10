@@ -2991,7 +2991,7 @@
     const isStop = s => rt.pts.some(p => !p.via && hav(xy(p), [s.lon, s.lat]) < 80) || chs.some(c => c.s.id === s.id);
     const card = ({ s, km, off }) => {
       const det = off < 300 ? 'sur le trajet' : `détour +${Math.max(1, Math.round(off * 2 / 1000 / 45 * 60))} min`, added = isStop(s);
-      const sp = isEV() ? socAlong(V, km, off) : null;
+      const sp = isEV() ? socAlong(V, km, off, rep?.id ?? null) : null;
       return `<article class="ccard${added ? ' added' : ''}" data-go="${s.id}">
         <div class="net" title="${esc(s.net)}">${esc(s.net)}</div>
         <div class="go"><button class="sq-btn" data-add="${s.id}" aria-label="${added ? 'Déjà au trajet' : 'Ajouter au trajet'}"><svg class="i"><use href="#i-${added ? 'check' : 'plus'}"/></svg></button><small><b>km ${Math.round(km / 1000)}</b>${det}${sp != null ? `<span class="soc-p${sp < 10 ? ' low' : ''}">${pct(sp)}</span>` : ''}</small></div>
@@ -3031,7 +3031,7 @@
   }
   const repHead = rep => `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span>${rep.missed
     ? `Sortie manquée pour <b>${esc(rep.name)}</b> : bornes à venir, dans l'ordre du trajet. Touchez « + » pour la remplacer ; fermer : continuer sans recharge.`
-    : `Remplace <b>${esc(rep.name)}</b> : bornes dans l'ordre du trajet, la recharge prévue est en surbrillance. Touchez « + » pour la remplacer ; fermer garde la recharge actuelle.${rep.nav ? ' Batterie affichée : à l\'arrivée à chaque borne, sans cette recharge.' : ''}`}</span></div>`;
+    : `Remplace <b>${esc(rep.name)}</b> : bornes dans l'ordre du trajet, la recharge prévue est en surbrillance. Touchez « + » pour la remplacer ; fermer garde la recharge actuelle. Batterie affichée : à l'arrivée à chaque borne, sans cette recharge.`}</span></div>`;
   // borne ajoutée comme étape, au meilleur endroit du trajet (le trajet planifié est recalculé)
   function addChargerStop(s) {
     const rep = chMode?.replace;
@@ -4314,9 +4314,10 @@
     });
   }
   // batterie prévue à la distance d de la variante (recharges comprises)
-  function socAlong(v, d, off = 0) {
+  // skip : recharge à ne pas compter (celle que l'on cherche à remplacer)
+  function socAlong(v, d, off = 0, skip = null) {
     const R = vR(v); let soc = socStart, pos = 0;
-    for (const c of v.ch || []) { if (c.d >= d) break; soc -= pctR(R, pos, c.d) + pctOff(c.off); soc = Math.max(soc, c.socB) - pctOff(c.off); pos = c.d; }
+    for (const c of v.ch || []) { if (c.d >= d) break; if (skip != null && c.s.id === skip) continue; soc -= pctR(R, pos, c.d) + pctOff(c.off); soc = Math.max(soc, c.socB) - pctOff(c.off); pos = c.d; }
     return soc - pctR(R, pos, d) - pctOff(off);
   }
   // résumé du trajet : temps de route, de recharge, arrêts, énergie (mode Électrique)
