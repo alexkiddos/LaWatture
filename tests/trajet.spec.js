@@ -255,3 +255,27 @@ test('trajet modifié en route : mêmes prévisions partout', async ({ page }) =
   await aLaBorne();
   expect(erreurs).toEqual([]);
 });
+
+// Avant le départ : la liste « Remplacer la recharge » ignore la recharge à remplacer.
+test('remplacer une recharge avant le départ : batterie sans cette recharge', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('ve:navSoc', '60'));        // départ à 60 %, recharge prévue jusqu'à 80 %
+  const erreurs = await ouvrirTrajet(page);
+  const niveaux = (l) => l.allTextContents().then((x) => x.map((t) => parseInt(t.replace('−', '-'))));
+  await page.evaluate(() => document.querySelector('#btnPlChargers').click());
+  await expect(page.locator('#cards .ccard .soc-p').first()).toBeVisible();
+  await page.evaluate(() => { const l = [...document.querySelectorAll('#cards .ccard')]; l[Math.floor(l.length / 2)].querySelector('[data-add]').click(); });
+  await expect(page.locator('#toast')).toContainText('Recharge ajoutée');
+  const prevue = page.locator('#cards .ccard.added'), suite = page.locator('#cards .ccard.added ~ .ccard .soc-p');
+  await page.evaluate(() => document.querySelector('#btnPlChargers').click());
+  await expect(prevue).toHaveCount(1, { timeout: 15_000 });
+  expect(Math.max(...await niveaux(suite))).toBeGreaterThan(60);                  // liste ordinaire : recharge comprise
+
+  await page.evaluate(() => document.querySelector('[data-chg]').click());
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.querySelector('#btnChgOther').click());
+  await expect(page.locator('#cards .route-sum')).toContainText('sans cette recharge');
+  const [ici] = await niveaux(prevue.locator('.soc-p')), apres = await niveaux(suite);
+  expect(apres.length).toBeGreaterThan(5);
+  expect(Math.max(...apres)).toBeLessThanOrEqual(ici + 1);                        // + 1 : détour propre à chaque borne
+  expect(erreurs).toEqual([]);
+});
