@@ -42,8 +42,10 @@
   /* --- calques du tracé (mêmes largeurs et couleurs que le site) --- */
   map.on('style.load', () => {
     pret = true;
+    // tracé sous les noms et numéros de routes, qui restent lisibles au volant
+    const noms = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
     const C = couleurs(), w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 13, b];
-    const pose = (id, source, filter, paint, cap = 'round') => map.addLayer({ id, source, type: 'line', ...(filter ? { filter } : {}), paint, layout: { 'line-join': 'round', 'line-cap': cap } });
+    const pose = (id, source, filter, paint, cap = 'round') => map.addLayer({ id, source, type: 'line', ...(filter ? { filter } : {}), paint, layout: { 'line-join': 'round', 'line-cap': cap } }, noms);
     map.addSource('variantes', { type: 'geojson', data: FC([]) });
     map.addSource('trace', { type: 'geojson', data: FC([]), lineMetrics: true });
     map.addSource('semis', { type: 'geojson', data: FC([]) });
