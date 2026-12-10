@@ -602,8 +602,8 @@
   });
 
   // gris « none » : pas de statut ; vert « free » : au moins un point libre ; rouge « busy » : aucun libre
-  // « Affichage en conduite » (Options du trajet) : limite de vitesse, vitesse GPS, disponibilité des bornes
-  const drv = Object.assign({ lim: true, gps: true, avail: true }, store.get('drv', {}));
+  // « Affichage en conduite » (Options du trajet) : limite de vitesse, vitesse GPS, disponibilité des bornes, prix des péages
+  const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true }, store.get('drv', {}));
   const drvApply = () => { document.body.classList.toggle('no-lim', !drv.lim); document.body.classList.toggle('no-gps', !drv.gps);
     $$('#drvOpts [data-d]').forEach(b => { b.classList.toggle('on', drv[b.dataset.d]); b.setAttribute('aria-checked', drv[b.dataset.d]); }); };
   function avail(s) { if (!drv.avail) return 'none'; const x = status[s.id]; return !x || !x[1] ? 'none' : x[0] > 0 ? 'free' : 'busy'; }
@@ -1185,7 +1185,7 @@
   $('#soc').addEventListener('input', e => { plan.soc = +e.target.value; renderOpts(); });
   drvApply();
   $('#drvOpts').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return;
-    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); });
+    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); });
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
     plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderOpts(); });
   $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); sideSheet === 'options' ? closeSide() : closeAll(); toast('Options enregistrées');
@@ -2572,7 +2572,7 @@
         if (b0 < x.b) last = null;          // sortie du péage entre deux tronçons payants : un forfait sera recompté
       }
       const ref = [...w].sort((m, n) => n[1] - m[1])[0]?.[0] || '', km = (x.db - x.da) / 1000;
-      return { ...x, ref, km, eur, ouvrage: ouvr.join(', '), ll: GD.pointAt(R, (x.da + x.db) / 2).ll, from: null, to: null };
+      return { ...x, ref, km, eur, ouvrage: ouvr.join(', '), ll: GD.pointAt(R, x.da).ll, from: null, to: null };
     });
     if (tollTab) v.tolls = res;             // en cache seulement avec les vrais tarifs
     return res;
@@ -2603,19 +2603,23 @@
       Promise.all([city(x.da), city(x.db)]).then(([f, t]) => { x.from = f; x.to = t; if (rt?.plan?.vars?.[rt.plan.sel] === v) renderToll(); }).catch(() => {});
     });
   }
+  // bulles de prix : au début de chaque portion payante (x.ll) ; masquables dans les Options du trajet (drv.tolls)
   let tollTags = [];
+  const tollInfo = x => `${x.ref || 'Péage'} · ${Math.round(x.km)} km · ≈ ${eurUp(x.eur)}`;
   function placeTollTags(v) {
     tollTags.forEach(m => m.remove()); tollTags = [];
-    if (!v) return;
+    if (!v || !drv.tolls) return;
     tollParts(v).forEach((x, k) => {
       if (x.km < 3) return;
-      const el = document.createElement('div'); el.className = 'rt-toll-tag' + (rt.plan.tollSel === k ? ' sel' : '');
+      const el = document.createElement('div'); el.className = 'rt-toll-tag' + (!nav && rt?.plan?.tollSel === k ? ' sel' : '');
       el.textContent = eurUp(x.eur);
-      el.addEventListener('click', e => { e.stopPropagation(); selectToll(k, true); });
+      el.addEventListener('click', e => { e.stopPropagation(); nav ? toast(tollInfo(x)) : selectToll(k, true); });
       // au-dessus du tracé (pointe vers la route) ; les bulles d'écart des variantes sont en dessous : jamais superposées
       tollTags.push(new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -3] }).setLngLat(x.ll).addTo(map));
     });
   }
+  // guidage : péages de la trace principale en cours ; sinon ceux de la variante choisie
+  function refreshTollTags() { const P = rt?.plan; placeTollTags(nav ? nav.base : P && !P.busy ? P.vars[P.sel] : null); }
   // une portion choisie (bulle ou ligne de la liste) : mise en avant, carte cadrée dessus ; re-toucher la désélectionne
   function selectToll(k, fromMap = false) {
     const P = rt?.plan; if (!P) return;
@@ -2625,7 +2629,7 @@
     if (P.tollSel != null && x && cs) {
       const seg = cs.slice(x.a, x.b + 1), b = seg.reduce((B, c) => B.extend(c), new maplibregl.LngLatBounds(seg[0], seg[0]));
       map.fitBounds(b, { padding: { top: 90, left: 50, right: 50, bottom: (sheets.route.offsetHeight || 300) + 30 }, duration: 600, maxZoom: 12 });
-      if (fromMap) toast(`${x.ref || 'Péage'} · ${Math.round(x.km)} km · ≈ ${eurUp(x.eur)}`);
+      if (fromMap) toast(tollInfo(x));
     }
   }
   function renderToll() {
@@ -2814,10 +2818,10 @@
   });
 
   // ----- Fiches posées par-dessus le trajet -----
-  function openOv(id) { $$('.ov-sheet').forEach(x => x.classList.toggle('hidden', x.id !== id)); $('#scrim').classList.add('on', 'ov'); }
+  function openOv(id) { $$('.ov-sheet').forEach(x => x.classList.toggle('hidden', x.id !== id)); if (id !== 'sheetNavBat') $('#scrim').classList.remove('clear'); $('#scrim').classList.add('on', 'ov'); }
   function closeOv() {
     $$('.ov-sheet').forEach(x => x.classList.add('hidden'));
-    if ($('#scrim').classList.contains('ov')) $('#scrim').classList.remove('on', 'ov');
+    if ($('#scrim').classList.contains('ov')) $('#scrim').classList.remove('on', 'ov', 'clear');
   }
   // fiche d'un lieu : départ (maintenant / partir à) ou étape (au plus tôt / partir à / rester)
   let stopEd = null;
@@ -3833,7 +3837,7 @@
     if (type === 'rerouted' && data?.path) {
       // recalcul complet (écart, étape ajoutée / retirée) : il passe par les bornes restantes, qui sont désormais sur la trace principale
       nav.base = { path: data.path, R: nav.S.R, stops: nav.S.R.stops.map(q => ({ ...q, bi: q.ci })) }; nav.dets = []; nav.join = null;
-      navLine(); navMarkers(); if (nav.view !== 'follow') navOverview(nav.view); }
+      navLine(); navMarkers(); refreshTollTags(); if (nav.view !== 'follow') navOverview(nav.view); }
     if (type === 'lost' || type === 'found') { renderBanner(); renderNavSheet(); }
     if (type === 'stop' && data.charge && isEV()) {
       // étape comptée alors qu'on est loin de la borne (positions reprises après une absence) : dépassée sans l'appli
@@ -4660,13 +4664,50 @@
   function batSheet(title, hint) {
     // pastille batterie pendant le guidage (électrique) : bornes à venir + réglage de la batterie
     const up = !title && !!nav && isEV() && !nav.st?.arrived;
-    $('#nvBatT').textContent = title || (up ? 'Bornes à venir' : 'Batterie du véhicule');
     $('#nvBatHint').textContent = hint || ''; $('#nvBatHint').hidden = !hint;
     $('#nvUp').hidden = !up; $('#nvBatLbl').hidden = !up;
+    batLow(up); if (!up) $('#nvBatT').textContent = title || 'Batterie du véhicule';
+    openOv('sheetNavBat');                             // avant la liste : elle n'est dessinée que fiche ouverte
     renderSoc(); if (up) renderUp(true);
-    openOv('sheetNavBat');
   }
-  $('#nvBat').addEventListener('click', () => batSheet());
+  $('#nvBat').addEventListener('click', () => { if (sheets.nav.classList.contains('expanded')) setNavExpanded(false); batSheet(); });
+  // Deux positions pour « Bornes à venir » : basse (classe low, à l'ouverture) = la prochaine borne seule, carte visible ;
+  // haute = toute la fiche (batterie, 6 bornes). Glisser vers le haut / le bas, ou toucher la poignée ; vers le bas en
+  // position basse : fermer. Les autres fiches batterie (à la borne, au départ…) sont toujours entières.
+  const batSh = $('#sheetNavBat');
+  function batLow(on) {
+    batSh.classList.toggle('low', on); $('#scrim').classList.toggle('clear', on);
+    batSh.scrollTop = 0;
+    if (!$('#nvUp').hidden) $('#nvBatT').textContent = on ? 'Prochaine borne' : 'Bornes à venir';
+  }
+  {
+    let d = null, noClick = false;
+    batSh.addEventListener('pointerdown', e => {
+      noClick = false;
+      if (e.button > 0 || d || $('#nvUp').hidden) return;
+      // position haute : poignée et en-tête seulement (le reste défile) ; position basse : toute la fiche
+      const grip = !!e.target.closest('.handle-zone');
+      if (!batSh.classList.contains('low') && !grip && !e.target.closest('.sheet-head')) return;
+      d = { y: e.clientY, dy: 0, id: e.pointerId, grip };
+    });
+    addEventListener('pointermove', e => {
+      if (!d || e.pointerId !== d.id) return;
+      d.dy = e.clientY - d.y;
+      if (!batSh.classList.contains('dragging')) { if (Math.abs(d.dy) < 6) return; batSh.classList.add('dragging'); noClick = true; }
+      batSh.style.transform = `translateY(${Math.max(-24, d.dy)}px)`;
+    });
+    const up = e => {
+      if (!d || e.pointerId !== d.id) return;
+      const { dy, grip } = d, moved = batSh.classList.contains('dragging'), low = batSh.classList.contains('low'); d = null;
+      batSh.classList.remove('dragging'); batSh.style.transform = '';
+      if (e.type === 'pointercancel' || $('#nvUp').hidden) return;
+      if (!moved) { if (grip) batLow(!low); return; }
+      if (dy < -30 && low) batLow(false); else if (dy > 40) low ? closeOv() : batLow(true);
+    };
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    // après un glissement, pas de clic (il ouvrirait la fiche de la borne)
+    batSh.addEventListener('click', e => { if (noClick) { noClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  }
   // 6 prochaines bornes rapides le long du trajet restant : distance depuis la position, détour,
   // batterie prévue à l'arrivée, dispo x/y ; la recharge prévue est mise en évidence
   const UP_N = 6;

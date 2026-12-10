@@ -40,7 +40,8 @@ Repris d'ABRP (maquette « Idées ABRP ») :
 
 - **Options du trajet** et **fiche d'une borne** : second panneau, à droite (paysage) ; le panneau de gauche reste
   affiché. Options : éviter (péages, autoroutes, ferries, frontières) en interrupteurs ; **Affichage en conduite**
-  (`ve:drv`) : limite de vitesse, vitesse GPS, disponibilité des bornes (sans elle, bornes grises partout).
+  (`ve:drv`) : limite de vitesse, vitesse GPS, disponibilité des bornes (sans elle, bornes grises partout),
+  prix des péages sur le tracé (bulles de la carte, trajet calculé et guidage).
 - **Trajet planifié en paysage** : variantes en pastilles (« 4 h 52 · sans péage »), résumé avec temps de route,
   étapes et énergie (≈ kWh, mode Électrique), frise des arrêts toujours visible. Sur la carte (mode Électrique) :
   bulles batterie au départ / à l'arrivée et durée de chaque recharge.
@@ -251,7 +252,8 @@ L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) es
   0–100 % (énergie / temps, comme EVKX) pour comparer. Durée de charge : par tranche de 1 %, la plus faible de la borne et
   de la courbe, + 3 min. Les anciens profils (puissance max seule) reçoivent une courbe type.
 - **Péages** (trajet calculé) : portions payantes du tracé choisi (`details.toll` de GraphHopper, trous de moins de 3 km
-  comblés) dessinées avec un contour orange sous le trait bleu, une bulle de prix par portion (≥ 3 km). Prix **estimé**
+  comblés) dessinées avec un contour orange sous le trait bleu, une bulle de prix par portion (≥ 3 km), posée au **début** de la
+  portion payante et masquable (Options du trajet, « Prix des péages sur le tracé »). Prix **estimé**
   d'après `synthese_par_route.csv` (repris de LaWatture_beta, voiture classe 1), route par route (`details.street_ref`) :
   tarif **linéaire** = km × `cout_km` ; tarif **forfait** (tunnels du Mont-Blanc et du Fréjus, viaduc de Millau, ponts de
   Normandie et de Tancarville, A14…) = `cout_total`, compté une fois par passage continu sur la route. Route absente du
@@ -324,6 +326,8 @@ position sur ce tracé, sans requête, sauf les recalculs.
 - **Bandeau** (comme ABRP, bleu nuit) : pictogramme de la manœuvre (n° de sortie au rond-point), distance,
   cartouche de route (A/N rouge, D jaune, E vert) et nom de la rue ; la consigne suivante glisse à sa place.
   Bande « Puis ↰ » en bas du bandeau si deux manœuvres se suivent de près. Sous le bandeau : pastille batterie
+  (toucher : tiroir à deux positions, glisser ou toucher la poignée ; basse à l'ouverture, « Prochaine borne » seule ;
+  haute, « Bornes à venir » : réglage de la batterie et 6 prochaines bornes rapides)
   et « Signal GPS faible » (plus de position depuis 6 s ou précision > 40 m).
 - **Vitesse** : bulle ronde en bas à gauche, juste au-dessus du panneau, avec le panneau de limitation en
   surimpression quand le serveur la donne ; la bulle passe en rouge au-delà de la limite + 2 km/h.
