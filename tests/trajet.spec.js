@@ -3,6 +3,9 @@
 import { test, expect } from '@playwright/test';
 import { preparer } from './aide.js';
 
+// la carte est dessinée sans carte graphique sur GitHub : 30 à 45 s par test, parfois plus
+test.describe.configure({ timeout: 150_000 });
+
 const N = 400, A = [2.3522, 48.8566], B = [1.0993, 49.4431], PEAGE = [100, 200];
 const C = Array.from({ length: N + 1 }, (_, i) => [A[0] + (B[0] - A[0]) * i / N, A[1] + (B[1] - A[1]) * i / N]);
 const km = (a, b) => Math.hypot((b[0] - a[0]) * 73, (b[1] - a[1]) * 111.2);
