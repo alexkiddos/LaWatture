@@ -465,6 +465,8 @@ l'application » ; iPhone/iPad : Partager → « Sur l'écran d'accueil »). Ell
 - `manifest.webmanifest` : nom, icônes (`assets/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`
   pour les icônes découpées d'Android, `apple-touch-icon.png` pour iOS), raccourci « Bornes autour de moi »
   (`?vue=bornes`).
+  `theme_color` = fond des tuiles en thème sombre (`--sheet`, `#1d1f1f`) : Android en colore la barre de navigation du bas
+  (une seule valeur, aussi en thème clair) ; `background_color` (bleu) = écran de lancement, comme `#splash`.
 - `sw.js` (service worker) : démarrage plus rapide et usage hors ligne.
   - appli (HTML, JS, styles) : **réseau d'abord** (délai 2,5 s) puis cache — une mise à jour poussée est prise
     au prochain chargement, rien à incrémenter dans `sw.js` ;
