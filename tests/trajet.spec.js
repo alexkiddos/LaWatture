@@ -99,5 +99,9 @@ test('tiroir batterie : niveau et prochaine borne, puis toute la fiche', async (
 
   await page.locator('#nvBat').click();                      // rouverte : toujours en position basse
   await expect(lignes).toHaveCount(1);
+  await expect(page.locator('#btnNavBatX')).toBeHidden();    // croix : position haute seulement
+  await page.waitForTimeout(400);
+  await page.mouse.click(190, 250);                          // toucher au-dessus du tiroir : fermé
+  await expect(fiche).toHaveClass(/hidden/);
   expect(erreurs).toEqual([]);
 });
