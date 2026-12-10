@@ -959,6 +959,16 @@ body.trace-off .rt-label, body.trace-off .rt-alt-tag, body.trace-off .rt-toll-ta
 .nv-upr .av.free { background: var(--green-soft); } .nv-upr .av.free::before { background: var(--free); }
 .nv-upr .av.busy { background: color-mix(in srgb, var(--busy) 22%, var(--card)); } .nv-upr .av.busy::before { background: var(--busy); }
 .nv-upall { align-self: center; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 500; color: var(--text); }
+.sheet.dragging { transition: none; }
+/* position basse : réglage de la batterie et prochaine borne dessous, au moins aussi haute que le panneau du guidage qu'elle recouvre ; carte non voilée */
+#sheetNavBat.low { touch-action: none; min-height: var(--sheet-h, 0px); box-sizing: border-box; }
+#sheetNavBat .handle-zone, #sheetNavBat .sheet-head { touch-action: none; }
+#sheetNavBat.low > :not(.handle-zone):not(.nv-socrow):not(.nv-up), #sheetNavBat.low .nv-uph, #sheetNavBat.low .nv-upall, #sheetNavBat.low .nv-upr ~ .nv-upr { display: none; }
+#sheetNavBat.low .nv-up { margin-top: 4px; }
+#sheetNavBat.low .handle { margin-bottom: 4px; }
+#sheetNavBat.low .nv-socrow { margin: 0 0 4px; }
+#sheetNavBat.low .nv-soc { height: 44px; } #sheetNavBat.low .nv-socrow .sq { width: 44px; height: 44px; }
+#scrim.clear { background: transparent; }
 .nv-empty { color: var(--text-2); font-size: 15px; padding: 8px 4px; }
 .opt-note { color: var(--text-3); font-size: 12.5px; margin: 8px 4px 0; line-height: 1.35; }
 

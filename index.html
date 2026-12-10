@@ -174,8 +174,9 @@
       <button class="chip" data-d="lim" role="switch"><span>Limite de vitesse</span><span class="sw" aria-hidden="true"></span></button>
       <button class="chip" data-d="gps" role="switch"><span>Vitesse GPS</span><span class="sw" aria-hidden="true"></span></button>
       <button class="chip" data-d="avail" role="switch"><span>Disponibilité des bornes</span><span class="sw" aria-hidden="true"></span></button>
+      <button class="chip" data-d="tolls" role="switch"><span>Prix des péages sur le tracé</span><span class="sw" aria-hidden="true"></span></button>
     </div>
-    <div class="opt-note">Appliqué tout de suite. Sans la disponibilité, les bornes restent grises sur la carte et dans les listes.</div>
+    <div class="opt-note">Appliqué tout de suite. Sans la disponibilité, les bornes restent grises sur la carte et dans les listes. Les prix des péages sont affichés au début de chaque portion payante.</div>
 
     <div class="ev-only"><div class="section-title">Réseaux de recharge <button class="link" data-open-filter>Modifier</button></div>
     <div class="muted-box" id="prefNets">Aucun réseau préféré.</div></div>
@@ -634,7 +635,7 @@
   <div id="nvBatHint" hidden></div>
   <div class="nv-uplbl" id="nvBatLbl" hidden>Batterie actuelle</div>
   <div class="nv-socrow"><button class="sq" data-soc="-5" aria-label="Moins 5 %">−</button><div class="nv-soc" data-soc-track role="slider" aria-label="Batterie du véhicule" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div><button class="sq" data-soc="5" aria-label="Plus 5 %">+</button></div>
-  <!-- bornes à venir (toucher la pastille batterie pendant le guidage) -->
+  <!-- bornes à venir (toucher la pastille batterie pendant le guidage) ; position basse (.low) : batterie et prochaine borne -->
   <div class="nv-up" id="nvUp" hidden>
     <div class="nv-uph"><span>Rapides · dans l'ordre du trajet</span><span>à l'arrivée</span></div>
     <div class="nv-upl" id="nvUpList"></div>
