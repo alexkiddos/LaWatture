@@ -279,3 +279,27 @@ test('remplacer une recharge avant le départ : batterie sans cette recharge', a
   expect(Math.max(...apres)).toBeLessThanOrEqual(ici + 1);                        // + 1 : détour propre à chaque borne
   expect(erreurs).toEqual([]);
 });
+
+// Toucher une poignée (doigt) : la tuile bouge, et aucun clic n'arrive sur ce qui se retrouve sous le doigt.
+test('poignées des tiroirs : pas de faux clic dans la tuile', async ({ page }) => {
+  const erreurs = await ouvrirTrajet(page);
+  await page.evaluate(() => { window.__clics = []; document.addEventListener('click', (e) => { if (e.isTrusted) window.__clics.push(e.target.outerHTML.slice(0, 80)); }, true); });
+  const toucher = async (cible, classe, sheet) => {
+    await page.waitForTimeout(600);
+    const etat = () => page.locator(sheet).evaluate((el, c) => el.classList.contains(c), classe);
+    // un message temporaire peut passer devant la poignée
+    await page.waitForFunction((q) => { const r = document.querySelector(q).getBoundingClientRect(); return !document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#toast'); }, cible);
+    const avant = await etat(), r = await page.locator(cible).boundingBox();
+    await page.evaluate(() => { window.__clics = []; });
+    await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
+    await page.waitForTimeout(500);
+    expect(await etat(), cible).toBe(!avant);
+    expect(await page.evaluate(() => window.__clics), cible).toEqual([]);
+  };
+  for (let i = 0; i < 2; i++) await toucher('#rtGrip', 'expanded', '#sheetRoute');
+  await demarrer(page);
+  for (let i = 0; i < 2; i++) await toucher('#nvGrip', 'expanded', '#sheetNav');
+  await page.locator('#nvBat').tap();
+  for (let i = 0; i < 2; i++) await toucher('#sheetNavBat .handle-zone', 'low', '#sheetNavBat');
+  expect(erreurs).toEqual([]);
+});

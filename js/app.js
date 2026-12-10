@@ -5,6 +5,13 @@
   // écrit seulement si le contenu change (comparé au dernier texte écrit : innerHTML réécrit les espaces insécables) ; sinon
   // un élément redessiné à chaque position pouvait perdre un toucher. Seul moyen d'écrire dans les éléments concernés.
   const setHtml = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
+  // Toucher reconnu au lever du doigt (pointerup) : l'action attend le clic que le navigateur envoie juste après, et l'absorbe.
+  // Sinon la tuile bouge d'abord, et ce clic tombe sur l'élément arrivé sous le doigt. Pas de clic (appui long) : action après 300 ms.
+  let tap = null;
+  const runTap = t => { const f = t.fn; t.fn = null; f?.(); };
+  function onTap(fn) { const t = tap = { fn }; setTimeout(() => runTap(t), 300); }
+  addEventListener('click', e => { if (!tap || !e.isTrusted) return; const t = tap; tap = null; e.preventDefault(); e.stopPropagation(); runTap(t); }, true);
+  addEventListener('pointerdown', () => { if (tap) { const t = tap; tap = null; runTap(t); } }, true);
   const store = {
     get(k, d) { try { const v = localStorage.getItem('ve:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('ve:' + k, JSON.stringify(v)); } catch {} },
@@ -996,7 +1003,7 @@
       const { dy, grip } = d, moved = sh.classList.contains('dragging'), low = sh.classList.contains('low'); d = null;
       sh.classList.remove('dragging'); sh.style.transform = '';
       if (e.type === 'pointercancel' || !on()) return;
-      if (!moved) { if (grip) set(!low); return; }
+      if (!moved) { if (grip) onTap(() => set(!low)); return; }
       if (dy < -30 && low) set(false); else if (dy > 40) low ? close() : set(true);
     };
     addEventListener('pointerup', up); addEventListener('pointercancel', up);
@@ -2387,7 +2394,7 @@
       const pl = sheet.classList.contains('planned'), col = sheet.classList.contains('collapsed'), ex = sheet.classList.contains('expanded');
       if (dy > 40) { if (pl && ex) setExpanded(false); else setCollapsed(true); }
       else if (dy < -30) { if (col) setCollapsed(false); else if (pl) setExpanded(true); }
-      else if (Math.abs(dy) < 6 && e.currentTarget.id === 'rtGrip') { if (col) setCollapsed(false); else if (pl) setExpanded(!ex); else setCollapsed(true); }
+      else if (Math.abs(dy) < 6 && e.currentTarget.id === 'rtGrip') onTap(() => { if (col) setCollapsed(false); else if (pl) setExpanded(!ex); else setCollapsed(true); });
     };
     for (const z of [$('#rtGrip'), $('#rtHead')]) {
       z.addEventListener('pointerdown', down); z.addEventListener('pointermove', move);
@@ -3796,9 +3803,9 @@
       if (Math.abs(dy) < 8 && nx && !ex && nav?.st && !nav.st.arrived) {
         // recharge : la fiche de la borne (remplace l'aperçu de l'étape) ; autre étape : aperçu jusqu'à elle
         const q = nav.view === 'trip' ? null : nav.st.next;
-        return q?.charge && isEV() ? openNavCharge(q.sid) : navOverview('next');
+        return onTap(() => { if (nav) q?.charge && isEV() ? openNavCharge(q.sid) : navOverview('next'); });
       }
-      if (Math.abs(dy) < 8) setNavExpanded(!ex); else if (dy < -30 && !ex) setNavExpanded(true); else if (dy > 30 && ex) setNavExpanded(false);
+      if (Math.abs(dy) < 8) onTap(() => setNavExpanded(!ex)); else if (dy < -30 && !ex) setNavExpanded(true); else if (dy > 30 && ex) setNavExpanded(false);
     };
     for (const z of [$('#nvGrip'), $('#nvHead')]) { z.addEventListener('pointerdown', down); z.addEventListener('pointerup', up); z.addEventListener('pointercancel', () => { d = null; }); }
   }

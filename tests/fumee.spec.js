@@ -113,7 +113,12 @@ test('fiche d\'une borne : positions basse et haute, croix toujours visible en d
   await glisser(poignee, 120);
   await expect(plus).toBeHidden();
   await page.waitForTimeout(400);
-  await poignee.click();
+  // toucher la poignée (doigt) : la fiche s'agrandit, sans clic sur ce qui arrive sous le doigt
+  await page.evaluate(() => { window.__clics = 0; document.addEventListener('click', (e) => { if (e.isTrusted) window.__clics++; }, true); });
+  const p = await poignee.boundingBox();
+  await page.touchscreen.tap(p.x + p.width / 2, p.y + p.height / 2);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__clics)).toBe(0);
   await expect(plus).toBeVisible();
   await page.waitForTimeout(600);
   const y = () => page.evaluate(() => ({ haut: document.querySelector('#sheetStation').getBoundingClientRect().top, croix: document.querySelector('#sheetStation [data-close]').getBoundingClientRect().top, nom: document.querySelector('#stName').getBoundingClientRect().top, defile: document.querySelector('#sheetStation').scrollTop }));
