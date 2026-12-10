@@ -1,0 +1,45 @@
+package fr.lawatture.auto.coeur
+
+import kotlin.math.*
+
+class Borne(val id: Int, val lon: Double, val lat: Double, val kw: Double, val points: Int, val reseaux: List<String>) {
+    var lieu = ""; var adresse = ""
+    /** Points libres et points renseignés ; null = pas de donnée en direct. */
+    var libres: Int? = null; var suivis = 0
+    val ll get() = LL(lon, lat)
+    val rapide get() = kw >= 50
+    /** Même règle que le site : sans donnée, libre (au moins un point) ou occupée. */
+    val etat get() = if (libres == null) "none" else if (libres!! > 0) "free" else "busy"
+    val titre get() = lieu.ifEmpty { reseaux.joinToString(" · ") }.ifEmpty { "Borne" }
+    val tuile get() = "${floor(lon * 2).toInt()}_${floor(lat * 2).toInt()}"
+}
+/** Borne le long du tracé : distance depuis le départ et éloignement du tracé. */
+class BorneTrajet(val borne: Borne, val d: Double, val hors: Double)
+
+object Bornes {
+    fun autour(toutes: List<Borne>, p: LL, rapides: Boolean, max: Int): List<Pair<Borne, Double>> {
+        val kx = cos(p.lat * Geo.RAD)
+        return toutes.asSequence().filter { !rapides || it.rapide }
+            .map { it to hypot((it.lon - p.lon) * kx, it.lat - p.lat) * 111195 }
+            .sortedBy { it.second }.take(max).toList()
+    }
+    /** Bornes rapides à moins de [couloir] mètres du tracé, entre d0 et d1, dans l'ordre du trajet. */
+    fun surTrajet(toutes: List<Borne>, r: Trace, d0: Double, d1: Double, couloir: Double): List<BorneTrajet> {
+        // repères tous les 2 km environ : écarte vite les bornes lointaines, la projection exacte ne sert qu'aux proches
+        val pas = 2000.0; val cases = HashMap<Long, MutableList<Double>>()
+        val g = 0.1                                          // case ≈ 11 km × 7 km, plus large que couloir + pas
+        fun cle(x: Int, y: Int) = x.toLong() * 100000 + y
+        var d = max(0.0, d0)
+        while (d <= min(r.total, d1) + pas) { val q = r.pointA(d).ll; cases.getOrPut(cle(floor(q.lon / g).toInt(), floor(q.lat / g).toInt())) { ArrayList() } += d; d += pas }
+        val out = ArrayList<BorneTrajet>()
+        for (b in toutes) {
+            if (!b.rapide) continue
+            val x = floor(b.lon / g).toInt(); val y = floor(b.lat / g).toInt(); var mieux = Double.POSITIVE_INFINITY; var sd = 0.0
+            for (i in -1..1) for (j in -1..1) for (s in cases[cle(x + i, y + j)].orEmpty()) { val e = Geo.dist(r.pointA(s).ll, b.ll); if (e < mieux) { mieux = e; sd = s } }
+            if (mieux > couloir + pas) continue
+            val m = r.projeter(b.ll, sd - pas * 2, sd + pas * 2)
+            if (m.ecart <= couloir && m.s in d0..d1) out += BorneTrajet(b, m.s, m.ecart)
+        }
+        return out.sortedBy { it.d }
+    }
+}
