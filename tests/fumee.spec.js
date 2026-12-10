@@ -88,3 +88,34 @@ test('zoom de la page bloqué (viewport et Ctrl + molette hors carte)', async ({
   });
   expect(bloque).toBe(true);
 });
+
+test('fiche d\'une borne : croix toujours visible en défilant, reprise du haut pour une autre borne', async ({ page }) => {
+  const erreurs = await preparer(page);
+  await page.setViewportSize({ width: 360, height: 715 });
+  await page.goto('index.html?vue=bornes');
+  const carte = page.locator('#cards .ccard').first();
+  await expect(carte.locator('.addr')).not.toHaveText('—', { timeout: 30_000 });       // adresses arrivées : liste stable
+  await carte.locator('[data-go]').click();
+  const fiche = page.locator('#sheetStation');
+  await expect(page.locator('#stMore .st-rows').first()).toBeVisible();
+  await page.waitForTimeout(600);
+  const y = () => page.evaluate(() => ({ haut: document.querySelector('#sheetStation').getBoundingClientRect().top, croix: document.querySelector('#sheetStation [data-close]').getBoundingClientRect().top, nom: document.querySelector('#stName').getBoundingClientRect().top, defile: document.querySelector('#sheetStation').scrollTop }));
+  const avant = await y();
+  const b = await page.locator('#stMore').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + 40); await page.mouse.wheel(0, 3000);      // doigt ou molette sur le bas de la fiche
+  await page.waitForTimeout(400);
+  const apres = await y();
+  expect(apres.defile).toBeGreaterThan(50);
+  expect(apres.nom).toBeLessThan(avant.nom - 50);
+  expect(Math.abs(apres.croix - avant.croix)).toBeLessThan(1);
+  // tout en bas : la dernière ligne est entièrement visible
+  const fin = await page.evaluate(() => document.querySelector('#stMore').lastElementChild.getBoundingClientRect().bottom);
+  expect(fin).toBeLessThanOrEqual(715);
+
+  await fiche.locator('#stMore [data-near]').first().click();       // « À proximité »
+  await page.waitForTimeout(400);
+  expect((await y()).defile).toBe(0);
+  await fiche.locator('[data-close]').click();
+  await expect(fiche).toHaveClass(/hidden/);
+  expect(erreurs).toEqual([]);
+});

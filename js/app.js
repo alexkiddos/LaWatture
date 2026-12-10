@@ -977,6 +977,7 @@
     selected = s;
     openSheet('station');
     renderStation(); dimOthers();
+    sheets.station.scrollTop = 0;                      // autre borne (« À proximité »…) : fiche reprise du haut
     // tuiles de la borne et de ses voisines (« À proximité » : ±0,14° / ±0,1°, même filtre que stationMore)
     loadDetails(stations.filter(o => o === s || (Math.abs(o.lat - s.lat) < .1 && Math.abs(o.lon - s.lon) < .14)))
       ?.then(() => { if (selected === s) renderStation(); });
