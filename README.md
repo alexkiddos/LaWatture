@@ -349,6 +349,10 @@ position sur ce tracé, sans requête, sauf les recalculs.
   Déplié (toucher ou glisser la poignée) : prochain arrêt (bouton « passer »), « N arrêts de plus », arrivée ;
   Ajouter un arrêt (bornes sur le trajet ou recherche d'un lieu), Partager mon arrivée, Options du trajet, **Fin**.
   Feuille « Arrêts » : heures et tronçons entre les arrêts, retirer une étape.
+- **Prévisions cohérentes** : toute modification en route (recharge ajoutée, retirée, remplacée ou niveau visé changé, étape,
+  options, niveau de batterie, retour au tracé) passe par `navRefresh`, qui redessine ensemble bandeau, pastille, panneau
+  replié et déplié, fiches ouvertes et liste des bornes. Même calcul partout (`navWalk` aux arrêts, `socAt` ailleurs) :
+  recharges prévues avant le point comprises ; heure d'arrivée (panneau, « Partager mon arrivée ») avec le temps de charge.
 - **Aucun recalcul automatique.** **Hors du tracé** (3 positions au-delà de ~30 m) ou **à contresens** (4 positions) :
   annonce vocale, bandeau gris « Hors du tracé · Tracé à 270 m · revenir sur la trace principale ? » avec **« Revenir »**
   et « Non » (« Non » : seul « Revenir » reste proposé, jusqu'au retour sur le tracé)
