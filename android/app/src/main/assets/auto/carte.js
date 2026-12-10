@@ -27,7 +27,7 @@
   };
 
   let nuit = combine, fond = '', zone = { left: 0, top: 0, right: 0, bottom: 0 };
-  let S = null, trait = null, variantes = null, bornes = [], moi = null;
+  let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null;
   let vue = 'suivi', zoomPlus = 0, libre = 0, zoomSuivi = 16, dernier = 0, image = 0, reperes = [], pret = false;
 
   // combiné : toujours le style de nuit, comme le demande Google pour les cartes derrière le volant
@@ -46,6 +46,7 @@
     const pose = (id, source, filter, paint, cap = 'round') => map.addLayer({ id, source, type: 'line', ...(filter ? { filter } : {}), paint, layout: { 'line-join': 'round', 'line-cap': cap } });
     map.addSource('variantes', { type: 'geojson', data: FC([]) });
     map.addSource('trace', { type: 'geojson', data: FC([]), lineMetrics: true });
+    map.addSource('semis', { type: 'geojson', data: FC([]) });
     map.addSource('bornes', { type: 'geojson', data: FC([]) });
     pose('var-b', 'variantes', null, { 'line-color': C.casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 5, 13, 8] });
     pose('var', 'variantes', null, { 'line-color': ['case', ['==', ['get', 'choisi'], 1], C.line, C.alt], 'line-width': ['case', ['==', ['get', 'choisi'], 1], 5.5, 4.5] });
@@ -54,9 +55,13 @@
     pose('cours-b', 'trace', ['==', ['get', 'i'], -1], { ...coupe(C.casing), 'line-width': w(7.5, 11.5) }, 'butt');
     pose('devant', 'trace', ['>', ['get', 'i'], 1e9], { 'line-color': C.line, 'line-width': w(4.5, 8) });
     pose('cours', 'trace', ['==', ['get', 'i'], -1], { ...coupe(C.line), 'line-width': w(4.5, 8) }, 'butt');
+    const etat = ['match', ['get', 'e'], 'free', '#45b449', 'busy', '#e5484d', estNuit() ? '#7b8485' : '#9aa3a5'];
+    // bornes du fond de carte : plus petites que celles d'une liste, libres dessinées par-dessus les autres
+    map.addLayer({ id: 'semis', type: 'circle', source: 'semis', layout: { 'circle-sort-key': ['match', ['get', 'e'], 'free', 2, 'busy', 1, 0] }, paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 2.5, 10, 4, 15, 8], 'circle-stroke-width': 1.5, 'circle-stroke-color': estNuit() ? '#1d2c40' : '#ffffff', 'circle-color': etat } });
     map.addLayer({ id: 'bornes', type: 'circle', source: 'bornes', paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 4, 13, 8], 'circle-stroke-width': 1.5, 'circle-stroke-color': estNuit() ? '#1d2c40' : '#ffffff',
-      'circle-color': ['match', ['get', 'e'], 'free', '#45b449', 'busy', '#e5484d', estNuit() ? '#7b8485' : '#9aa3a5'] } });
+      'circle-color': etat } });
     if (trait) trait.cur = -1;
     donnees();
   });
@@ -67,7 +72,8 @@
     if (!pret) return;
     map.getSource('variantes').setData(FC(!S && variantes ? variantes.map(v => ligne(v.c, { choisi: v.choisi ? 1 : 0 })).sort((a, b) => a.properties.choisi - b.properties.choisi) : []));
     map.getSource('trace').setData(S && trait ? FC(trait.blocs.map(b => ligne(S.R.c.slice(b.a, b.b + 1), { i: b.i }))) : FC([]));
-    map.getSource('bornes').setData(FC(combine ? [] : bornes.map(b => ({ type: 'Feature', properties: { e: b.e }, geometry: { type: 'Point', coordinates: [b.lon, b.lat] } }))));
+    const points = l => FC(combine ? [] : l.map(b => ({ type: 'Feature', properties: { e: b.e }, geometry: { type: 'Point', coordinates: [b.lon, b.lat] } })));
+    map.getSource('bornes').setData(points(bornes)); map.getSource('semis').setData(points(semis));
     if (!S) for (const id of ['devant', 'devant-b', 'cours', 'cours-b']) map.setFilter(id, ['==', ['get', 'i'], -1]);
   }
   const marque = (html, ll, cls, ancre) => { const el = document.createElement('div'); el.className = cls; el.innerHTML = html;
@@ -178,6 +184,7 @@
     },
     variantes(l) { variantes = l && l.length ? l : null; if (!S) { placerReperes(variantes ? variantes[0].arrets : []); vue = 'suivi'; donnees(); recadrer(); } },
     bornes(l) { bornes = l || []; donnees(); if (!S) { vue = 'suivi'; recadrer(); } },
+    semis(l) { semis = l || []; donnees(); },                // bornes du fond de carte : le cadrage ne bouge pas
     fin() { S = null; trait = null; variantes = null; placerReperes([]); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
     vue(v) { vue = v; libre = 0; if (S && v === 'trajet') recadrer(); },
     zoom(d) { if (S && vue === 'suivi') zoomPlus = Math.max(-3, Math.min(3, zoomPlus + d)); else { if (S) toucher(); else vue = 'libre'; map.easeTo({ zoom: map.getZoom() + d, duration: 250 }); } },
@@ -185,7 +192,7 @@
     echelle(x, y, f) { if (S) toucher(); else vue = 'libre'; const k = devicePixelRatio || 1, z = map.getZoom() + Math.log2(Math.max(.2, f));
       map.easeTo({ zoom: z, ...(x >= 0 && y >= 0 ? { around: map.unproject([x / k, y / k]) } : {}), duration: 0 }); },
     recentrer() { vue = 'suivi'; libre = 0; zoomPlus = 0; recadrer(); },
-    etat: () => ({ role: ROLE, vue, zone, pret, s: S ? S.sFix : null, i: S ? S.mi : null, zoom: map.getZoom(), centre: map.getCenter().toArray(), nuit: estNuit() }),
+    etat: () => ({ role: ROLE, vue, zone, pret, s: S ? S.sFix : null, semis: semis.length, style: styleCourant, i: S ? S.mi : null, zoom: map.getZoom(), centre: map.getCenter().toArray(), nuit: estNuit() }),
   };
   addEventListener('resize', () => { map.resize(); recadrer(); });
   image = requestAnimationFrame(boucle);

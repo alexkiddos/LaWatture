@@ -10,11 +10,16 @@ class Borne(val id: Int, val lon: Double, val lat: Double, val kw: Double, val p
     val rapide get() = kw >= 50
     /** Même règle que le site : sans donnée, libre (au moins un point) ou occupée. */
     val etat get() = if (libres == null) "none" else if (libres!! > 0) "free" else "busy"
+    /** Même clé que le site pour les bornes écartées. */
+    val cle get() = String.format(java.util.Locale.ROOT, "%.4f,%.4f", lon, lat)
     val titre get() = lieu.ifEmpty { reseaux.joinToString(" · ") }.ifEmpty { "Borne" }
     val tuile get() = "${floor(lon * 2).toInt()}_${floor(lat * 2).toInt()}"
 }
 /** Borne le long du tracé : distance depuis le départ et éloignement du tracé. */
-class BorneTrajet(val borne: Borne, val d: Double, val hors: Double)
+class BorneTrajet(val borne: Borne, val d: Double, val hors: Double) {
+    /** Détour estimé comme sur le site : aller et retour à 45 km/h, négligé à moins de 300 m du tracé. */
+    val detour get() = if (hors < 300) "sur le trajet" else "détour +${max(1, Phrases.rond(hors * 2 / 1000 / 45 * 60))} min"
+}
 
 object Bornes {
     fun autour(toutes: List<Borne>, p: LL, rapides: Boolean, max: Int): List<Pair<Borne, Double>> {

@@ -88,7 +88,7 @@ class AccueilEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         if (Moteur.guidage != null) ligne("Reprendre le guidage", Moteur.etat?.prochain?.nom.orEmpty(), R.drawable.ic_fleche) { screenManager.push(GuidageEcran(carContext, carte)) }
         if (r.electrique) {
             ligne("Bornes rapides autour de moi", "Disponibilité en direct", R.drawable.ic_eclair) { screenManager.push(BornesEcran(carContext, carte, false)) }
-            ligne("Batterie : ${Modeles.pct(Moteur.soc)}", if (Moteur.socVoiture) "Donnée par la voiture" else "Toucher pour régler", R.drawable.ic_batterie) { if (!Moteur.socVoiture) screenManager.push(BatterieEcran(carContext, carte)) }
+            ligne("Batterie : ${Modeles.pct(Moteur.soc)}", if (Moteur.socVoiture) "Donnée par la voiture" else "Toucher pour régler", R.drawable.ic_batterie) { screenManager.push(BatterieEcran(carContext, carte)) }
         }
         r.favoris.forEach { f -> ligne(f.lieu.nom, f.lieu.detail, when (f.genre) { "home" -> R.drawable.ic_maison; "work" -> R.drawable.ic_travail; else -> R.drawable.ic_etoile }) { ouvrir(f.lieu) } }
         r.trajets.forEach { t -> ligne(t.titre, "Trajet enregistré" + if (r.electrique && t.recharges.isNotEmpty()) " · ${t.recharges.size} recharge${if (t.recharges.size > 1) "s" else ""}" else "", R.drawable.ic_trajet) { ouvrir(t) } }
@@ -96,7 +96,8 @@ class AccueilEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         val l = ItemList.Builder().setNoItemsMessage("Ouvrez LaWatture sur le téléphone pour enregistrer vos favoris.")
         lignes.take(limiteListe).forEach { l.addItem(it) }
         return liste("LaWatture", false, ActionStrip.Builder().addAction(Action.Builder().setTitle("Rechercher").setIcon(icone(R.drawable.ic_recherche))
-            .setOnClickListener { screenManager.push(RechercheEcran(carContext, carte, "")) }.build()).build(), l.build())
+            .setOnClickListener { screenManager.push(RechercheEcran(carContext, carte, "")) }.build())
+            .addAction(bouton(R.drawable.ic_affichage) { screenManager.push(AffichageEcran(carContext, carte)) }).build(), l.build())
     }
     /** Trajet préparé sur le téléphone : départ de la position actuelle, mêmes étapes et points de passage, recharges replacées dans l'ordre. */
     private fun ouvrir(t: TrajetEnregistre) {
@@ -229,9 +230,8 @@ class BornesEcran(car: CarContext, carte: EcranCarte, private val trajet: Boolea
         val l = ItemList.Builder().setNoItemsMessage("Aucune borne rapide trouvée."); val ici = Moteur.guidage?.s ?: 0.0
         b.forEach { x -> val q = x.borne; val libres = q.libres
             val dispo = if (libres == null) "${q.points} points" else "$libres/${maxOf(q.points, q.suivis)} libres"
-            val soc = if (trajet) " · ${Modeles.pct(Moteur.socA(x.d, x.hors))} à l'arrivée" else ""
-            l.addItem(Row.Builder().setTitle(q.titre).addText(avecDistance(if (trajet) x.d - ici else x.d, "· ${Phrases.rond(q.kw)} kW · $dispo"))
-                .addText((q.adresse.ifEmpty { q.reseaux.joinToString(" · ") }) + soc)
+            l.addItem(Row.Builder().setTitle(q.titre).addText(avecDistance(if (trajet) x.d - ici else x.d, (if (trajet) "· ${x.detour} " else "") + "· ${Phrases.rond(q.kw)} kW"))
+                .addText(if (trajet) "${Modeles.pct(Moteur.socA(x.d, x.hors))} à l'arrivée · $dispo" else dispo + q.adresse.ifEmpty { q.reseaux.joinToString(" · ") }.let { if (it.isEmpty()) "" else " · $it" })
                 .setImage(icone(R.drawable.ic_eclair, when (q.etat) { "free" -> CarColor.GREEN; "busy" -> CarColor.RED; else -> CarColor.DEFAULT }), Row.IMAGE_TYPE_ICON)
                 .setOnClickListener { choisir(x) }.build()) }
         return liste(titre, true, null, l.build())
@@ -256,7 +256,11 @@ class ArretsEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         val l = ItemList.Builder().setNoItemsMessage("Aucun arrêt.")
         if (elec) l.addItem(Row.Builder().setTitle("Ajouter une recharge").setImage(icone(R.drawable.ic_plus, CarColor.DEFAULT), Row.IMAGE_TYPE_ICON).setBrowsable(true)
             .setOnClickListener { screenManager.push(BornesEcran(carContext, carte, true)) }.build())
-        plan.etapes.take(limiteListe - if (elec) 1 else 0).forEach { p -> val a = p.arret
+        if (elec) l.addItem(Row.Builder().setTitle("Batterie actuelle").addText(Modeles.pct(Moteur.soc) + if (Moteur.socVoiture) " · donnée par la voiture" else " · toucher pour régler").setImage(icone(R.drawable.ic_batterie, CarColor.DEFAULT), Row.IMAGE_TYPE_ICON)
+            .setBrowsable(true).setOnClickListener { screenManager.push(BatterieEcran(carContext, carte)) }.build())
+        // liste trop longue pour la voiture : les premiers arrêts, et toujours l'arrivée
+        val place = limiteListe - if (elec) 2 else 0
+        (if (plan.etapes.size <= place) plan.etapes else plan.etapes.take(place - 1) + plan.etapes.last()).forEach { p -> val a = p.arret
             val b = Row.Builder().setTitle(a.nom.ifBlank { "Étape" }).addText(avecDistance(p.d, "· ${heure(p.t)}"))
                 .setImage(icone(if (a.recharge) R.drawable.ic_eclair else R.drawable.ic_arrets, if (a.recharge) CarColor.GREEN else CarColor.DEFAULT), Row.IMAGE_TYPE_ICON)
             if (elec) b.addText(resume(p))
@@ -285,11 +289,24 @@ class ArretEcran(car: CarContext, carte: EcranCarte, private val arret: Arret) :
 }
 
 class BatterieEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
-    @Suppress("DEPRECATION")
     override fun onGetTemplate(): Template {
-        fun pas(d: Int) = Action.Builder().setTitle(if (d > 0) "+ 5 %" else "− 5 %").setOnClickListener { Moteur.fixerBatterie(Phrases.rond(Moteur.soc / 5) * 5.0 + d); invalidate() }.build()
-        return PaneTemplate.Builder(Pane.Builder().addRow(Row.Builder().setTitle("Niveau actuel").addText(Modeles.pct(Moteur.soc)).build()).addAction(pas(-5)).addAction(pas(5)).build())
-            .setTitle("Batterie").setHeaderAction(Action.BACK).build()
+        val l = ItemList.Builder().addItem(Row.Builder().setTitle("Niveau actuel").addText(Modeles.pct(Moteur.soc) + if (Moteur.socVoiture) " · donné par la voiture" else "").build())
+        if (!Moteur.socVoiture) for (d in listOf(5, -5, 1, -1)) l.addItem(Row.Builder().setTitle((if (d > 0) "+ $d" else "− ${-d}") + " %").setImage(icone(if (d > 0) R.drawable.ic_plus else R.drawable.ic_moins, CarColor.DEFAULT), Row.IMAGE_TYPE_ICON)
+            .setOnClickListener { Moteur.fixerBatterie(Phrases.rond(Moteur.soc).toDouble() + d); invalidate() }.build())
+        return liste("Batterie", true, null, l.build())
+    }
+}
+
+/** Fond de carte, jour ou nuit, bornes sur la carte. Le combiné garde le fond choisi, toujours en version nuit. */
+class AffichageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
+    override fun onGetTemplate(): Template {
+        val l = ItemList.Builder()
+        fun choix(titre: String, valeurs: List<Pair<String, String>>, actuel: String, f: (String) -> Unit) { val k = valeurs.indexOfFirst { it.first == actuel }
+            l.addItem(Row.Builder().setTitle(titre).addText(valeurs.getOrElse(k) { valeurs[0] }.second + " · toucher pour changer").setOnClickListener { f(valeurs[(k + 1) % valeurs.size].first); invalidate() }.build()) }
+        choix("Fond de carte", listOf("" to "Standard", "-carto" to "Carto", "liberty" to "Liberty"), Moteur.fondCarte) { Moteur.fondCarte = it }
+        choix("Mode", listOf("auto" to "Auto", "day" to "Jour", "night" to "Nuit"), Moteur.theme) { Moteur.theme = it }
+        if (Moteur.reglages.electrique) choix("Bornes rapides sur la carte", listOf("oui" to "Affichées", "non" to "Masquées"), if (Moteur.bornesSurCarte) "oui" else "non") { Moteur.bornesSurCarte = it == "oui" }
+        return liste("Affichage", true, null, l.build())
     }
 }
 

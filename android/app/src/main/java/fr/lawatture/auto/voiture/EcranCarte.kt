@@ -80,12 +80,14 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
 
     /* ----- application → page ----- */
     fun js(code: String) { if (pret) page?.evaluateJavascript("$code;", null) }
-    private fun toutEnvoyer() { theme(); zone(); carteChange(); Moteur.derniere?.let(::position) }
+    private fun toutEnvoyer() { theme(); zone(); carteChange(); bornesChange(); Moteur.derniere?.let(::position) }
     fun theme() {
-        val r = Moteur.reglages
-        val nuit = when (r.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
-        js("LW.theme($nuit,${JSONObject.quote(r.fond)})")
+        val nuit = when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
+        js("LW.theme($nuit,${JSONObject.quote(Moteur.fondCarte)})")
     }
+    override fun styleChange() = theme()
+    override fun bornesChange() { if (!combine) js("LW.semis(${bornes(Moteur.bornesFond)})") }
+    private fun bornes(l: List<fr.lawatture.auto.coeur.Borne>) = JSONArray(l.map { JSONObject().put("lon", it.lon).put("lat", it.lat).put("e", it.etat) })
     private fun zone() { val c = surface ?: return; val r = visible ?: return
         if (!r.isEmpty) js("LW.zone(${r.left},${r.top},${c.width - r.right},${c.height - r.bottom})") }
 
@@ -104,7 +106,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         }
         if (traceEnvoye != null) { traceEnvoye = null; js("LW.fin()") }
         if (combine) return
-        js("LW.bornes(${JSONArray(Moteur.bornesAffichees.map { JSONObject().put("lon", it.lon).put("lat", it.lat).put("e", it.etat) })})")
+        js("LW.bornes(${bornes(Moteur.bornesAffichees)})")
         js("LW.variantes(${JSONArray(Moteur.variantes.mapIndexed { i, v -> JSONObject().put("c", coords(v.chemin.coords)).put("choisi", i == Moteur.choisie).put("arrets", arrets(Moteur.arretsApercu)) })})")
     }
     private fun coords(l: List<fr.lawatture.auto.coeur.LL>) = JSONArray(l.map { JSONArray(listOf(it.lon, it.lat)) })

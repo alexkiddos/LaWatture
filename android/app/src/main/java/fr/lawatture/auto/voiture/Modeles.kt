@@ -69,7 +69,9 @@ object Modeles {
         val b = estime(e.arriveeD, e.arriveeT + Moteur.chargeRestante())
         if (Moteur.reglages.electrique && niveau >= 5) {
             val p = Moteur.socA(e.s + e.arriveeD)
-            b.setTripText(CarText.create(pct(p) + " à l'arrivée"))
+            // prochaine recharge d'abord ; la voiture prend la version courte si la place manque
+            val borne = Moteur.plan?.etapes?.firstOrNull { it.arret.recharge }; val court = pct(p) + " à l'arrivée"
+            b.setTripText(if (borne == null) CarText.create(court) else CarText.Builder("${pct(borne.soc)} à la borne · $court").addVariant(court).build())
             if (p < 5) b.setRemainingDistanceColor(CarColor.RED)
         }
         return b.build()

@@ -35,6 +35,10 @@ object Moteur {
         /** Autre tracé suivi, variantes ou bornes : la carte doit tout redessiner. */
         fun carteChange() {}
         fun evenement(type: String, arret: Arret?) {}
+        /** Fond de carte ou mode jour / nuit. */
+        fun styleChange() {}
+        /** Bornes semées sur la carte. */
+        fun bornesChange() {}
     }
 
     private lateinit var ctx: Context
@@ -67,6 +71,7 @@ object Moteur {
     fun abonner(e: Ecouteur) { ecouteurs += e }
     fun desabonner(e: Ecouteur) { ecouteurs -= e }
     private fun prevenir(f: (Ecouteur) -> Unit) = ecouteurs.toList().forEach(f)
+    private fun traceChange() { prevenir { it.carteChange() }; if (fondTrace !== traceFond()) actualiserFond() }
 
     /** Travail hors du fil principal ; le résultat revient sur le fil principal. */
     fun <T> fond(travail: () -> T, suite: (Result<T>) -> Unit) { executeur.execute { val r = runCatching(travail); main.post { suite(r) } } }
@@ -76,12 +81,21 @@ object Moteur {
     /** Réglages de l'appli web recopiés depuis le téléphone : favoris, trajets enregistrés, véhicule, options. */
     fun synchroniser(json: String) {
         if (json == prefs.getString(CLE_WEB, null)) return
-        val avant = reglages.batterie; val voixAvant = reglages.voix
+        val avant = reglages.batterie; val voixAvant = reglages.voix; val themeAvant = reglages.theme; val fondAvant = reglages.fond
         prefs.edit().putString(CLE_WEB, json).apply(); reglages = Reglages(json)
         if (reglages.batterie != avant) prefs.edit().remove("batterie").apply()      // réglée sur le téléphone : elle l'emporte
+        if (reglages.theme != themeAvant) prefs.edit().remove("theme").apply()
+        if (reglages.fond != fondAvant) prefs.edit().remove("fond").apply()
         if (reglages.voix != voixAvant) { voix.mode = reglages.voix; prefs.edit().remove("voix").apply() }
-        prevenir { it.etatChange() }
+        prevenir { it.styleChange(); it.etatChange() }; actualiserFond()
     }
+    /** Affichage de la carte : réglé dans la voiture, sinon comme sur le téléphone. Changé sur le téléphone, c'est lui qui l'emporte. */
+    var theme: String get() = prefs.getString("theme", null) ?: reglages.theme
+        set(v) { prefs.edit().putString("theme", v).apply(); prevenir { it.styleChange() } }
+    var fondCarte: String get() = prefs.getString("fond", null) ?: reglages.fond
+        set(v) { prefs.edit().putString("fond", v).apply(); prevenir { it.styleChange() } }
+    var bornesSurCarte: Boolean get() = prefs.getBoolean("bornes", true)
+        set(v) { prefs.edit().putBoolean("bornes", v).apply(); actualiserFond() }
     fun voixSuivante(): String { voix.mode = when (voix.mode) { "tout" -> "alertes"; "alertes" -> "muet"; else -> "tout" }
         prefs.edit().putString("voix", voix.mode).apply(); prevenir { it.etatChange() }; return voix.mode }
 
@@ -91,6 +105,8 @@ object Moteur {
     private var cumul = DoubleArray(0)
     private var socRef = -1.0
     private var sRef = 0.0
+    /** Niveau saisi pendant la recharge : il remplace le niveau visé au moment de repartir. */
+    private var regleeALaBorne = false
     /** Vrai quand la voiture donne elle-même son niveau. */
     var socVoiture = false; private set
     val soc: Double get() {
@@ -100,6 +116,7 @@ object Moteur {
     }
     fun fixerBatterie(v: Double, voiture: Boolean = false) {
         if (socVoiture && !voiture) return
+        if (!voiture && guidage?.aLaBorne != null) regleeALaBorne = true
         socVoiture = voiture; socRef = v.coerceIn(0.0, 100.0); sRef = guidage?.s ?: 0.0
         if (!voiture) prefs.edit().putFloat("batterie", socRef.toFloat()).apply()
         prevenir { it.etatChange() }
@@ -159,6 +176,7 @@ object Moteur {
         val g = guidage
         if (g != null) etat = g.position(f)
         prevenir { it.position(f) }
+        if (fondPerime(f)) actualiserFond()
         if (g != null) prevenir { it.etatChange() }
     }
 
@@ -177,11 +195,11 @@ object Moteur {
         fond({ api.variantes(pts, o) }) { r ->
             if (n != apercuN) return@fond
             calcul = false; variantes = r.getOrNull().orEmpty(); erreurApercu = r.exceptionOrNull()?.let { it.message ?: "Calcul impossible" }
-            prevenir { it.carteChange() }
+            traceChange()
         }
     }
-    fun choisir(k: Int) { if (k in variantes.indices && k != choisie) { choisie = k; prevenir { it.carteChange() } } }
-    fun oublierApercu() { apercuN++; calcul = false; variantes = emptyList(); arretsApercu = emptyList(); passagesApercu = emptyList(); erreurApercu = null; bornesAffichees = emptyList(); prevenir { it.carteChange() } }
+    fun choisir(k: Int) { if (k in variantes.indices && k != choisie) { choisie = k; traceChange() } }
+    fun oublierApercu() { apercuN++; calcul = false; variantes = emptyList(); arretsApercu = emptyList(); passagesApercu = emptyList(); erreurApercu = null; bornesAffichees = emptyList(); traceChange() }
     fun montrerBornes(b: List<Borne>) { bornesAffichees = b; prevenir { it.carteChange() } }
     /** Tracé d'une variante, arrêts recalés dessus : chacun au point le plus proche, dans l'ordre (utile avec des points de passage). */
     fun traceDe(v: Variante) = v.chemin.let { c -> Trace(Chemin(c.coords, c.distance, c.temps, c.consignes, emptyList(), c.details), arretsApercu) }
@@ -193,12 +211,13 @@ object Moteur {
         variantes = emptyList(); bornesAffichees = emptyList(); apercu = false
         guidage = g; suivre(g, s); etat = g.demarrer()
         ecouter(); Trajet.debut()
-        prevenir { it.carteChange(); it.etatChange() }
+        traceChange(); prevenir { it.etatChange() }
         derniere?.let { if (simulation == null) etat = g.position(it) }
     }
     private fun suivre(g: Guidage, s: Double) { val e = reglages.energie; energie = e; cumul = e.cumul(g.trace); socRef = s; sRef = g.s }
     private fun evenement(type: String, a: Arret?) {
-        if (type == "depart" && a != null && !socVoiture) { socRef = max(soc, a.socVise.toDouble()); sRef = guidage?.s ?: 0.0 }
+        if (type == "stop") regleeALaBorne = false
+        if (type == "depart" && a != null && !socVoiture && !regleeALaBorne) { socRef = max(soc, a.socVise.toDouble()); sRef = guidage?.s ?: 0.0 }
         prevenir { it.evenement(type, a) }
     }
     fun arreter() {
@@ -207,7 +226,7 @@ object Moteur {
         guidage = null; etat = null; energie = null; socRef = s; sRef = 0.0; calcul = false; requete++; apercu = false
         if (!socVoiture) prefs.edit().putFloat("batterie", s.toFloat()).apply()
         voix.taire(); Trajet.fin(); libererPosition()
-        prevenir { it.carteChange(); it.etatChange() }
+        traceChange(); prevenir { it.etatChange() }
     }
     fun basculerApercu() { apercu = !apercu; prevenir { it.carteChange(); it.etatChange() } }
 
@@ -218,7 +237,7 @@ object Moteur {
         fond({ travail(g, f) }) { r ->
             if (n != requete || guidage !== g) return@fond
             calcul = false
-            r.onSuccess { val s = soc; g.reprendre(it); suivre(g, s); derniere?.let { p -> etat = g.position(p) }; prevenir { e -> e.carteChange() } }
+            r.onSuccess { val s = soc; g.reprendre(it); suivre(g, s); derniere?.let { p -> etat = g.position(p) }; traceChange() }
             prevenir { it.etatChange() }; fini(r.exceptionOrNull()?.let { it.message ?: "Calcul impossible" })
         }
     }
@@ -281,11 +300,31 @@ object Moteur {
     fun bornesAutour(max: Int, fini: (Result<List<BorneTrajet>>) -> Unit) { val p = derniere?.ll ?: return fini(Result.failure(IllegalStateException("Position inconnue")))
         fond({ Bornes.autour(chargerBornes(), p, true, max).also { l -> nommer(l.map { it.first }) }.map { BorneTrajet(it.first, it.second, 0.0) } }, fini) }
     /** Bornes rapides à venir (3 km du tracé au plus) : les plus puissantes et les plus proches du tracé, dans l'ordre du trajet. */
-    fun bornesSurTrajet(max: Int, fini: (Result<List<BorneTrajet>>) -> Unit) { val q0 = plan ?: return fini(Result.failure(IllegalStateException("Trajet indisponible"))); val r = q0.trace; val s = q0.s
-        fond({ val l = Bornes.surTrajet(chargerBornes(), r, s + 450, r.total, 3000.0).filter { it.borne.etat != "busy" }
+    fun bornesSurTrajet(max: Int, fini: (Result<List<BorneTrajet>>) -> Unit) { val q0 = plan ?: return fini(Result.failure(IllegalStateException("Trajet indisponible"))); val r = q0.trace; val s = q0.s; val non = reglages.bornesEcartees
+        fond({ val l = Bornes.surTrajet(chargerBornes(), r, s + 450, r.total, 3000.0).filter { it.borne.etat != "busy" && it.borne.cle !in non }
             val bloc = max(5000.0, (r.total - s) / max)
             l.groupBy { (it.d / bloc).toInt() }.values.map { q -> q.maxBy { b -> min(b.borne.kw, 200.0) + (if (b.borne.etat == "free") 60 else 0) - b.hors / 30 } }
                 .sortedBy { it.d }.take(max).also { q -> nommer(q.map { it.borne }) } }, fini) }
+
+    /** Bornes rapides montrées sur la carte centrale : le long du tracé choisi ou suivi, sinon autour de la voiture. */
+    var bornesFond: List<Borne> = emptyList(); private set
+    private var fondN = 0
+    private var fondLe = 0L
+    private var fondOu: LL? = null
+    private var fondTrace: Any? = null
+    private fun traceFond(): Any? = guidage?.trace ?: variantes.getOrNull(choisie)
+    private fun fondPerime(f: Position) = reglages.electrique && bornesSurCarte && (SystemClock.elapsedRealtime() - fondLe > 180_000 || fondTrace !== traceFond() ||
+        traceFond() == null && fondOu.let { it == null || Geo.dist(it, f.ll) > 5000 })
+    fun actualiserFond() {
+        val n = ++fondN; fondLe = SystemClock.elapsedRealtime(); fondTrace = traceFond(); fondOu = derniere?.ll
+        val p = derniere?.ll
+        if (!reglages.electrique || !bornesSurCarte || p == null) { bornesFond = emptyList(); return prevenir { it.bornesChange() } }
+        val r = guidage?.trace ?: variantes.getOrNull(choisie)?.let(::traceDe); val s = guidage?.s ?: 0.0; val non = reglages.bornesEcartees
+        fond({ val l = chargerBornes(); (if (r != null) Bornes.surTrajet(l, r, s, r.total, 3000.0).map { it.borne } else Bornes.autour(l, p, true, 150).map { it.first }).filter { it.cle !in non } }) { x ->
+            if (n != fondN) return@fond
+            x.onSuccess { bornesFond = it; prevenir { e -> e.bornesChange() } }       // sans réseau : on garde les bornes déjà affichées
+        }
+    }
 
     /* ----------------------------- Simulation ----------------------------- */
     // demandée par l'hôte (onAutoDriveEnabled) pour les essais sans rouler, notamment la vérification par Google

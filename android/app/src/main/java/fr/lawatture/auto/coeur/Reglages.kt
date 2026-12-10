@@ -15,6 +15,8 @@ class Reglages(json: String?) {
     private fun nombre(k: String, d: Double) = brut(k)?.toDoubleOrNull() ?: d
     private fun texte(k: String, d: String) = brut(k)?.trim('"') ?: d
 
+    /** Bornes écartées sur le téléphone (« Ne plus proposer »). */
+    val bornesEcartees: Set<String> = brut("chBan")?.let { runCatching { JSONArray(it) }.getOrNull() }?.let { a -> (0 until a.length()).map { a.optString(it, "") }.toSet() } ?: emptySet()
     val electrique = texte("mode", "nav") != "nav"
     val theme = texte("theme", "auto")
     val fond = texte("variant", "")

@@ -78,6 +78,13 @@ class PariteTest {
         assertEquals(52.0, Reglages(null).vehicule.kwh, 0.0); assertFalse(Reglages("{").electrique)
     }
 
+    /** Détour et bornes écartées : mêmes règles que js/app.js. */
+    @Test fun detours() {
+        val b = Borne(0, 2.35224, 48.0, 150.0, 4, listOf("X")); fun t(m: Double) = BorneTrajet(b, 0.0, m).detour
+        assertEquals("sur le trajet", t(299.0)); assertEquals("détour +1 min", t(300.0)); assertEquals("détour +4 min", t(1500.0)); assertEquals("détour +8 min", t(3000.0))
+        assertEquals("2.3522,48.0000", b.cle); assertTrue(b.cle in Reglages("{\"ve:chBan\":\"[\\\"2.3522,48.0000\\\"]\"}").bornesEcartees)
+    }
+
     @Test fun bornesSurLeTrajet() {
         val c = List(200) { LL(2.0 + it * .01, 48.0) }; val r = Trace(Chemin(c, 0.0, 1.0, emptyList(), emptyList(), emptyMap()), listOf(Arret("B", c.last().lon, c.last().lat, final = true)))
         fun b(id: Int, lon: Double, lat: Double, kw: Double = 150.0) = Borne(id, lon, lat, kw, 4, listOf("X"))

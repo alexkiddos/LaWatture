@@ -20,8 +20,15 @@ l'écran central. La voiture décide seule quand le combiné affiche la carte.
 ## Arrêts et recharges
 
 Bouton liste, avant le départ et pendant le guidage : heure, batterie à l'arrivée et au départ, durée de chaque recharge.
-« Ajouter une recharge » propose les bornes rapides du trajet ; toucher un arrêt permet de changer le niveau visé (± 5 %)
+« Batterie actuelle » se règle au même endroit. « Ajouter une recharge » propose les bornes rapides du trajet, avec
+distance restante, détour estimé, batterie à l'arrivée et disponibilité ; toucher un arrêt permet de changer le niveau visé (± 5 %)
 ou de le retirer. Le trajet est alors recalculé ; changer le niveau visé ne demande aucun calcul d'itinéraire.
+
+## Affichage de la carte
+
+L'écran « Affichage » de l'accueil choisit le fond (Standard, Carto, Liberty), le mode (Auto, Jour, Nuit) et l'affichage
+des bornes. Sans réglage dans la voiture, celui du téléphone s'applique. Les bornes rapides apparaissent le long du tracé
+(3 km au plus), sinon autour de la voiture, sur l'écran central seulement. Le combiné reste toujours en version nuit.
 
 ## Installer
 
@@ -70,6 +77,6 @@ et `PariteTest` exige les mêmes du moteur Kotlin, à chaque compilation.
 ## Différences avec le site
 
 - Une borne ajoutée pendant le guidage devient une étape du trajet, recalculé en entier ; pas de détour en pointillé.
-- La liste « Bornes sur le trajet » ne tient pas compte des filtres de réseau.
+- La liste « Bornes sur le trajet » ne tient pas compte des filtres ni des réseaux préférés, seulement des bornes écartées.
 - Pas d'ajout automatique des recharges, de prix des péages ni de calibrage de la consommation : à préparer sur le téléphone.
 - Un guidage interrompu par l'arrêt de l'application n'est pas repris.
