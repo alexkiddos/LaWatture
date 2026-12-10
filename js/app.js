@@ -2,6 +2,9 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  // écrit seulement si le contenu change (comparé au dernier texte écrit : innerHTML réécrit les espaces insécables) ; sinon
+  // un élément redessiné à chaque position pouvait perdre un toucher. Seul moyen d'écrire dans les éléments concernés.
+  const setHtml = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
   const store = {
     get(k, d) { try { const v = localStorage.getItem('ve:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('ve:' + k, JSON.stringify(v)); } catch {} },
@@ -3028,7 +3031,7 @@
   }
   const repHead = rep => `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span>${rep.missed
     ? `Sortie manquée pour <b>${esc(rep.name)}</b> : bornes à venir, dans l'ordre du trajet. Touchez « + » pour la remplacer ; fermer : continuer sans recharge.`
-    : `Remplace <b>${esc(rep.name)}</b> : bornes dans l'ordre du trajet, la recharge prévue est en surbrillance. Touchez « + » pour la remplacer ; fermer garde la recharge actuelle.`}</span></div>`;
+    : `Remplace <b>${esc(rep.name)}</b> : bornes dans l'ordre du trajet, la recharge prévue est en surbrillance. Touchez « + » pour la remplacer ; fermer garde la recharge actuelle.${rep.nav ? ' Batterie affichée : à l\'arrivée à chaque borne, sans cette recharge.' : ''}`}</span></div>`;
   // borne ajoutée comme étape, au meilleur endroit du trajet (le trajet planifié est recalculé)
   function addChargerStop(s) {
     const rep = chMode?.replace;
@@ -3490,8 +3493,17 @@
   // consommation : profil du véhicule (fiche « Véhicule », ve:car) ; hors guidage, le niveau réglé est la batterie au départ
   // guidage : nav.used = % consommés depuis le départ (vitesse de chaque tronçon parcouru) ; nav.bat = dernier niveau réglé
   const socNow = () => !nav ? socStart : Math.max(0, Math.min(100, nav.bat.soc - (nav.used - nav.bat.used)));
-  // prévision à d mètres devant (sur le tracé suivi), plus m mètres de détour : peut être négative (autonomie insuffisante)
-  const socAt = (d, m = 0) => { const s = nav?.st?.s || 0; return socNow() - (nav ? pctR(nav.S.R, s, s + d) : 0) - pctOff(m); };
+  // guidage : prévision à d mètres devant (sur le tracé suivi), plus m mètres de détour, recharges prévues avant ce point
+  // comprises (même calcul que navWalk, pour les arrêts) : peut être négative (autonomie insuffisante)
+  // skip : recharge à ne pas compter (celle que l'on cherche à remplacer)
+  const socAt = (d, m = 0, skip = null) => {
+    const s = nav.st?.s || 0, stops = nav.st?.stops || []; let k = -1;
+    if (isEV()) stops.forEach((q, j) => { if (q.charge && (skip == null || q.sid !== skip) && q.inD < d - 1) k = j; });
+    const a = k < 0 ? socNow() : Math.max(navSocAt(stops, k, skip), stops[k].charge.socB), d0 = k < 0 ? 0 : stops[k].inD;
+    return a - pctR(nav.S.R, s + d0, s + d) - pctOff(m);
+  };
+  // recharge prévue, en arrivant avec a % : niveau au départ (jamais sous celui de l'arrivée) et durée
+  const navChg = (a, c) => ({ b: Math.max(Math.round(a), c.socB), min: c.socB > a ? chargeMin(a, c.socB, c.kw) : 0 });
   const BAT_SVG = p => `<svg viewBox="0 0 26 14" aria-hidden="true"><rect x="1" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="23" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="3.5" y="3.5" width="${Math.max(1, 15 * p / 100).toFixed(1)}" height="7" rx="1.2" fill="currentColor"/></svg>`;
   const batHtml = (p, pill = false) => !isEV() ? '' : pill ? `${BAT_SVG(p)}${Math.round(p)} %` : `<span class="nv-batv${p < 10 ? ' low' : ''}">${BAT_SVG(p)}${pct(p)}</span>`;
   // quiet : réglage automatique (recharge atteinte) : pas de nouvelle planification
@@ -3504,7 +3516,7 @@
       clearTimeout(calT); if (auto) nav.calA = null; else calT = setTimeout(calCheck, 4000);
     }
     renderSoc();
-    if (nav) { $('#nvBat').innerHTML = batHtml(socNow(), true); if (nav.at) { renderBanner(); chkHint(); } renderNavSheet(); if (!$('#sheetNavStops').classList.contains('hidden')) renderNavStops(); }
+    navRefresh();
     if (!quiet) evChanged();
   }
   let calT = 0;
@@ -3523,12 +3535,11 @@
     renderVehSum();
     if (after !== before) { toast(`Conso de référence : ${before} → ${after} Wh/km`); evChanged(); }
   }
-  function renderSoc() {
+  function renderSoc() { if (!nav) renderSum(); socBars(); if (nav) renderUp(true); }
+  function socBars() {
     const p = Math.round(socNow());
-    if (!nav) renderSum();
     $$('.nv-soc').forEach(t => { t.querySelector('i').style.width = p + '%'; t.querySelector('b').textContent = p + ' %'; t.setAttribute('aria-valuenow', p); });
     $$('[data-soc="5"]').forEach(b => { b.disabled = p >= 100; }); $$('[data-soc="-5"]').forEach(b => { b.disabled = p <= 0; });
-    if (nav) renderUp(true);
   }
   $('#btnNavBatX').addEventListener('click', closeOv);
   document.addEventListener('click', e => { const b = e.target.closest('[data-soc]'); if (b) setSoc(socNow() + +b.dataset.soc); });
@@ -3551,7 +3562,7 @@
     // retour dans l'appli : grand saut en avant (kilomètres roulés sans l'appli) compté dans la batterie, puis niveau demandé
     else if (prev && nav.back && st.s - prev.s >= 5000) { nav.odo += st.s - prev.s; nav.used += pctR(nav.S.R, prev.s, st.s); awayJump(st.s - prev.s); }
     if (!nvIn.classList.contains('swap')) renderBanner();
-    renderNavSheet();
+    renderNavSheet(); navSheets();
     if (nav.view !== 'follow') {
       // en roulant, une manœuvre passe sous 500 m (ou une nouvelle arrive déjà sous 500 m) : retour au suivi
       const near = st.x && !st.arrived && st.v > 3 && st.dist < OV_TURN && (!prev || prev.x !== st.x || prev.dist >= OV_TURN);
@@ -3561,9 +3572,31 @@
     navChgTick();
     if (st.off > 25 && !st.arrived && !nav.at) checkMissed();        // recharges (VE) et arrêts en détour (tous modes)
   }
+  // Trajet, batterie ou réglage modifié pendant le guidage : tout ce qui montre une prévision est redessiné ensemble.
+  // Toute modification passe par ici (navApplyDets, setSoc, evChanged, recalcul, retour au tracé).
+  function navRefresh() {
+    if (!nav?.st) return;
+    renderBanner(); renderNavSheet(); navSheets(true);
+    if (current === 'chargers' && chMode?.route) renderCards();
+  }
+  // fiches ouvertes par-dessus le guidage : tenues à jour à chaque position (listes : toutes les 4 s, ou dès qu'un arrêt change)
+  const ovOn = id => !$('#' + id).classList.contains('hidden');
+  function navSheets(force) {
+    const key = nav.st.stops.map(q => q.sid ?? q.name).join('|'), now = Date.now();
+    if (key !== nav.shKey) { nav.shKey = key; force = true; }
+    if (ovOn('sheetNavBat')) { socBars(); chkHint(); }
+    if (ovOn('sheetCharge') && chEd?.nav) navChargeFill();
+    if (!force && now - (nav.shAt || 0) < 4000) return;
+    nav.shAt = now;
+    renderUp(true);
+    if (ovOn('sheetNavStops')) renderNavStops();
+    if (current === 'chargers' && chMode?.route) navCardFigs();
+  }
   function renderBanner() {
     const st = nav?.st; if (!st) return;
-    const A = nav.at, Q = !A && nav.passed ? nav.passed : null, M = nav.miss && !A && !Q ? nav.miss : null;
+    const A = nav.at, Q = !A && nav.passed ? nav.passed : null; let M = nav.miss && !A && !Q ? nav.miss : null;
+    // sortie manquée : prévision du moment ; la question disparaît si la batterie suffit de nouveau (borne ajoutée, niveau réglé)
+    if (M) { const E = missEval(); if (!E || E.ok) M = nav.miss = null; else M = { ...M, soc: E.soc, next: E.q.name }; }
     nvBan.classList.toggle('grey', !A && !M && (!!st.rerouting || !!st.lost)); nvBan.classList.toggle('ok', !!st.arrived);
     nvBan.classList.toggle('chg', !!A || !!Q); nvBan.classList.toggle('miss', !!M);
     let h;
@@ -3613,7 +3646,7 @@
         <div class="nv-txt"><div class="nv-dist">${GD.fmtDist(st.dist)}</div>
         <div class="nv-road">${ref ? `<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div></div>`;
     } else h = '';
-    if (nvIn.innerHTML !== h) nvIn.innerHTML = h;
+    setHtml(nvIn, h);
     const kmh = Math.round(st.v * 3.6);
     $('#nvV').textContent = kmh;
     const lim = st.lost ? 0 : st.limit;                 // hors du tracé : la limitation du tracé ne vaut pas ici
@@ -3627,7 +3660,7 @@
       $('#nvThenRoad').textContent = a.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : [ref, r.name].filter(Boolean).join(' · ') || GD.phrase(a).replace(/^./, c => c.toUpperCase());
       $('#nvThenD').textContent = 'à ' + GD.fmtDist(Math.max(0, a.d - st.x.d));
     }
-    $('#nvBat').innerHTML = batHtml(socNow(), true);
+    setHtml($('#nvBat'), batHtml(socNow(), true));
     $('#nvGps').hidden = !st.gpsWeak || st.arrived || !!nav.at;      // à la borne : à l'arrêt, sans importance
     $('#nvSpeed').hidden = !!st.arrived;
     $('#nvSimTag').hidden = !SIM || st.arrived;
@@ -3659,7 +3692,8 @@
     const now = Date.now(), dest = st.stops[st.stops.length - 1] || st.next || {};
     // aperçu du trajet complet : la tuile passe à l'arrivée (temps, heure, distance, batterie à l'arrivée)
     const toDest = nav.view === 'trip' && !st.arrived;
-    const nx = toDest ? dest : st.next || {}, T = toDest ? st.destT : st.nextT, Dd = toDest ? st.destD : st.nextD;
+    // (temps de charge compris, comme la ligne de l'arrivée du panneau déplié)
+    const last = st.stops.length - 1, nx = toDest ? dest : st.next || {}, T = toDest ? st.destT + navChargeMs(st.stops, last) / 1000 : st.nextT, Dd = toDest ? st.destD : st.nextD;
     nav.tile = nav.view;
     const big = $('#nvBig');
     big.className = 'nv-big' + (st.arrived ? ' ok' : st.rerouting ? ' grey' : '');
@@ -3668,7 +3702,7 @@
     $('#nvSub').textContent = st.arrived ? `à ${hhmm(now)}` : st.rerouting ? 'Recalcul en cours…' : `${hhmm(now + T * 1000)} · ${GD.fmtDist(Dd)}`;
     const num = nav.S.reached + 1;
     // comme ABRP : prochain arrêt et batterie prévue à son arrivée
-    $('#nvNext').innerHTML = st.arrived ? '' : `<svg class="i"${nx.charge ? ' style="color:var(--green)"' : ''}><use href="#i-${nx.final ? 'flag' : nx.charge ? 'bolt' : 'pin'}"/></svg><span>${esc(nx.name || '')}</span>${batHtml(socAt(Dd))}`;
+    $('#nvNext').innerHTML = st.arrived ? '' : `<svg class="i"${nx.charge ? ' style="color:var(--green)"' : ''}><use href="#i-${nx.final ? 'flag' : nx.charge ? 'bolt' : 'pin'}"/></svg><span>${esc(nx.name || '')}</span>${batHtml(last < 0 ? socNow() : navSocAt(st.stops, toDest ? last : 0))}`;
     const ab = !st.arrived && nx.charge && isEV() ? navAvailBox(nx.sid) : null, av = $('#nvAv');
     av.hidden = !ab;
     if (ab) { const c = 'nv-avb ' + ab.cls; if (av.className !== c) av.className = c; if (av.innerHTML !== ab.h) av.innerHTML = ab.h; }
@@ -3682,27 +3716,27 @@
     if (rest.length && !st.arrived) {
       if (mid.length) {
         // prochain arrêt (celui du temps affiché en grand), puis les autres
-        const q = mid[0], ch = q.charge && isEV(), a = navSocAt(rest, 0);
-        h += `<button class="nv-row" ${ch ? `data-nv-chg="${q.sid}"` : 'data-nv-stops'}><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${ch ? 'bolt' : 'pin'}"/></svg><div class="nm"><b>${esc(q.name)}</b><small>${batHtml(a)}${ch ? ` → ${q.charge.socB} % · ~${chargeMin(a, q.charge.socB, q.charge.kw)} min` : ''}${ch ? navAvail(q.sid) : ''}</small></div><span class="tm">${hhmm(now + q.inT * 1000)}</span></button>`;
+        const q = mid[0], ch = q.charge && isEV(), a = navSocAt(rest, 0), C = ch && navChg(a, q.charge);
+        h += `<button class="nv-row" ${ch ? `data-nv-chg="${q.sid}"` : 'data-nv-stops'}><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${ch ? 'bolt' : 'pin'}"/></svg><div class="nm"><b>${esc(q.name)}</b><small>${batHtml(a)}${ch ? ` → ${C.b} % · ~${C.min} min` : ''}${ch ? navAvail(q.sid) : ''}</small></div><span class="tm">${hhmm(now + q.inT * 1000)}</span></button>`;
         if (mid.length > 1) h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-pin"/></svg><div class="nm"><b>${mid.length - 1} autre${mid.length > 2 ? 's' : ''} arrêt${mid.length > 2 ? 's' : ''}</b></div><svg class="i sm"><use href="#i-down"/></svg></button>`;
       }
       h += `<button class="nv-row" data-nv-trip><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name)}</b><small>${batHtml(navSocAt(rest, rest.length - 1))}</small></div><span class="tm">${hhmm(now + dest.inT * 1000 + navChargeMs(rest, rest.length - 1))}</span></button>`;
     } else h = `<div class="nv-row"><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name || '')}</b><small>Arrivé à ${hhmm(now)}</small></div></div>`;
-    if ($('#nvCard').innerHTML !== h) $('#nvCard').innerHTML = h;
+    setHtml($('#nvCard'), h);
   }
   // feuille « Arrêts » : toutes les étapes restantes, durée et distance entre elles, retirer une étape
   function renderNavStops() {
     const st = nav?.st; if (!st) return;
     const now = Date.now(), num0 = nav.S.reached + 1;
-    $('#nvStops').innerHTML = st.stops.map((q, k) => {
+    setHtml($('#nvStops'), st.stops.map((q, k) => {
       const p = st.stops[k - 1], leg = k ? `<div class="nv-leg">${fmtDur((q.inT - p.inT) * 1000)} · ${GD.fmtDist(q.inD - p.inD)}</div>` : '';
-      const soc = navSocAt(st.stops, k), ch = q.charge && isEV();
-      const what = q.final ? 'Arrivée' : ch ? `Recharge jusqu'à ${q.charge.socB} % · ~${chargeMin(soc, q.charge.socB, q.charge.kw)} min` : 'Étape ' + (num0 + k);
+      const soc = navSocAt(st.stops, k), ch = q.charge && isEV(), C = ch && navChg(soc, q.charge);
+      const what = q.final ? 'Arrivée' : ch ? `Recharge jusqu'à ${C.b} % · ~${C.min} min` : 'Étape ' + (num0 + k);
       return leg + `<div class="nv-stop"><div class="t"><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${q.final ? 'flag' : ch ? 'bolt' : 'pin'}"/></svg><span>${esc(q.name)}</span><b>${hhmm(now + q.inT * 1000 + navChargeMs(st.stops, k))}</b></div>
         <small>${what} · dans ${GD.fmtDist(q.inD)}</small>
         <small>${batHtml(soc)}${ch ? navAvail(q.sid) : ''}</small>
         ${q.final ? '' : ch ? `<button class="x" data-nv-chdel="${q.sid}">Retirer la recharge</button>` : `<button class="x" data-nv-del="${k}">Retirer l'étape</button>`}</div>`;
-    }).join('');
+    }).join(''));
   }
   function setNavExpanded(on) {
     sheets.nav.classList.toggle('expanded', on); document.body.classList.toggle('nv-exp', on);
@@ -3793,7 +3827,7 @@
   $('#btnNavAddQ').addEventListener('click', () => { closeOv(); pickAddress('Ajouter un arrêt', x => { navAddStop(x); closeAll(); }, 'nav'); });
   $('#nvShare').addEventListener('click', async () => {
     const st = nav?.st; if (!st) return;
-    const dest = st.stops[st.stops.length - 1], at = hhmm(Date.now() + st.destT * 1000);
+    const dest = st.stops[st.stops.length - 1], at = hhmm(Date.now() + st.destT * 1000 + navChargeMs(st.stops, st.stops.length - 1));
     const text = `J'arrive à ${dest.name} vers ${at} (${GD.fmtDist(st.destD)} restants)`, url = `https://www.google.com/maps/search/?api=1&query=${dest.lat},${dest.lon}`;
     try { if (navigator.share) await navigator.share({ title: 'Mon arrivée', text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Copié'); } } catch {}
   });
@@ -3837,7 +3871,9 @@
     if (type === 'rerouted' && data?.path) {
       // recalcul complet (écart, étape ajoutée / retirée) : il passe par les bornes restantes, qui sont désormais sur la trace principale
       nav.base = { path: data.path, R: nav.S.R, stops: nav.S.R.stops.map(q => ({ ...q, bi: q.ci })) }; nav.dets = []; nav.join = null;
-      navLine(); navMarkers(); refreshTollTags(); if (nav.view !== 'follow') navOverview(nav.view); }
+      navLine(); navMarkers(); refreshTollTags();
+      // la session envoie sa nouvelle position juste après : affichages refaits avec elle
+      setTimeout(() => { if (!nav) return; navRefresh(); if (nav.view !== 'follow') navOverview(nav.view); navSave(); }, 0); }
     if (type === 'lost' || type === 'found') { renderBanner(); renderNavSheet(); }
     if (type === 'stop' && data.charge && isEV()) {
       // étape comptée alors qu'on est loin de la borne (positions reprises après une absence) : dépassée sans l'appli
@@ -3877,8 +3913,8 @@
   function evChanged(now = false) {
     clearTimeout(evT);
     evT = setTimeout(() => {
-      if (nav) { renderNavSheet(); navMarkers(); if (!$('#sheetNavStops').classList.contains('hidden')) renderNavStops(); }
-      else if (rt?.plan?.vars?.length && !rt.plan.busy) { renderPlan({ scroll: false }); setLines(rt.legs); placePoints(); updateRouteChargers(); }
+      if (nav) { navMarkers(); return navRefresh(); }
+      if (rt?.plan?.vars?.length && !rt.plan.busy) { renderPlan({ scroll: false }); setLines(rt.legs); placePoints(); updateRouteChargers(); }
       if (current === 'chargers' && chMode?.route) renderCards();
     }, now ? 0 : 400);
   }
@@ -4347,14 +4383,13 @@
   let chEd = null;
   function showCharge(t, sub, a, b, min) {
     $('#chgT').textContent = t; $('#chgS').textContent = sub; $('#chgS').hidden = !sub;
-    $('#chgBox').innerHTML = `<div><b>${pct(a)}</b><small>à l'arrivée</small></div><div class="chg-b"><span><button data-chgb="-5" aria-label="Moins 5 %" ${b <= 20 ? 'disabled' : ''}>−</button><b>${b} %</b><button data-chgb="5" aria-label="Plus 5 %" ${b >= 100 ? 'disabled' : ''}>+</button></span><small>au départ</small></div><div><b>${min} min</b><small>de charge</small></div>`;
-    openOv('sheetCharge');
+    setHtml($('#chgBox'), `<div><b>${pct(a)}</b><small>à l'arrivée</small></div><div class="chg-b"><span><button data-chgb="-5" aria-label="Moins 5 %" ${b <= 20 ? 'disabled' : ''}>−</button><b>${b} %</b><button data-chgb="5" aria-label="Plus 5 %" ${b >= 100 ? 'disabled' : ''}>+</button></span><small>au départ</small></div><div><b>${min} min</b><small>de charge</small></div>`);
   }
   function openCharge(c, again = false) {
     const x = schedule(curVar()).ch.find(q => q.c.s.id === c.s.id) || { socA: c.socA, socB: c.socB, min: c.min };
     if (!again && !c.s.site && !c.s.addr && stations.length) loadDetails([c.s])?.then(() => { if (chEd?.c === c) openCharge(c, true); });
     chEd = { c };
-    showCharge(c.s.net, [c.s.site, c.s.addr, c.s.kw ? c.s.kw + ' kW' : ''].filter(Boolean).join(' · '), x.socA, x.socB, x.min);
+    showCharge(c.s.net, [c.s.site, c.s.addr, c.s.kw ? c.s.kw + ' kW' : ''].filter(Boolean).join(' · '), x.socA, x.socB, x.min); openOv('sheetCharge');
     $('#chgBox').hidden = true; $('#chgPlan').hidden = false; renderChargeEd();
   }
   // trajet planifié : batterie à l'arrivée (préréglages : on ajuste la recharge précédente), recharge prévue
@@ -4397,13 +4432,18 @@
   $('#cpRange').addEventListener('input', e => { $('#cpTo').textContent = e.target.value + ' %'; });
   $('#cpPause').addEventListener('click', e => { const b = e.target.closest('[data-pause]'), id = chEd?.c?.s.id; if (!b || id == null) return; (rt.chPause ||= new Map()).set(id, +b.dataset.pause); chargeEdApply(); });
   function openNavCharge(sid) {
-    const st = nav?.st; if (!st) return;
-    const k = st.stops.findIndex(q => q.sid === sid); if (k < 0) return;
-    const q = st.stops[k], a = navSocAt(st.stops, k), s = byId.get(sid);
+    if (!nav?.st?.stops.some(q => q.sid === sid)) return;
     chEd = { sid, nav: true };
     $('#chgBox').hidden = false; $('#chgPlan').hidden = true;
+    navChargeFill(); openOv('sheetCharge');
+  }
+  // contenu de la fiche, refait aussi pendant qu'elle est ouverte ; la borne n'est plus un arrêt : fiche fermée
+  function navChargeFill() {
+    const st = nav.st, sid = chEd.sid, k = st.stops.findIndex(q => q.sid === sid);
+    if (k < 0) { chEd = null; return closeOv(); }
+    const q = st.stops[k], a = navSocAt(st.stops, k), s = byId.get(sid), C = navChg(a, q.charge);
     const x = s && avail(s) !== 'none' ? status[s.id] : null;
-    showCharge(q.name, [s?.site, s?.addr, q.charge.kw ? q.charge.kw + ' kW' : '', x ? `${x[0]}/${Math.max(s.stalls, x[1])} libres · ${ago(x[2])}` : ''].filter(Boolean).join(' · '), a, q.charge.socB, chargeMin(a, q.charge.socB, q.charge.kw));
+    showCharge(q.name, [s?.site, s?.addr, q.charge.kw ? q.charge.kw + ' kW' : '', x ? `${x[0]}/${Math.max(s.stalls, x[1])} libres · ${ago(x[2])}` : ''].filter(Boolean).join(' · '), a, C.b, C.min);
   }
   function dropCharge(e) {
     if (e.nav) return navRemoveCharge(e.sid);
@@ -4418,8 +4458,9 @@
     const d = +b.dataset.chgb;
     if (E.nav) {
       const x = nav?.dets.find(x => x.stop.sid === E.sid)?.stop || nav?.base.stops.find(q => q.sid === E.sid); if (!x) return;
-      x.charge = { ...x.charge, socB: Math.max(20, Math.min(100, Math.round((x.charge.socB + d) / 5) * 5)) };
-      navApplyDets(); openNavCharge(E.sid);
+      const k = nav.st.stops.findIndex(q => q.sid === E.sid), cur = k < 0 ? x.charge.socB : navChg(navSocAt(nav.st.stops, k), x.charge).b;   // niveau affiché
+      x.charge = { ...x.charge, socB: Math.max(20, Math.min(100, Math.round((cur + d) / 5) * 5)) };
+      navApplyDets();
     } else {
       const id = E.c.s.id, cur = schedule(curVar()).ch.find(q => q.c.s.id === id)?.socB ?? E.c.socB ?? 80;
       (rt.chSoc ||= new Map()).set(id, Math.max(20, Math.min(100, Math.round((cur + d) / 5) * 5)));
@@ -4448,7 +4489,7 @@
   }
 
   // ----- Guidage : recharges en détour -----
-  function navApplyDets() { const C = composePath(nav.base, nav.dets, nav.join); nav.S.replace(C.path, C.stops); navLine(); navMarkers(); renderNavSheet(); }
+  function navApplyDets() { const C = composePath(nav.base, nav.dets, nav.join); nav.S.replace(C.path, C.stops); navLine(); navMarkers(); navRefresh(); setTimeout(navSave, 0); }
   // position sur la trace principale (jamais avant le point où l'on a rejoint le tracé)
   function navBaseS() {
     const S = nav.S, p = S.lastFix ? [S.lastFix.lon, S.lastFix.lat] : GD.pointAt(S.R, S.sFix).ll;
@@ -4524,7 +4565,7 @@
       const skipped = nav.dets.filter(x => rem.has(x.stop.sid) && x.det.mi < nav.join.mb);
       const C = composePath(B, nav.dets, nav.join);
       S.restart(C.path, C.stops); S.update(true);
-      navLine(); navMarkers(); navDetLines();
+      navLine(); navMarkers(); navDetLines(); navRefresh();
       toast(skipped.length ? `Retour au tracé · recharge ${skipped[0].stop.name} ignorée` : `Retour au tracé : ${GD.fmtDist(GD.prepare(path, []).total)}`);
     } catch { toast('Retour au tracé impossible : réessayez'); }
     finally { if (nav) { nav.joining = false; renderBanner(); } }
@@ -4548,12 +4589,18 @@
     if (!x.stop.charge) { GD.voice.say(`Sortie vers ${x.stop.name} manquée`, true); toast(`Sortie vers ${x.stop.name} manquée : arrêt retiré`); navSave(); return; }
     missPrompt(x);
   }
+  // batterie prévue au prochain arrêt, et suffisante ou non
+  function missEval() {
+    const S = nav.S, q = S.remainingStops()[0]; if (!q) return null;
+    const soc = socNow() - pctR(S.R, S.sFix, q.d);
+    return { q, soc, ok: soc >= (q.charge ? RESERVE : saved.soc) };
+  }
   function missPrompt(x, title = '') {
-    const S = nav.S, q = S.remainingStops()[0]; if (!q) return;
-    const soc = socNow() - pctR(S.R, S.sFix, q.d), need = q.charge ? RESERVE : saved.soc;
+    const E = missEval(); if (!E) return;
+    const { q, soc } = E;
     if (!title) GD.voice.say('Sortie vers la borne manquée', true);
-    if (soc >= need) { toast(`Recharge ${x.stop.name} retirée : ${Math.round(soc)} % prévus à ${q.name}`); return; }
-    nav.miss = { sid: x.stop.sid, name: x.stop.name, socB: x.stop.charge?.socB || 80, soc, next: q.name, title };
+    if (E.ok) { toast(`Recharge ${x.stop.name} retirée : ${Math.round(soc)} % prévus à ${q.name}`); return; }
+    nav.miss = { sid: x.stop.sid, name: x.stop.name, socB: x.stop.charge?.socB || 80, title };
     renderBanner();
   }
   document.addEventListener('click', e => {
@@ -4656,7 +4703,7 @@
   // niveau à atteindre : consommation jusqu'à l'arrêt suivant + réserve (10 % avant une recharge, « Charge à l'arrivée »
   // avant l'arrivée) + 3 %, 100 % au plus
   function chgTarget() {
-    const S = nav.S, q = S.remainingStops()[0], d0 = nav.at?.d ?? S.sFix;
+    const S = nav.S, q = S.remainingStops()[0], d0 = S.sFix;      // même point de départ que le panneau du bas
     if (!q) return { t: 80, need: 0, name: '' };
     const need = pctR(S.R, d0, q.d) + (q.charge ? RESERVE : saved.soc) + 3;
     return { t: Math.min(100, Math.ceil(need)), need, name: q.name, ok: socNow() >= Math.ceil(need), at: socNow() - pctR(S.R, d0, q.d) };
@@ -4717,13 +4764,15 @@
     upAt = Date.now();
     if (!stations.length) { $('#nvUpList').innerHTML = upHtml = '<div class="nv-empty">Chargement des bornes…</div>'; return; }
     const R = nav.S.R, s0 = nav.S.sFix, here = nav.st?.s ?? s0;
-    const plan = new Set(nav.S.remainingStops().filter(q => q.charge).map(q => q.sid));
+    const stops = nav.st?.stops || [];
     const list = alongR(R, 0, R.total, CORRIDOR, true).filter(x => x.d > s0 + 450).sort((a, b) => a.d - b.d).slice(0, UP_N);
     const h = list.map(({ s, d, off }) => {
       const det = off < 300 ? 'sur le trajet' : `détour +${Math.max(1, Math.round(off * 2 / 1000 / 45 * 60))} min`;
-      const sp = socAt(d - here, off), a = avail(s), x = status[s.id], p = plan.has(s.id);
+      // recharge prévue : batterie et distance de l'arrêt lui-même, comme dans le panneau et sa fiche
+      const k = stops.findIndex(q => q.charge && q.sid === s.id), p = k >= 0;
+      const sp = p ? navSocAt(stops, k) : socAt(d - here, off), a = avail(s), x = status[s.id];
       const av = a === 'none' ? (s.stalls ? `${s.stalls} pt${s.stalls > 1 ? 's' : ''}` : '—') : `${x[0]}/${Math.max(s.stalls, x[1])}`;
-      const km = (d - s0) / 1000;
+      const km = (p ? stops[k].inD : d - s0) / 1000;
       return `<button class="nv-upr${p ? ' plan' : ''}" data-up="${s.id}"${p ? ' data-plan' : ''}>
         <div class="km"><b>${km < 10 ? km.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : Math.round(km)}</b><small>km</small></div>
         <div class="nm"><span><b>${esc(s.net)}</b>${p ? '<span class="tag">Recharge prévue</span>' : ''}</span><small>${s.kw ? s.kw + ' kW · ' : ''}${det}</small></div>
@@ -4772,29 +4821,53 @@
   }
 
   // batterie prévue à l'arrivée à l'étape k des étapes restantes, et temps de charge cumulé avant elle (ms)
-  function navWalk(stops, k) {
+  function navWalk(stops, k, skip = null) {
     const R = nav.S.R, s = nav.st?.s || 0; let soc = socNow(), d0 = 0, ms = 0;
     for (let j = 0; j <= k; j++) {
       const q = stops[j]; soc -= pctR(R, s + d0, s + q.inD); d0 = q.inD;
-      if (j < k && q.charge && isEV()) { const b = Math.max(soc, q.charge.socB); ms += b > soc ? chargeMin(soc, b, q.charge.kw) * 60000 : 0; soc = b; }
+      if (j < k && q.charge && isEV() && (skip == null || q.sid !== skip)) { const b = Math.max(soc, q.charge.socB); ms += b > soc ? chargeMin(soc, b, q.charge.kw) * 60000 : 0; soc = b; }
     }
     return { soc, ms };
   }
-  const navSocAt = (stops, k) => k < 0 ? socNow() : navWalk(stops, k).soc;
+  const navSocAt = (stops, k, skip = null) => k < 0 ? socNow() : navWalk(stops, k, skip).soc;
   const navChargeMs = (stops, k) => k < 0 || !isEV() ? 0 : navWalk(stops, k).ms;
+  // distance, détour et batterie prévue d'une borne de la liste ; recharge prévue : ceux de l'arrêt (comme le panneau)
+  // remplacement d'une recharge : batterie sans cette recharge, ni son détour pour les bornes situées après
+  let navCards = new Map();
+  // détour vers la recharge remplacée : fin (distance d'ici), batterie (%) et mètres en moins si on ne le fait pas
+  function navSkipDet(skip) {
+    const st = nav.st, x = skip == null ? null : nav.dets.find(x => x.stop.sid === skip), q = x && st?.stops.find(q => q.sid === skip);
+    if (!q) return null;
+    const { D, e, ci, r, mi, mr } = x.det, B = nav.base.R, a = q.inD - (D.cum[ci] - D.cum[e]), b = q.inD + (D.cum[r] - D.cum[ci]);
+    return { end: b, soc: Math.max(0, pctR(nav.S.R, st.s + a, st.s + b) - pctR(B, B.cum[mi], B.cum[mr])), m: Math.max(0, b - a - (B.cum[mr] - B.cum[mi])) };
+  }
+  function navCardFig({ s, d, off }) {
+    const st = nav.st, s0 = st?.s ?? nav.S.sFix, stops = st?.stops || [], k = stops.findIndex(q => q.sid === s.id);
+    const det = off < 300 ? 'sur le trajet' : `détour +${Math.max(1, Math.round(off * 2 / 1000 / 45 * 60))} min`;
+    const skip = chMode?.replace?.id ?? null, D = k >= 0 ? stops[k].inD : d - s0, X = navSkipDet(skip), after = X && D >= X.end;
+    const sp = isEV() ? (k >= 0 ? navSocAt(stops, k, skip) : socAt(D, off, skip)) + (after ? X.soc : 0) : null;
+    return `<b>${GD.fmtDist(D - (after ? X.m : 0))}</b>${det}${sp != null ? `<span class="soc-p${sp < 10 ? ' low' : ''}">${pct(sp)}</span>` : ''}`;
+  }
+  // liste ouverte en roulant : chiffres mis à jour sur place (la liste ne bouge pas) ; borne dépassée : liste refaite
+  function navCardFigs() {
+    const s0 = nav.S.sFix;
+    if ([...navCards.values()].some(x => x.d < s0 + 450)) return renderCards();
+    $$('#cards [data-go]').forEach(el => { const x = navCards.get(el.dataset.go), f = el.querySelector('[data-fig]'); if (x && f) setHtml(f, navCardFig(x)); });
+  }
   // bornes le long du trajet restant (guidage)
   function renderNavRouteCards() {
-    const R = nav.S.R, s0 = nav.S.sFix, list = alongR(R, s0 + 450, R.total, CORRIDOR, !filters.speed).slice();   // ajout possible à 400 m au moins (navAddCharge)
+    const R = nav.S.R, s0 = nav.S.sFix, list = alongR(R, 0, R.total, CORRIDOR, !filters.speed).filter(x => x.d >= s0 + 450);   // ajout possible à 400 m au moins (navAddCharge)
     const sorts = { distance: (a, b) => a.d - b.d, power: (a, b) => b.s.kw - a.s.kw || a.d - b.d, stalls: (a, b) => b.s.stalls - a.s.stalls || a.d - b.d };
     const rep = chMode?.replace;
     list.sort(rep ? sorts.distance : sorts[filters.sort] || sorts.distance);      // remplacement : toujours dans l'ordre du trajet
     const W = rep ? repWindow(list, rep, x => x.d, 80) : { list: list.slice(0, 80) };
     const ids = new Set(nav.S.remainingStops().map(q => q.sid));
-    const html = W.list.map(({ s, d, off }) => {
-      const det = off < 300 ? 'sur le trajet' : `détour +${Math.max(1, Math.round(off * 2 / 1000 / 45 * 60))} min`, added = ids.has(s.id), sp = isEV() ? socAt(d - (nav.st?.s ?? s0), off) : null;
+    navCards = new Map(W.list.map(x => [String(x.s.id), x]));
+    const html = W.list.map(x => {
+      const { s } = x, added = ids.has(s.id);
       return `<article class="ccard${added ? ' added' : ''}" data-go="${s.id}">
         <div class="net" title="${esc(s.net)}">${esc(s.net)}</div>
-        <div class="go"><button class="sq-btn" data-add="${s.id}" aria-label="${added ? 'Déjà au trajet' : 'Ajouter au trajet'}"><svg class="i"><use href="#i-${added ? 'check' : 'plus'}"/></svg></button><small><b>${GD.fmtDist(d - s0)}</b>${det}${sp != null ? `<span class="soc-p${sp < 10 ? ' low' : ''}">${pct(sp)}</span>` : ''}</small></div>
+        <div class="go"><button class="sq-btn" data-add="${s.id}" aria-label="${added ? 'Déjà au trajet' : 'Ajouter au trajet'}"><svg class="i"><use href="#i-${added ? 'check' : 'plus'}"/></svg></button><small data-fig>${navCardFig(x)}</small></div>
         ${s.site ? `<div class="site">${esc(s.site)}</div>` : ''}
         <div class="addr">${esc(s.addr || '—')}</div>
         <div class="meta">${powerHtml(s)}${availHtml(s)}</div>
