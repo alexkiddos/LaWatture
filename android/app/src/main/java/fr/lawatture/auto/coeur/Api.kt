@@ -8,7 +8,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 data class Lieu(val nom: String, val detail: String, val lon: Double, val lat: Double) { val ll get() = LL(lon, lat) }
-data class OptionsTrajet(val eviter: Set<String> = setOf("tolls"), val vmax: Int = 0)
+data class OptionsTrajet(val eviter: Set<String> = emptySet(), val vmax: Int = 0)
 /** Point demandé ; passage = point de passage sans arrêt. */
 data class Demande(val lon: Double, val lat: Double, val passage: Boolean = false)
 class Variante(val id: String, val chemin: Chemin)

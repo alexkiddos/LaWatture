@@ -185,7 +185,7 @@ Batterie et recharges selon le mode (voir « Modes » plus haut).
   `alternative_route`). Avec des étapes, GraphHopper ne donne pas d'autres couloirs : ils sont demandés
   tronçon par tronçon, chacun remplaçant son tronçon dans le trajet le plus rapide. Doublons retirés
   (même distance à 1 % et même durée à 1,5 min), tri par durée, 3 au plus. Le **tracé estimé** (mode rapide,
-  sans les options) est toujours l'une des 3 : avec « Éviter les péages » (réglage par défaut) il peut
+  sans les options) est toujours l'une des 3 : avec « Éviter les péages » (désactivé par défaut) il peut
   passer par une autoroute à péage ; il est alors marqué « Péages » et la variante choisie par défaut
   est la plus rapide qui respecte les options.
 - **À la souris** : glisser le carrousel, la molette ou les points du pager changent de variante.

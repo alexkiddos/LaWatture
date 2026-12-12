@@ -1219,7 +1219,7 @@
   syncPad();
 
   // ---------- Options du trajet ----------
-  const saved = store.get('plan', { stops: 'fewest', soc: 5, avoid: ['tolls'] });
+  const saved = store.get('plan', { stops: 'fewest', soc: 5, avoid: [] });
   if (saved.vmax == null) saved.vmax = 0;              // vitesse maximale (km/h, 0 = libre)
   let plan = structuredClone(saved);
   function renderOpts() {
@@ -2509,7 +2509,7 @@
       // on les demande tronçon par tronçon, puis chaque autre couloir remplace son tronçon dans le trajet le plus rapide
       const multi = pts.length > 2 && pts.length <= 6 && !rt.pts.some(x => x.via);
       // le tracé estimé (mode rapide, sans les options du trajet) figure toujours parmi les variantes :
-      // avec « Éviter les péages » (réglage par défaut), il serait sinon absent dès qu'il prend une autoroute à péage
+      // avec « Éviter les péages » activé, il serait sinon absent dès qu'il prend une autoroute à péage
       const { limite, ...avoid } = rtOpts(), withOpts = Object.values(avoid).some(Boolean);
       const [res, perLeg, est] = await Promise.all([RT.variantes(pts, rtOpts()),
         multi ? Promise.all(pts.slice(0, -1).map((a, j) => RT.variantes([a, pts[j + 1]], rtOpts()).catch(() => []))) : null,
