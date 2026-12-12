@@ -11,6 +11,10 @@ En ligne : **https://alexkiddos.github.io/LaWatture/** (GitHub Pages, branche `m
 - Recherche d'adresse : Photon et Base Adresse Nationale interrogés en parallèle (la liste s'affiche dès la première réponse).
 - Péages estimés, variantes d'itinéraire, étapes, guidage vocal, simulation de trajet (`?sim=1`).
 - Options du trajet, favoris et profils véhicule enregistrés dans le navigateur (clés `ve:*`).
+- **Transfert d'un appareil à l'autre** sans serveur ni fichier : menu ☰ → « Copier mon lien de transfert », puis ouvrir le lien
+  sur l'autre appareil (ou « Importer un lien ou un code »). Favoris, trajets, véhicules, filtres et réglages sont compressés
+  dans le fragment `#import=…` de l'adresse (jamais envoyé à un serveur) ; « Fusionner » garde les données locales et ajoute
+  les autres (par `id`), « Remplacer » prend celles du lien. Code dans `js/transfert.js`, tests dans `tests/transfert.spec.js`.
 
 ### Historique du dépôt
 
@@ -181,7 +185,7 @@ Batterie et recharges selon le mode (voir « Modes » plus haut).
   `alternative_route`). Avec des étapes, GraphHopper ne donne pas d'autres couloirs : ils sont demandés
   tronçon par tronçon, chacun remplaçant son tronçon dans le trajet le plus rapide. Doublons retirés
   (même distance à 1 % et même durée à 1,5 min), tri par durée, 3 au plus. Le **tracé estimé** (mode rapide,
-  sans les options) est toujours l'une des 3 : avec « Éviter les péages » (réglage par défaut) il peut
+  sans les options) est toujours l'une des 3 : avec « Éviter les péages » (désactivé par défaut) il peut
   passer par une autoroute à péage ; il est alors marqué « Péages » et la variante choisie par défaut
   est la plus rapide qui respecte les options.
 - **À la souris** : glisser le carrousel, la molette ou les points du pager changent de variante.

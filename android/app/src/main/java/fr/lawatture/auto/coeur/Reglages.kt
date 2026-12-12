@@ -29,7 +29,7 @@ class Reglages(json: String?) {
     val batterie = nombre("navSoc", 100.0)
     val temperature = nombre("temp", 15.0)
     val options = obj("plan").let { p -> OptionsTrajet(
-        p?.optJSONArray("avoid")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: setOf("tolls"), p?.optInt("vmax", 0) ?: 0) }
+        p?.optJSONArray("avoid")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(), p?.optInt("vmax", 0) ?: 0) }
     val favoris: List<Favori> = liste("bookmarks").mapNotNull { x -> lieu(x)?.let { Favori(x.optString("kind", "other"), it) } }
         .sortedBy { when (it.genre) { "home" -> 0; "work" -> 1; else -> 2 } }
     val recents: List<Lieu> = liste("history").mapNotNull(::lieu)

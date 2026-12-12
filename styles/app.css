@@ -1140,3 +1140,7 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
   .az { font-size: 10px; }
   .az button { padding: 0 6px; }
 }
+
+/* transfert de données (js/transfert.js) */
+.tr-code { display: block; width: calc(100% - 32px); margin: 10px 16px 0; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line, rgba(128,128,128,.35)); background: var(--btn); color: inherit; font: 13px/1.35 ui-monospace, monospace; resize: none; word-break: break-all; }
+#sheetTransfert .wide-btn.hidden { display: none; }
