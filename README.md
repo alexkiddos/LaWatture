@@ -11,6 +11,10 @@ En ligne : **https://alexkiddos.github.io/LaWatture/** (GitHub Pages, branche `m
 - Recherche d'adresse : Photon et Base Adresse Nationale interrogés en parallèle (la liste s'affiche dès la première réponse).
 - Péages estimés, variantes d'itinéraire, étapes, guidage vocal, simulation de trajet (`?sim=1`).
 - Options du trajet, favoris et profils véhicule enregistrés dans le navigateur (clés `ve:*`).
+- **Transfert d'un appareil à l'autre** sans serveur ni fichier : menu ☰ → « Copier mon lien de transfert », puis ouvrir le lien
+  sur l'autre appareil (ou « Importer un lien ou un code »). Favoris, trajets, véhicules, filtres et réglages sont compressés
+  dans le fragment `#import=…` de l'adresse (jamais envoyé à un serveur) ; « Fusionner » garde les données locales et ajoute
+  les autres (par `id`), « Remplacer » prend celles du lien. Code dans `js/transfert.js`, tests dans `tests/transfert.spec.js`.
 
 ### Historique du dépôt
 

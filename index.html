@@ -69,6 +69,9 @@
   <div class="seg" id="segVariant">
     <button data-v="">Standard</button><button data-v="-carto">Carto</button><button data-v="liberty">Liberty</button>
   </div>
+  <h3>Mes données</h3>
+  <button class="wide-btn" id="btnTrCopier">Copier mon lien de transfert</button>
+  <button class="wide-btn" id="btnTrImporter">Importer un lien ou un code</button>
   <!-- PWA : affiché seulement si l'appli peut être installée (Chrome, Edge, Android) ou sur iPhone/iPad dans Safari -->
   <div id="appBox" class="hidden">
     <h3>Application</h3>
@@ -527,6 +530,16 @@
   <div class="opt-note">Auto : vitesse réelle autour des manœuvres (les ~25 s avant), accélérée ailleurs.</div>
   <button class="wide-btn" id="btnSimPause"></button>
 </section>
+<!-- transfert des favoris, trajets, véhicules et réglages vers un autre appareil (js/transfert.js) -->
+<section class="sheet hidden ov-sheet" id="sheetTransfert">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2 id="trTitre">Transfert de données</h2><span></span></div>
+  <div class="veh-chk-t" id="trTxt"></div>
+  <textarea id="trCode" class="tr-code" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Lien ou code de transfert"></textarea>
+  <button class="wide-btn primary hidden" id="btnTrFus">Fusionner avec mes données</button>
+  <button class="wide-btn danger hidden" id="btnTrRem">Remplacer mes données</button>
+  <button class="link-btn" id="btnTrNon">Fermer</button>
+</section>
 <!-- guidage interrompu (onglet fermé ou page rechargée) : reprise proposée au démarrage -->
 <section class="sheet hidden ov-sheet" id="sheetResume">
   <div class="handle-zone"><div class="handle"></div></div>
@@ -722,6 +735,7 @@
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
 <script src="js/routage.js"></script>
 <script src="js/guidage.js"></script>
+<script src="js/transfert.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

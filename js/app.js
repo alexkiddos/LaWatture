@@ -5040,6 +5040,43 @@
   addEventListener('offline', () => toast('Hors ligne : carte et bornes déjà vues restent disponibles'));
   addEventListener('online', () => { toast('De nouveau en ligne'); if (stations.length) loadStatus(); });
   if (!navigator.onLine) setTimeout(() => toast('Hors ligne : carte et bornes déjà vues restent disponibles'), 1500);
+  // ----- Transfert vers un autre appareil (js/transfert.js) : lien « #import=… » ou code collé -----
+  { const T = window.LWTransfert, zone = $('#trCode'); let lu = null;
+    const vue = (titre, texte, { code, editable, actions }) => {
+      $('#trTitre').textContent = titre; $('#trTxt').textContent = texte; zone.value = code ?? ''; zone.readOnly = !editable;
+      $('#btnTrFus').classList.toggle('hidden', !actions); $('#btnTrRem').classList.toggle('hidden', !actions);
+      $('#menu').classList.add('hidden'); openOv('sheetTransfert');
+    };
+    const resume = a => [a.favoris && `${a.favoris} favori${a.favoris > 1 ? 's' : ''}`, a.trajets && `${a.trajets} trajet${a.trajets > 1 ? 's' : ''}`,
+      a.vehicules && `${a.vehicules} véhicule${a.vehicules > 1 ? 's' : ''}`, a.recents && `${a.recents} lieu${a.recents > 1 ? 'x' : ''} récent${a.recents > 1 ? 's' : ''}`,
+      a.reseaux && `${a.reseaux} sélection${a.reseaux > 1 ? 's' : ''} de réseaux`, `${a.reglages} réglage${a.reglages > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
+    async function examiner(texte) {
+      lu = null; $('#btnTrFus').classList.add('hidden'); $('#btnTrRem').classList.add('hidden');
+      if (!texte.trim()) { $('#trTxt').textContent = 'Collez ici le lien ou le code copié sur l’autre appareil.'; return; }
+      try { lu = await T.lire(texte); $('#trTxt').textContent = `À importer : ${resume(T.apercu(lu.d))}.`; $('#btnTrFus').classList.remove('hidden'); $('#btnTrRem').classList.remove('hidden'); }
+      catch (e) { $('#trTxt').textContent = `Lien ou code illisible (${e.message}).`; }
+    }
+    const importer = async texte => { vue('Importer des données', '', { code: texte, editable: true, actions: false }); await examiner(texte); };
+    $('#btnTrImporter').addEventListener('click', () => importer(''));
+    zone.addEventListener('input', () => { if (!zone.readOnly) examiner(zone.value); });
+    $('#btnTrCopier').addEventListener('click', async () => {
+      const l = await T.lien();
+      try { await navigator.clipboard.writeText(l); toast('Lien de transfert copié'); $('#menu').classList.add('hidden'); }
+      catch { vue('Mon lien de transfert', 'Copiez ce lien, puis ouvrez-le sur l’autre appareil.', { code: l, editable: false, actions: false }); zone.focus(); zone.select(); }
+    });
+    const appliquer = mode => {
+      if (!lu) return;
+      if (nav) { toast('Terminez le guidage avant d’importer'); return; }
+      try { T.appliquer(lu.d, mode); } catch { toast('Import impossible (stockage plein ou bloqué)'); return; }
+      sessionStorage.setItem('ve:imported', '1'); location.replace(location.pathname + location.search);
+    };
+    $('#btnTrFus').addEventListener('click', () => appliquer('fusionner'));
+    $('#btnTrRem').addEventListener('click', () => appliquer('remplacer'));
+    $('#btnTrNon').addEventListener('click', closeOv);
+    if (sessionStorage.getItem('ve:imported')) { sessionStorage.removeItem('ve:imported'); setTimeout(() => toast('Données importées'), 600); }
+    const h = location.hash;                                         // lien ouvert : le fragment est retiré de l'adresse puis examiné
+    if (h.startsWith('#import=')) { history.replaceState(null, '', location.pathname + location.search); setTimeout(() => importer(h), 900); }
+  }
   // raccourci de l'appli installée (manifeste) : ?vue=bornes ouvre la liste des bornes
   if (new URLSearchParams(location.search).get('vue') === 'bornes') openSheet('chargers');
 })();
