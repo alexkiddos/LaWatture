@@ -1153,3 +1153,5 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
 .plan-act:hover { background: var(--btn); }
 .plan-act.armed { background: #e5484d; color: #fff; padding: 0 12px; }
 .pl-name { width: 100%; box-sizing: border-box; height: 48px; margin: 8px 0 4px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--btn); color: var(--text); font-size: 17px; }
+
+.bm-chip span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

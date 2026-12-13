@@ -1372,7 +1372,7 @@
   function renderExtra() {
     const needle = q.value.trim();
     if (savedOnly && !needle && !pick) {
-      $('#searchExtra').innerHTML = '<div class="extra-h">Trajets enregistrés</div>' + savedPlans().map(x => planRow(x)).join('') || '<div class="extra-h" style="font-weight:400">Aucun trajet enregistré.</div>';
+      $('#searchExtra').innerHTML = '<div class="extra-h">Trajets enregistrés</div>' + (savedPlans().map(x => planRow(x)).join('') || '<div class="extra-h" style="font-weight:400">Aucun trajet enregistré.</div>');
       return;
     }
     savedOnly = false;
@@ -1545,7 +1545,23 @@
           <svg class="i sm chev"><use href="#i-chev"/></svg></button></div>`).join('')
       : `<div class="bm-empty">${editList ? 'Plus aucun favori.' : 'Aucun favori pour l\'instant. Ajoutez votre domicile, votre travail ou un lieu fréquent.'}</div>`;
     $('#bmShow').checked = store.get('bmShow', false);
+    renderBmChips();
   }
+  // puces de la recherche : un raccourci par favori « autre » (Domicile et Travail sont fixes), avant « Modifier »
+  function renderBmChips() {
+    $$('.chip[data-bm-chip]').forEach(x => x.remove());
+    const edit = document.querySelector('.chips [data-place="edit"]');
+    for (const b of bookmarks().filter(x => x.kind !== 'home' && x.kind !== 'work')) {
+      const el = document.createElement('button'); el.className = 'chip bm-chip'; el.dataset.bmChip = b.id;
+      el.innerHTML = `<svg class="i sm"><use href="#i-bm-${iconOf(b)}"/></svg><span></span>`;
+      el.lastChild.textContent = bmName(b); el.title = b.label || '';
+      edit.before(el);
+    }
+  }
+  document.querySelector('.chips').addEventListener('click', e => {
+    const c = e.target.closest('[data-bm-chip]'); if (!c) return;
+    const b = bookmarks().find(x => x.id === c.dataset.bmChip); if (b) { pick = null; goTo(b); }
+  });
   $('#btnBmEdit').addEventListener('click', () => {
     if (editList) { saveBookmarks(editList); editList = null; toast('Favoris mis à jour'); }
     else editList = bookmarks();
