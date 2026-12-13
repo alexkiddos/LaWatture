@@ -674,7 +674,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-speed small { color: var(--text-2); font-size: 11px; margin-top: 2px; }
 .nv-speed.over { background: #e5484d; color: #fff; }
 .nv-speed.over small { color: rgba(255,255,255,.85); }
-.nv-lim { position: absolute; left: 48px; top: -12px; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: #1c1c1c; border: 5px solid #e5484d;
+.nv-lim { position: absolute; left: 52px; top: -20px; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: #1c1c1c; border: 5px solid #e5484d;
   box-sizing: border-box; display: grid; place-items: center; font-size: 15px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
 .nv-lim[hidden] { display: none; }
 body.nv-on .recenter { left: 104px; }
