@@ -1558,6 +1558,26 @@
       edit.before(el);
     }
   }
+  // bandeau des raccourcis sur ordinateur : flèches (si du contenu déborde), molette verticale, glisser à la souris
+  { const bar = document.querySelector('.chips-wrap > .chips'), aL = document.querySelector('.chips-arrow.l'), aR = document.querySelector('.chips-arrow.r');
+    const maj = () => { aL.hidden = bar.scrollLeft < 4; aR.hidden = bar.scrollLeft + bar.clientWidth > bar.scrollWidth - 4; };
+    bar.addEventListener('scroll', maj, { passive: true }); window.addEventListener('resize', maj); new ResizeObserver(maj).observe(bar);
+    new MutationObserver(maj).observe(bar, { childList: true });
+    aL.addEventListener('click', () => bar.scrollBy({ left: -bar.clientWidth * .7, behavior: 'smooth' }));
+    aR.addEventListener('click', () => bar.scrollBy({ left: bar.clientWidth * .7, behavior: 'smooth' }));
+    bar.addEventListener('wheel', e => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || bar.scrollWidth <= bar.clientWidth) return;
+      const max = bar.scrollWidth - bar.clientWidth;
+      if ((e.deltaY < 0 && bar.scrollLeft <= 0) || (e.deltaY > 0 && bar.scrollLeft >= max)) return;
+      e.preventDefault(); bar.scrollLeft += e.deltaY;
+    }, { passive: false });
+    let dx = null, moved = false;
+    bar.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) { dx = e.clientX + bar.scrollLeft; moved = false; } });
+    window.addEventListener('pointermove', e => { if (dx == null) return; const d = dx - e.clientX - bar.scrollLeft; if (!moved && Math.abs(d) < 5) return; moved = true; bar.classList.add('drag'); bar.scrollLeft = dx - e.clientX; });
+    window.addEventListener('pointerup', () => { dx = null; bar.classList.remove('drag'); setTimeout(() => { moved = false; }, 0); });
+    bar.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);
+    maj();
+  }
   document.querySelector('.chips').addEventListener('click', e => {
     const c = e.target.closest('[data-bm-chip]'); if (!c) return;
     const b = bookmarks().find(x => x.id === c.dataset.bmChip); if (b) { pick = null; goTo(b); }

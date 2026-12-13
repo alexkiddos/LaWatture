@@ -130,6 +130,19 @@ svg.i.sm { width: 18px; height: 18px; }
 
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 2px; margin: 0 -18px; padding-left: 18px; padding-right: 18px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
+/* ordinateur : flèches discrètes aux bords du bandeau, molette et glisser à la souris */
+.chips-wrap { position: relative; margin: 0 -18px; }
+.chips-wrap > .chips { margin: 0; }
+.chips-arrow { position: absolute; top: 12px; bottom: 2px; width: 34px; display: grid; place-items: center; color: var(--text-3); opacity: .8; transition: opacity .15s, color .15s; }
+.chips-arrow[hidden] { display: none; }
+.chips-arrow:hover { color: var(--text); opacity: 1; }
+.chips-arrow.l { left: 0; background: linear-gradient(90deg, var(--sheet) 40%, transparent); justify-items: start; padding-left: 6px; }
+.chips-arrow.r { right: 0; background: linear-gradient(270deg, var(--sheet) 40%, transparent); justify-items: end; padding-right: 6px; }
+.chips-arrow.l svg { transform: scaleX(-1); }
+@media (hover: none) { .chips-arrow { display: none !important; } }
+@media (hover: hover) { .chips-wrap > .chips.drag { cursor: grabbing; user-select: none; } }
+#sheetHome.searching .chips-wrap { margin: 0; }
+#sheetHome.searching .chips-arrow { display: none !important; }
 .chip {
   display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; flex: none;
   height: 40px; padding: 0 13px; border-radius: 999px; background: var(--btn); font-size: 15px; font-weight: 500;

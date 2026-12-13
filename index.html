@@ -111,11 +111,15 @@
   <div class="collapsible">
     <div class="saved-title" id="savedTitle">Destinations enregistrées</div>
     <div class="pick-title" id="pickTitle" hidden></div>
+    <div class="chips-wrap">
     <div class="chips">
       <button class="chip" data-place="saved"><svg class="i sm"><use href="#i-heart"/></svg>Trajets enregistrés</button>
       <button class="chip" data-place="home"><svg class="i sm"><use href="#i-home"/></svg>Domicile</button>
       <button class="chip" data-place="work"><svg class="i sm"><use href="#i-work"/></svg>Travail</button>
       <button class="chip" data-place="edit"><svg class="i sm"><use href="#i-edit"/></svg>Modifier</button>
+    </div>
+      <button class="chips-arrow l" hidden tabindex="-1" aria-label="Raccourcis précédents"><svg class="i sm"><use href="#i-chev"/></svg></button>
+      <button class="chips-arrow r" hidden tabindex="-1" aria-label="Raccourcis suivants"><svg class="i sm"><use href="#i-chev"/></svg></button>
     </div>
     <!-- Mode d'utilisation (à la place du choix du véhicule d'ABRP) : guidage seul ou VE (recharges proposées après le calcul) -->
     <div class="mode-card" id="modeCard">
