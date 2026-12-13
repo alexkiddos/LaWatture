@@ -1144,3 +1144,12 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
 /* transfert de données (js/transfert.js) */
 .tr-code { display: block; width: calc(100% - 32px); margin: 10px 16px 0; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line, rgba(128,128,128,.35)); background: var(--btn); color: inherit; font: 13px/1.35 ui-monospace, monospace; resize: none; word-break: break-all; }
 #sheetTransfert .wide-btn.hidden { display: none; }
+
+/* trajets enregistrés : renommer, supprimer */
+.plan-row { display: flex; align-items: center; gap: 2px; }
+.plan-row .result { flex: 1; min-width: 0; }
+.plan-row .result .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-act { flex: none; min-width: 44px; height: 44px; padding: 0 8px; border-radius: 22px; display: grid; place-items: center; color: var(--text-2); font-size: 14px; font-weight: 600; }
+.plan-act:hover { background: var(--btn); }
+.plan-act.armed { background: #e5484d; color: #fff; padding: 0 12px; }
+.pl-name { width: 100%; box-sizing: border-box; height: 48px; margin: 8px 0 4px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--btn); color: var(--text); font-size: 17px; }

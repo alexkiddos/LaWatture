@@ -530,6 +530,15 @@
   <div class="opt-note">Auto : vitesse réelle autour des manœuvres (les ~25 s avant), accélérée ailleurs.</div>
   <button class="wide-btn" id="btnSimPause"></button>
 </section>
+<!-- nom d'un trajet enregistré : enregistrement et renommage -->
+<section class="sheet hidden ov-sheet" id="sheetPlanName">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Nom du trajet</h2><span></span></div>
+  <input id="planNameIn" class="pl-name" type="text" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="Nom du trajet">
+  <div class="veh-chk-t" id="planNameHint"></div>
+  <button class="wide-btn primary" id="btnPlNameOk">Enregistrer</button>
+  <button class="link-btn" id="btnPlNameNo">Annuler</button>
+</section>
 <!-- transfert des favoris, trajets, véhicules et réglages vers un autre appareil (js/transfert.js) -->
 <section class="sheet hidden ov-sheet" id="sheetTransfert">
   <div class="handle-zone"><div class="handle"></div></div>

@@ -1363,11 +1363,16 @@
     if (k === 'building' || /^(hospital|clinic|library|theatre|museum|place_of_worship)$/.test(v)) return 'building';
     return 'pin';
   }
+  // trajet enregistré : ouverture, renommage, suppression (deux appuis : le premier arme la croix)
+  let delArm = null, delT = 0;
+  const planRow = (x, needle) => `<div class="plan-row">${row('bookmark', x.title, `data-plan="${esc(x.key)}"`, needle)}
+    <button class="plan-act" data-plan-ren="${esc(x.key)}" aria-label="Renommer ${esc(x.title)}"><svg class="i"><use href="#i-edit"/></svg></button>
+    <button class="plan-act${delArm === x.key ? ' armed' : ''}" data-plan-del="${esc(x.key)}" aria-label="Supprimer ${esc(x.title)}">${delArm === x.key ? 'Supprimer ?' : '<svg class="i"><use href="#i-x"/></svg>'}</button></div>`;
   let savedOnly = false;               // recherche ouverte par la puce « Trajets enregistrés »
   function renderExtra() {
     const needle = q.value.trim();
     if (savedOnly && !needle && !pick) {
-      $('#searchExtra').innerHTML = '<div class="extra-h">Trajets enregistrés</div>' + savedPlans().map(x => row('bookmark', x.title, `data-plan="${esc(x.key)}"`)).join('');
+      $('#searchExtra').innerHTML = '<div class="extra-h">Trajets enregistrés</div>' + savedPlans().map(x => planRow(x)).join('') || '<div class="extra-h" style="font-weight:400">Aucun trajet enregistré.</div>';
       return;
     }
     savedOnly = false;
@@ -1375,7 +1380,7 @@
     // indice gardé avec l'entrée : recent() relit le stockage et renvoie de nouveaux objets à chaque appel
     const h = recent().map((x, i) => ({ x, i })).filter(({ x }) => !needle || fold(label(x)).includes(fold(needle))).slice(0, needle ? 3 : 8);
     const pl = pick ? [] : savedPlans().filter(x => !needle || fold(x.title).includes(fold(needle)));
-    $('#searchExtra').innerHTML = (needle ? '' : row('locate', 'Ma position', 'data-me')) + pl.map(x => row('bookmark', x.title, `data-plan="${esc(x.key)}"`, needle)).join('') + h.map(({ x, i }) => row('history', label(x), `data-h="${i}"`, needle)).join('');
+    $('#searchExtra').innerHTML = (needle ? '' : row('locate', 'Ma position', 'data-me')) + pl.map(x => planRow(x, needle)).join('') + h.map(({ x, i }) => row('history', label(x), `data-h="${i}"`, needle)).join('');
   }
   function goTo(x) {
     if (pick) { const p = pick; pick = null; q.value = ''; exitSearch(); p.done({ name: x.name, label: label(x), lon: x.lon, lat: x.lat }); return; }
@@ -1399,6 +1404,10 @@
       }
       exitSearch(); locate(); return;
     }
+    const pd = e.target.closest('[data-plan-del]'), pr = e.target.closest('[data-plan-ren]');
+    if (pd) { const k = pd.dataset.planDel; if (delArm !== k) { delArm = k; clearTimeout(delT); delT = setTimeout(() => { delArm = null; renderExtra(); }, 4000); }
+      else { delArm = null; store.set('plans', savedPlans().filter(x => x.key !== k)); toast('Trajet supprimé'); } renderExtra(); return; }
+    if (pr) { const k = pr.dataset.planRen, x = savedPlans().find(y => y.key === k); if (x) askPlanName(x.title, k, t => { store.set('plans', savedPlans().map(y => y.key === k ? { ...y, title: t } : y)); renderExtra(); toast('Trajet renommé'); }); return; }
     const sp = e.target.closest('[data-plan]');
     if (sp) { const x = savedPlans().find(y => y.key === sp.dataset.plan); exitSearch(); if (x) openSavedPlan(x); return; }
     const b = e.target.closest('[data-h]'); const hx = b && recent()[+b.dataset.h]; if (hx) goTo(hx);
@@ -3101,8 +3110,39 @@
   // ----- Enregistrer, partager, démarrer -----
   const savedPlans = () => store.get('plans', []);
   const planKey = () => keyOf(rt.pts);
+  // commune d'un lieu, tirée de son libellé (« nom, rue, 14000 Caen, France ») ; à défaut, son nom
+  const DEPTS = new Set(('ain aisne allier alpes-de-haute-provence hautes-alpes alpes-maritimes ardeche ardennes ariege aube aude aveyron bouches-du-rhone calvados cantal charente charente-maritime cher correze corse-du-sud haute-corse cote-d-or cotes-d-armor creuse dordogne doubs drome eure eure-et-loir finistere gard haute-garonne gers gironde herault ille-et-vilaine indre indre-et-loire isere jura landes loir-et-cher loire haute-loire loire-atlantique loiret lot lot-et-garonne lozere maine-et-loire manche marne haute-marne mayenne meurthe-et-moselle meuse morbihan moselle nievre nord oise orne pas-de-calais puy-de-dome pyrenees-atlantiques hautes-pyrenees pyrenees-orientales bas-rhin haut-rhin rhone haute-saone saone-et-loire sarthe savoie haute-savoie paris seine-maritime seine-et-marne yvelines deux-sevres somme tarn tarn-et-garonne var vaucluse vendee vienne haute-vienne vosges yonne territoire-de-belfort essonne hauts-de-seine seine-saint-denis val-de-marne val-d-oise guadeloupe martinique guyane la-reunion mayotte').split(' '));
+  const slug = s => fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  function communeOf(p) {
+    const name = p.name || '', segs = String(p.label || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (!segs.length || /^-?\d+[.,]\d+/.test(segs[0]) || p.icon === 'locate') return name;
+    if (segs.length > 1 && /^(france|belgique|suisse|luxembourg|espagne|italie|allemagne)$/i.test(fold(segs[segs.length - 1]))) segs.pop();
+    if (segs.length === 1) return segs[0].replace(/^\d{5}\s+/, '') || name;
+    const last = segs[segs.length - 1].replace(/^\d{5}\s+/, '');
+    // « Caen, Calvados » : le deuxième élément est un département, la commune est le premier
+    return segs.length === 2 && DEPTS.has(slug(last)) ? segs[0] : last;
+  }
   const planTitle = () => { const si = stopIdx(), a = rt.pts[si[0]], b = rt.pts[si[si.length - 1]], n = si.length - 2;
-    return `${a.name} → ${b.name}${n > 0 ? ` · ${n} étape${n > 1 ? 's' : ''}` : ''}`; };
+    return `${communeOf(a)} → ${communeOf(b)}${n > 0 ? ` · ${n} étape${n > 1 ? 's' : ''}` : ''}`; };
+  // nom sans doublon parmi les trajets enregistrés (hors celui qu'on renomme)
+  function uniqueTitle(t, key) {
+    const used = new Set(savedPlans().filter(x => x.key !== key).map(x => fold(x.title)));
+    let r = t, n = 2; while (used.has(fold(r))) r = `${t} (${n++})`; return r;
+  }
+  // fiche de saisie du nom
+  let nameDone = null, nameKey = null;
+  function askPlanName(init, key, done) {
+    nameDone = done; nameKey = key; $('#planNameIn').value = init; $('#planNameHint').textContent = ''; openOv('sheetPlanName');
+    setTimeout(() => { const i = $('#planNameIn'); i.focus(); i.select(); }, 150);
+  }
+  function planNameOk() {
+    const raw = $('#planNameIn').value.trim().replace(/\s+/g, ' ').slice(0, 60); if (!raw) return $('#planNameHint').textContent = 'Saisissez un nom.';
+    const t = uniqueTitle(raw, nameKey), f = nameDone; nameDone = null; closeOv(); f(t);
+    if (t !== raw) setTimeout(() => toast(`Nom déjà pris : « ${t} »`), 300);
+  }
+  $('#btnPlNameOk').addEventListener('click', planNameOk);
+  $('#btnPlNameNo').addEventListener('click', () => { nameDone = null; closeOv(); });
+  $('#planNameIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); planNameOk(); } });
   $('#btnPlSave').addEventListener('click', () => {
     if (!rt?.plan?.vars.length) return;
     const key = planKey(), list = savedPlans();
@@ -3110,8 +3150,11 @@
     else {
       const pts = rt.pts.map(({ name, label, lon, lat, icon, via, kind, stay }) => ({ name, label, lon, lat, icon, via, kind, stay }));
       const ch = (rt.chUser || []).map(s => [s.lon, s.lat, rt.chSoc?.get(s.id) ?? 80]);
-      store.set('plans', [{ key, title: planTitle(), pts, ch, t: Date.now() }, ...list].slice(0, 20));
-      toast('Trajet enregistré : il apparaît dans la recherche');
+      askPlanName(uniqueTitle(planTitle(), key), key, title => {
+        store.set('plans', [{ key, title, pts, ch, t: Date.now() }, ...savedPlans().filter(x => x.key !== key)].slice(0, 20));
+        toast('Trajet enregistré : il apparaît dans la recherche'); renderPlan({ scroll: false });
+      });
+      return;
     }
     renderPlan({ scroll: false });
   });
