@@ -4693,6 +4693,7 @@
   }
   function awayJump(d) {
     nav.back = null;
+    if (!isEV()) return;                                  // guidage seul : pas de batterie à saisir
     if (nav.passed || nav.at) return;                     // question de la borne dépassée / arrêt en cours : déjà traité
     batSheet('Batterie actuelle', `${GD.fmtDist(d)} parcourus sans l'appli : niveau estimé, réglez-le s'il est différent.`);
   }
@@ -4740,7 +4741,7 @@
     if (k.at) {                                       // on était à une borne : arrêt en cours rétabli
       nav.at = { sid: null, name: k.at.name, lon: k.at.lon, lat: k.at.lat, d: 0 }; nav.S.hold = true;
       renderBanner(); batSheet('Batterie à la borne', ' '); chkHint();
-    } else if (Date.now() - k.t > 120e3)                // interruption courte : le niveau n'a guère changé
+    } else if (isEV() && Date.now() - k.t > 120e3)      // interruption courte : le niveau n'a guère changé ; guidage seul : pas de batterie
       batSheet('Batterie actuelle', `Guidage repris (interrompu il y a ${Math.round((Date.now() - k.t) / 60e3)} min) : indiquez le niveau actuel.`);
   }
 
