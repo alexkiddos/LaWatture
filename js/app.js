@@ -2552,7 +2552,8 @@
       const pts = rt.pts.map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' }));
       // avec des étapes, GraphHopper ne propose pas d'autres couloirs (alternative_route : 2 points seulement) :
       // on les demande tronçon par tronçon, puis chaque autre couloir remplace son tronçon dans le trajet le plus rapide
-      const multi = pts.length > 2 && pts.length <= 6 && !rt.pts.some(x => x.via);
+      // (pas en réglages flexibles : variantes() ne renverrait qu'une trace par tronçon, donc aucune alternative)
+      const multi = pts.length > 2 && pts.length <= 6 && !rt.pts.some(x => x.via) && !RT.flexible(pts, rtOpts());
       // le tracé estimé (mode rapide, sans les options du trajet) figure toujours parmi les variantes :
       // avec « Éviter les péages » activé, il serait sinon absent dès qu'il prend une autoroute à péage
       const { limite, ...avoid } = rtOpts(), withOpts = Object.values(avoid).some(Boolean);

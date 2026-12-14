@@ -72,19 +72,34 @@
     return data.paths;
   }
   const calculer = async (points, o, variante) => (await chemins(points, o, variante))[0];
-  // Variantes en parallèle ; celles qui échouent sont ignorées (au moins une doit réussir).
+  // Une requête est « flexible » quand elle porte un custom_model ou des étapes de passage (CH désactivé) :
+  // le serveur la calcule bien plus lentement qu'une requête CH. Réglages par défaut = pas flexible pour « rapide ».
+  const flexible = (points, o = {}) => !!charge(points, o, 'rapide')['ch.disable'];
+  // le tracé emprunte-t-il un tronçon à péage ? (même lecture que makeVar dans app.js)
+  const aPeage = (path) => (path.details?.toll || []).some(([, , v]) => v && !/^no$/i.test(v));
+  // Variantes ; celles qui échouent sont ignorées (au moins une doit réussir).
   // « autres » (sans étape) renvoie plusieurs tracés : le premier est le principal, les suivants passent ailleurs.
+  // Pour limiter la charge du serveur :
+  //  - réglages flexibles (éviter péages/autoroutes/ferries, vitesse plafonnée, étapes de passage) : une seule trace ;
+  //  - réglages par défaut : « rapide », « court » et « autres » en parallèle, puis « eco » seulement si le tracé
+  //    rapide passe par un péage (sinon « eco » donnerait le même tracé).
   async function variantes(points, o = {}) {
-    const ids = o.eviterPeages ? ['rapide', 'court'] : ['rapide', 'eco', 'court'];
-    if (points.length === 2) ids.push('autres');
-    const res = await Promise.allSettled(ids.map((v) => chemins(points, o, v)));
-    const ok = [];
-    res.forEach((r, i) => {
-      if (r.status !== 'fulfilled') return;
-      if (ids[i] === 'autres') r.value.slice(1).forEach((path) => ok.push({ id: 'autre', path }));
-      else ok.push({ id: ids[i], path: r.value[0] });
-    });
-    if (!ok.length) throw (res.find((r) => r.status === 'rejected') || {}).reason || new Error("Impossible de calculer l'itinéraire.");
+    const ok = [], erreurs = [];
+    const lancer = async (ids) => {
+      const res = await Promise.allSettled(ids.map((v) => chemins(points, o, v)));
+      res.forEach((r, i) => {
+        if (r.status !== 'fulfilled') { erreurs.push(r.reason); return; }
+        if (ids[i] === 'autres') r.value.slice(1).forEach((path) => ok.push({ id: 'autre', path }));
+        else ok.push({ id: ids[i], path: r.value[0] });
+      });
+    };
+    if (flexible(points, o)) await lancer(['rapide']);
+    else {
+      await lancer(points.length === 2 ? ['rapide', 'court', 'autres'] : ['rapide', 'court']);
+      const base = ok.find((x) => x.id === 'rapide');
+      if (!base || aPeage(base.path)) await lancer(['eco']);     // « rapide » en échec : on garde « eco » par prudence
+    }
+    if (!ok.length) throw erreurs[0] || new Error("Impossible de calculer l'itinéraire.");
     return ok;
   }
 
@@ -111,5 +126,5 @@
   }
   const tarif = (ref) => (tarifs && tarifs.get(norm(ref))) || null;
 
-  global.LW2.routage = { chercher, calculer, variantes, chargerTarifs, tarif, norm };
+  global.LW2.routage = { chercher, calculer, variantes, flexible, chargerTarifs, tarif, norm };
 })(window);
