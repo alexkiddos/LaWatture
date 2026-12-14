@@ -5139,8 +5139,14 @@
     const importer = async texte => { vue('Importer des données', '', { code: texte, editable: true, actions: false }); await examiner(texte); };
     $('#btnTrImporter').addEventListener('click', () => importer(''));
     zone.addEventListener('input', () => { if (!zone.readOnly) examiner(zone.value); });
+    if (navigator.share) $('#btnTrCopier').textContent = 'Envoyer mon lien de transfert';
     $('#btnTrCopier').addEventListener('click', async () => {
       const l = await T.lien();
+      // feuille de partage du système (mail, messages, Drive…) quand elle existe ; sinon copie dans le presse-papiers
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Mes données LaWatture', text: 'Mon lien de transfert LaWatture : ouvrez-le sur l’autre appareil.', url: l }); $('#menu').classList.add('hidden'); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }      // annulé : on s'arrête ; autre erreur : copie
+      }
       try { await navigator.clipboard.writeText(l); toast('Lien de transfert copié'); $('#menu').classList.add('hidden'); }
       catch { vue('Mon lien de transfert', 'Copiez ce lien, puis ouvrez-le sur l’autre appareil.', { code: l, editable: false, actions: false }); zone.focus(); zone.select(); }
     });
