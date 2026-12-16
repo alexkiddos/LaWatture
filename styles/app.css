@@ -684,7 +684,8 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
   display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 15px; font-weight: 500; }
 .nv-pill[hidden] { display: none; }
 /* vitesse : bulle ronde en bas à gauche, panneau de limitation en surimpression (rouge si dépassement) */
-.nv-speed { position: fixed; z-index: 6; left: 12px; bottom: calc(var(--sheet-h, 0px) + 12px); width: 66px; height: 66px; border-radius: 50%;
+/* 74 px, agrandi autour de son centre (66 px avant, à 12 px du bord) : chiffres et panneau au même endroit */
+.nv-speed { position: fixed; z-index: 6; left: 8px; bottom: calc(var(--sheet-h, 0px) + 8px); width: 74px; height: 74px; border-radius: 50%;
   background: var(--map-btn); color: var(--text); box-shadow: var(--map-shadow); display: flex; flex-direction: column; align-items: center;
   justify-content: center; line-height: 1; transition: opacity .25s, background-color .25s, color .25s; }
 .nv-speed[hidden] { display: none; }
@@ -693,7 +694,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-speed small { color: var(--text-2); font-size: 11px; margin-top: 2px; }
 .nv-speed.over { background: #e5484d; color: #fff; }
 .nv-speed.over small { color: rgba(255,255,255,.85); }
-.nv-lim { position: absolute; left: 52px; top: -20px; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: #1c1c1c; border: 5px solid #e5484d;
+.nv-lim { position: absolute; left: 56px; top: -16px; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: #1c1c1c; border: 5px solid #e5484d;
   box-sizing: border-box; display: grid; place-items: center; font-size: 15px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
 .nv-lim[hidden] { display: none; }
 body.nv-on .recenter { left: 104px; }
@@ -1145,7 +1146,7 @@ body.land .nv-top { left: calc(12px + env(safe-area-inset-left)); right: auto; w
 body.land .nv-row2 .nv-pills { position: fixed; left: calc(var(--pl) + 12px); top: calc(12px + env(safe-area-inset-top)); right: 150px; }
 body.land .nv-side { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); }
 body.land #sheetNav { top: auto; bottom: 0; border-radius: 22px 22px 0 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 24px); }
-body.land .nv-speed { left: calc(var(--pl) + 12px); bottom: 16px; }
+body.land .nv-speed { left: calc(var(--pl) + 8px); bottom: 12px; }
 body.land .nv-fab { right: calc(12px + env(safe-area-inset-right)); bottom: 16px; }
 body.land .nv-say { left: calc(var(--pl) + 12px); bottom: 96px; }
 body.land #nvRecenter { left: calc(var(--pl) + 96px); }
