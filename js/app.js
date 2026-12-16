@@ -2036,8 +2036,11 @@
       rtMk.label = new maplibregl.Marker({ element: el, anchor: 'left', offset: [10, 0] }); }
     // sur le tracé, loin des repères (départ, étapes, arrivée) pour ne pas les masquer
     const marks = (rt?.pts || []).map(p => map.project(xy(p)));
+    // (étiquette à droite du point) ; si tous les emplacements touchent un repère, on garde le premier
     const at = [0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.5].map(f => coords[Math.floor(coords.length * f)])
-      .find(c => { const q = map.project(c); return marks.every(m => !(m.x > q.x - 25 && m.x < q.x + 125 && Math.abs(m.y - q.y) < 45)); })   // étiquette à droite du point || coords[Math.floor(coords.length * 0.4)];
+      .find(c => { const q = map.project(c); return marks.every(m => !(m.x > q.x - 25 && m.x < q.x + 125 && Math.abs(m.y - q.y) < 45)); })
+      || coords[Math.floor(coords.length * 0.4)];
+    if (!at) { rtMk.label.remove(); return; }
     rtMk.label.setLngLat(at).addTo(map);
   }
   function placePoints(pts = rt.pts) {
