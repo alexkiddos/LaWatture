@@ -1808,6 +1808,20 @@
     const p = { name: pin.name, label: pin.label, lon: pin.lon, lat: pin.lat };
     if (nav) { navAddStop(p); closeAll(); } else if (rt && rt.legs) { openSheet('route'); insertStop(p); } else startRoute(p);
   });
+  // « Départ » : trajet ouvert → ce point remplace le départ (trajet planifié : retour au tracé estimé, comme
+  // après un réordonnancement) ; sinon → choix de l'arrivée, puis itinéraire depuis ce point. Masqué pendant le guidage.
+  $('#btnPinStart').addEventListener('click', () => {
+    if (!pin || nav) return;
+    const p = { name: pin.name || 'Point sur la carte', label: pin.label || `${pin.lat.toFixed(5)}, ${pin.lon.toFixed(5)}`, lon: pin.lon, lat: pin.lat };
+    if (rt) {
+      if (rt.lock) { toast('Calcul en cours : réessayez dans un instant'); return; }
+      if (rt.plan) leavePlanned();
+      rt.pts[0] = p;
+      openSheet('route'); renderRoute(); placePoints(); computeAll({ fit: true });
+      return;
+    }
+    pickAddress('Choisir l\'arrivée', x => startRoute(x, p));
+  });
   $('#sheetPin').addEventListener('click', async e => {
     const b = e.target.closest('[data-pcopy]'); if (!b || !pin) return;
     const txt = b.dataset.pcopy === 'addr' ? $('#pinAddr').textContent : $('#pinCoords').textContent;
@@ -3232,6 +3246,7 @@
   // ----- Repère posé sur la carte : « Ajouter au trajet » quand un trajet est ouvert -----
   function syncPinBtn() {
     $('#btnPinNav').innerHTML = rt && rt.legs ? '<svg class="i"><use href="#i-plus"/></svg>Ajouter au trajet' : '<svg class="i"><use href="#i-nav"/></svg>Itinéraire';
+    $('#btnPinStart').hidden = !!nav;
   }
 
 
