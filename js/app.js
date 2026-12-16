@@ -2368,8 +2368,23 @@
   // repère est tenu un peu au-dessus du doigt pour rester visible.
   const PRESS_MS = 450, LIFT = 40;
   let press = null, noClickUntil = 0;
-  function pressTarget(e) {
-    const el = e.originalEvent.target.closest?.('.rt-drag');
+  // Aimant : un point de passage (14 px) ou une étape est plus petit que le doigt ; un appui à côté tombait
+  // sur le tracé et ajoutait un point au lieu de déplacer celui-ci. On prend le repère le plus proche dans
+  // ce rayon (distance au bord du repère), avant de regarder le tracé.
+  const MAGNET = { touch: 28, mouse: 10 };
+  function nearMarker(e, r) {
+    const box = map.getContainer().getBoundingClientRect(), x = box.left + e.point.x, y = box.top + e.point.y;
+    let best = null, bd = r;
+    rtMk.pts.forEach(m => {
+      const el = m.getElement();
+      if (!el.classList.contains('rt-drag') || getComputedStyle(el).visibility === 'hidden') return;   // tracé masqué : points cachés
+      const b = el.getBoundingClientRect(), d = Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
+      if (d <= bd) { bd = d; best = el; }
+    });
+    return best;
+  }
+  function pressTarget(e, touch) {
+    const el = e.originalEvent.target.closest?.('.rt-drag') || nearMarker(e, touch ? MAGNET.touch : MAGNET.mouse);
     if (el) return { type: el.dataset.rtType, i: +el.dataset.rtI, el, marker: el._marker };
     if (map.getLayer('rt-hit') && map.queryRenderedFeatures(e.point, { layers: ['rt-hit'] }).length) return { type: 'line', leg: legAt(e.lngLat) };
     return null;
@@ -2377,7 +2392,7 @@
   function pressStart(e, touch) {
     if (!rt || !rt.legs || rt.lock || rtDrag) return;
     if (touch && e.originalEvent.touches.length !== 1) return;
-    const tgt = pressTarget(e); if (!tgt) return;
+    const tgt = pressTarget(e, touch); if (!tgt) return;
     if (!touch) e.preventDefault();                      // souris : pas de déplacement de la carte
     press = { tgt, touch, start: e.point, active: !touch, moved: false, timer: null };
     if (touch) press.timer = setTimeout(() => pressActivate(press), PRESS_MS);
@@ -2422,7 +2437,17 @@
     if (cancel || !p.moved || !rt || !d.ll) {             // pas de déplacement : on remet tout en place
       d.ghost?.remove(); if (rt?.legs) { setLines(rt.legs); placePoints(); } return;
     }
-    viaDrop(d).finally(() => d.ghost?.remove());
+    viaDrop(mergeNear(d)).finally(() => d.ghost?.remove());
+  }
+  // Filet de sécurité : un nouveau point lâché à moins de 30 px d'un point de passage voisin (même tronçon)
+  // ne s'ajoute pas à côté : c'est ce point de passage qui est déplacé là.
+  function mergeNear(d) {
+    if (d.kind !== 'add' || !rt) return d;
+    const q = map.project(d.ll);
+    const i = [d.a, d.b].find(k => { const p = rt.pts[k]; if (!p?.via) return false; const s = map.project(xy(p)); return Math.hypot(s.x - q.x, s.y - q.y) < 30; });
+    if (i == null) return d;
+    const m = viaDrag('move', i); m.ll = d.ll;
+    return m;
   }
   map.on('mousedown', e => pressStart(e, false));
   map.on('touchstart', e => pressStart(e, true));
