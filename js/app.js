@@ -1920,10 +1920,56 @@
     const d = Math.abs(((cap(before, j0) - cap(j1, after)) + 540) % 360 - 180);
     return d > 150;
   }
-  // tronçons [a → via → b] : mode rapide d'abord, pass_through seulement si demi-tour
+  // Aller-retour autour d'un point de passage : point accroché à la chaussée d'en face d'une 2×2 voies.
+  // Le tracé dépasse le point, fait demi-tour à un échangeur, revient au point à contresens, puis refait
+  // demi-tour plus loin : au point lui-même, rien ne se voit (uTurn ne le détecte pas). Signature : le tracé
+  // repasse à moins de 80 m du point après au moins 300 m de route (avant ou après lui, sur 100 km au plus :
+  // sur l'A10, les échangeurs sont si espacés que le tracé ne repasse qu'après 20 km).
+  function doubleBack(l0, l1) {
+    const v = l1[0];
+    const scan = (l, back) => {
+      let d = 0, i = back ? l.length - 1 : 0;
+      while (back ? i > 0 : i < l.length - 1) {
+        const j = back ? i - 1 : i + 1; d += hav(l[i], l[j]); i = j;
+        if (d > 100000) return false;
+        if (d > 300 && hav(l[i], v) < 80) return true;
+      }
+      return false;
+    };
+    return scan(l0, true) || scan(l1, false);
+  }
+  // point d'un tronçon à m mètres de son bout (back) ou de son début, et cap (degrés, 0 = nord, sens horaire) de a vers b
+  function ptAlong(l, back, m) {
+    let d = 0, i = back ? l.length - 1 : 0;
+    while ((back ? i > 0 : i < l.length - 1) && d < m) { const j = back ? i - 1 : i + 1; d += hav(l[i], l[j]); i = j; }
+    return l[i];
+  }
+  const capOf = (a, b) => { const k = Math.PI / 180; return (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * k), b[1] - a[1]) / k + 360) % 360; };
+  const lenOf = legs => legs.reduce((s, l) => s + l.reduce((t, c, k) => k ? t + hav(l[k - 1], c) : 0, 0), 0);
+  // point à m mètres de p, dans la direction cap (degrés)
+  const shiftBy = (p, cap, m) => { const k = Math.PI / 180; return [p[0] + m * Math.sin(cap * k) / (111320 * Math.cos(p[1] * k)), p[1] + m * Math.cos(cap * k) / 110540]; };
+  // tronçons [a → via → b] : mode rapide d'abord, pass_through seulement si demi-tour.
+  // Aller-retour (mauvaise chaussée) : le point est décalé vers l'autre chaussée, perpendiculairement à
+  // l'axe de la route (60 m avant → 60 m après le point, une bretelle juste avant le point faussait un cap
+  // mesuré d'un seul côté) : 30 m puis 50 m à gauche du sens où le tracé passe (= à droite du sens voulu),
+  // puis 40 m de l'autre côté ; gardé si l'aller-retour disparaît et que le tracé raccourcit. Le serveur
+  // ignore les caps imposés (headings) : essayé, tracé inchangé. Vérifié sur le vrai serveur : N 157, A84,
+  // A11, A10, A13, A28 corrigées (un point sur un échangeur de l'A13 : non corrigé, alerte) ; pas de fausse
+  // alerte sur une chaussée unique (N 12, départementale).
   async function legsThrough(a, via, b) {
     let legs = await legsFor([a, { ...via, kind: 'stop' }, b]);
     if (via.via && uTurn(legs[0], legs[1])) { legs = await legsFor([a, { ...via, kind: 'pass' }, b]); via.kind = 'pass'; }
+    if (via.via && doubleBack(legs[0], legs[1])) {
+      const here = legs[1][0], travel = capOf(ptAlong(legs[0], true, 60), ptAlong(legs[1], false, 60));
+      for (const [side, m] of [[-90, 30], [-90, 50], [90, 40]]) {
+        const [lon, lat] = shiftBy(here, travel + side, m);
+        try {
+          const alt = await legsFor([a, { ...via, lon, lat, kind: 'stop' }, b]);
+          if (!doubleBack(alt[0], alt[1]) && lenOf(alt) < lenOf(legs) - 50) { legs = alt; Object.assign(via, { lon, lat, kind: 'stop' }); break; }
+        } catch {}
+      }
+      if (doubleBack(legs[0], legs[1])) toast('Le tracé fait demi-tour près de ce point de passage : déplacez-le si ce n\'est pas voulu');
+    }
     return legs;
   }
 
@@ -2316,7 +2362,7 @@
       if (near && near.d < 30 && near.k > 0 && near.k < leg.length - 1) parts = [leg.slice(0, near.k + 1), leg.slice(near.k)];   // déjà sur le tracé : 0 requête
       else if (d.parts && d.partsAt && Math.hypot(map.project(d.partsAt).x - map.project(d.ll).x, map.project(d.partsAt).y - map.project(d.ll).y) < 8) {
         parts = d.parts; v.lon = d.partsAt.lng; v.lat = d.partsAt.lat;                                                         // déjà calculé pendant le glissé
-        if (bothSides(d) && uTurn(parts[0], parts[1])) parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
+        if (bothSides(d) && (uTurn(parts[0], parts[1]) || (v.via && doubleBack(parts[0], parts[1])))) parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
       } else parts = await segLegs(d, v);
       if (where) { const w = await where; v.name = w.name; v.label = w.label; v.icon = undefined; }
       if (!rt || seq !== rt.seq) return;
