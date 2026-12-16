@@ -2359,11 +2359,17 @@
     try {
       let parts;
       const leg = rt.legs[d.a], near = d.kind === 'add' && leg.reduce((m, c, k) => { const x = hav(c, xy(v)); return x < m.d ? { d: x, k } : m; }, { d: Infinity, k: 0 });
-      if (near && near.d < 30 && near.k > 0 && near.k < leg.length - 1) parts = [leg.slice(0, near.k + 1), leg.slice(near.k)];   // déjà sur le tracé : 0 requête
+      // déjà sur le tracé : 0 requête. Le point est posé SUR le tracé (sommet le plus proche) : gardé là où il a été lâché,
+      // il pouvait être plus près de la chaussée d'en face (15 à 20 m sur une 2×2 voies) et « Planifier » l'y accrochait
+      // ensuite (double demi-tour, surtout à la souris, précise et souvent zoomée).
+      if (near && near.d < 30 && near.k > 0 && near.k < leg.length - 1) { parts = [leg.slice(0, near.k + 1), leg.slice(near.k)]; [v.lon, v.lat] = leg[near.k]; }
       else if (d.parts && d.partsAt && Math.hypot(map.project(d.partsAt).x - map.project(d.ll).x, map.project(d.partsAt).y - map.project(d.ll).y) < 8) {
         parts = d.parts; v.lon = d.partsAt.lng; v.lat = d.partsAt.lat;                                                         // déjà calculé pendant le glissé
         if (bothSides(d) && (uTurn(parts[0], parts[1]) || (v.via && doubleBack(parts[0], parts[1])))) parts = await legsThrough(rt.pts[d.a], v, rt.pts[d.b]);
       } else parts = await segLegs(d, v);
+      // point de passage mémorisé là où le moteur l'a accroché : les recalculs (Planifier, autre point déplacé, guidage)
+      // retombent sur la même chaussée, au lieu de ré-accrocher le point lâché, parfois plus près de l'autre
+      if (v.via && parts.length === 2 && parts[1][0]) [v.lon, v.lat] = parts[1][0];
       if (where) { const w = await where; v.name = w.name; v.label = w.label; v.icon = undefined; }
       if (!rt || seq !== rt.seq) return;
       rt.legs = withParts(d, parts); rt.pts = pts;
@@ -2668,6 +2674,10 @@
       const sel = keepSel && vars.some(v => v.id === prev) ? vars.findIndex(v => v.id === prev) : def;
       rt.plan = { vars, sel, busy: false };
       applyVar(sel, { fit: !keepSel });
+      // filet : tracé planifié qui fait un aller-retour autour d'un point de passage (mauvaise chaussée)
+      const V = vars[sel], last = rt.pts.length - 1;
+      if (V && rt.pts.some((p, i) => p.via && i > 0 && i < last && V.legs[i - 1] && V.legs[i] && doubleBack(V.legs[i - 1], V.legs[i])))
+        toast('Le tracé fait demi-tour près d\'un point de passage : déplacez-le si ce n\'est pas voulu');
     } catch (e) {
       if (!rt || seq !== rt.seq) return;
       toast(errMsg(e)); rt.plan = null; leavePlanned();
