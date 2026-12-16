@@ -28,6 +28,20 @@ object Lecture {
                 ConsigneBrute(x.getInt("sign"), texte(x, "street_name"), texte(x, "street_ref"), x.optInt("exit_number", 0), v.getInt(0), v.getInt(1), x.optDouble("distance", 0.0), x.optDouble("time", 0.0)) } },
             coords(p.optJSONObject("snapped_waypoints")), details)
     }
+    /** Polyligne (format Google/GraphHopper, précision 1e-5) → points, comme poly.dec dans app.js. */
+    fun polyligne(t: String): List<LL> {
+        val r = ArrayList<LL>(); var i = 0; var x = 0; var y = 0
+        fun d(): Int { var v = 0; var sh = 0; var b: Int; do { b = t[i++].code - 63; v = v or ((b and 0x1f) shl sh); sh += 5 } while (b >= 0x20); return if (v and 1 != 0) (v shr 1).inv() else v shr 1 }
+        while (i < t.length) { y += d(); x += d(); r += LL(x / 1e5, y / 1e5) }
+        return r
+    }
+    /** Tracé figé d'un trajet enregistré (« trace » de ve:plans, voir packPath dans app.js) : réponse GraphHopper, géométrie en polyligne. */
+    fun trace(t: JSONObject): Chemin {
+        val c = JSONArray(); polyligne(t.getString("points")).forEach { c.put(JSONArray().put(it.lon).put(it.lat)) }
+        val p = JSONObject(t.toString()).put("points", JSONObject().put("coordinates", c))
+            .put("snapped_waypoints", JSONObject().put("coordinates", t.optJSONArray("snapped_waypoints") ?: JSONArray()))
+        return chemin(p)
+    }
     /** stations.json : { v, nets, rows: [[lon, lat, kw, points, [réseaux]], …] } ; le rang sert d'identifiant. */
     fun bornes(j: JSONObject): List<Borne> {
         val nets = j.getJSONArray("nets"); val rows = j.getJSONArray("rows")

@@ -28,6 +28,8 @@
 
   /** Code de transfert (« LW1.… ») des données locales, ou de `donnees` si fourni. */
   async function creer(donnees = locales()) {
+    // tracés figés des trajets enregistrés : trop lourds pour un lien ; l'autre appareil recalcule à la première ouverture
+    if (Array.isArray(donnees.plans)) donnees = { ...donnees, plans: donnees.plans.map(({ trace, ...p }) => p) };
     const u8 = new TextEncoder().encode(JSON.stringify({ v: VERSION, t: Date.now(), d: donnees }));
     if (typeof CompressionStream === 'undefined') return PREFIXE + 'r' + b64(u8);
     return PREFIXE + 'z' + b64(await fluxVers(new CompressionStream('gzip'), u8));
@@ -68,7 +70,7 @@
     if ('bookmarks' in a || 'bookmarks' in b) r.bookmarks = unique([...L('bookmarks'), ...M('bookmarks')], cleFav);
     if ('plans' in a || 'plans' in b) {                              // même trajet : le plus récent ; au plus 20
       const m = new Map();
-      for (const p of [...L('plans'), ...M('plans')]) { const o = m.get(p.key); if (!o || (p.t || 0) > (o.t || 0)) m.set(p.key, p); }
+      for (const p of [...L('plans'), ...M('plans')]) { const o = m.get(p.key); if (!o || (p.t || 0) > (o.t || 0)) m.set(p.key, !p.trace && o?.trace ? { ...p, trace: o.trace } : p); }   // tracé local gardé
       r.plans = [...m.values()].sort((x, y) => (y.t || 0) - (x.t || 0)).slice(0, 20);
     }
     if ('history' in a || 'history' in b) r.history = unique([...L('history'), ...M('history')], h => h.label || h.name).slice(0, 8);

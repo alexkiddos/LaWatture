@@ -189,12 +189,27 @@ object Moteur {
     /* ------------------------------- Trajet ------------------------------- */
     private var apercuN = 0
     private var passagesApercu: List<Demande> = emptyList()
+    private var figeApercu: Chemin? = null
     var erreurApercu: String? = null; private set
-    /** Calcule les variantes depuis la position actuelle ; la fin est signalée par carteChange(). */
-    fun preparer(arrets: List<Arret> = arretsApercu, passages: List<Demande> = passagesApercu) {
+    /**
+     * Calcule les variantes depuis la position actuelle ; la fin est signalée par carteChange(). Avec un tracé figé
+     * (trajet enregistré, voir Fige) : une seule variante, ce tracé, rejoint depuis la position si on en est loin.
+     */
+    fun preparer(arrets: List<Arret> = arretsApercu, passages: List<Demande> = passagesApercu, fige: Chemin? = null) {
         val n = ++apercuN; erreurApercu = null; calcul = true; variantes = emptyList(); choisie = 0; bornesAffichees = emptyList()
-        arretsApercu = arrets.mapIndexed { i, a -> a.copy(final = i == arrets.size - 1, ci = -1) }; passagesApercu = passages
+        arretsApercu = arrets.mapIndexed { i, a -> a.copy(final = i == arrets.size - 1, ci = -1) }; passagesApercu = passages; figeApercu = fige
         val ici = derniere
+        if (fige != null) {
+            if (ici == null || Geo.dist(fige.coords.first(), ici.ll) < Fige.PROCHE) { calcul = false; variantes = listOf(Variante("enregistre", fige)); traceChange(); return }
+            val k = Fige.raccord(fige, ici.ll); val o = reglages.options
+            prevenir { it.carteChange() }
+            fond({ Fige.joindre(fige, k, api.depuis(listOf(Demande(ici.lon, ici.lat), Demande(fige.coords[k].lon, fige.coords[k].lat)), emptyList(), o), ici.ll) }) { r ->
+                if (n != apercuN) return@fond
+                calcul = false; variantes = r.getOrNull()?.let { listOf(Variante("enregistre", it)) }.orEmpty(); erreurApercu = r.exceptionOrNull()?.let { it.message ?: "Calcul impossible" }
+                traceChange()
+            }
+            return
+        }
         if (ici == null) { calcul = false; erreurApercu = "Position inconnue : attendez le signal GPS."; prevenir { it.carteChange() }; return }
         val pts = listOf(Demande(ici.lon, ici.lat)) + Arrets.demandes(arrets, passages); val o = reglages.options
         prevenir { it.carteChange() }
@@ -204,8 +219,10 @@ object Moteur {
             traceChange()
         }
     }
+    /** Nouvel essai après un échec, avec le même tracé figé s'il y en avait un. */
+    fun reessayer() = preparer(arretsApercu, passagesApercu, figeApercu)
     fun choisir(k: Int) { if (k in variantes.indices && k != choisie) { choisie = k; traceChange() } }
-    fun oublierApercu() { apercuN++; calcul = false; variantes = emptyList(); arretsApercu = emptyList(); passagesApercu = emptyList(); erreurApercu = null; bornesAffichees = emptyList(); traceChange() }
+    fun oublierApercu() { apercuN++; calcul = false; variantes = emptyList(); arretsApercu = emptyList(); passagesApercu = emptyList(); figeApercu = null; erreurApercu = null; bornesAffichees = emptyList(); traceChange() }
     fun montrerBornes(b: List<Borne>) { bornesAffichees = b; prevenir { it.carteChange() } }
     /** Tracé d'une variante, arrêts recalés dessus : chacun au point le plus proche, dans l'ordre (utile avec des points de passage). */
     fun traceDe(v: Variante) = v.chemin.let { c -> Trace(Chemin(c.coords, c.distance, c.temps, c.consignes, emptyList(), c.details), arretsApercu) }
