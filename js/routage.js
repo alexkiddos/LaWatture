@@ -48,11 +48,6 @@
     if (variante === 'court') cm.distance_influence = 200;
     if (Object.keys(cm).length) { p.custom_model = cm; p['ch.disable'] = true; }
     if (points.slice(1, -1).some((x) => x.kind === 'pass')) { p.pass_through = true; p['ch.disable'] = true; }
-    // cap imposé à un point (point de passage sur une 2×2 voies : force la bonne chaussée) ; 'NaN' = libre
-    if (points.some((x) => x.heading != null)) {
-      p.headings = points.map((x) => (x.heading != null ? Math.round(x.heading) : 'NaN'));
-      p.heading_penalty = 300; p['ch.disable'] = true;
-    }
     return p;
   }
   async function post(payload) {

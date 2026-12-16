@@ -1882,7 +1882,7 @@
   const geom = legs => legs.flatMap((l, i) => i ? l.slice(1) : l);
 
   // ----- Requêtes : par tronçon, avec cache -----
-  const keyOf = list => list.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)},${p.kind || 'stop'}${p.heading != null ? '@' + p.heading : ''}`).join('|');
+  const keyOf = list => list.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)},${p.kind || 'stop'}`).join('|');
   // découpe un tracé GraphHopper en tronçons, aux points demandés (snapped_waypoints)
   function splitLegs(path, list) {
     const c = path.points.coordinates, idx = splitIdx(path, list);
@@ -1904,7 +1904,7 @@
     const key = keyOf(list);
     if (rtCache.has(key)) return rtCache.get(key);
     rt.nReq++;
-    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon, kind: p.kind || 'stop', heading: p.heading })), estOpts(), 'rapide');
+    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon, kind: p.kind || 'stop' })), estOpts(), 'rapide');
     const legs = splitLegs(path, list);
     rtCache.set(key, legs);
     legs.forEach((l, j) => rtCache.set(keyOf([list[j], list[j + 1]]), [l]));   // chaque tronçon resservira (retrait d'un point)
@@ -1923,39 +1923,51 @@
   // Aller-retour autour d'un point de passage : point accroché à la chaussée d'en face d'une 2×2 voies.
   // Le tracé dépasse le point, fait demi-tour à un échangeur, revient au point à contresens, puis refait
   // demi-tour plus loin : au point lui-même, rien ne se voit (uTurn ne le détecte pas). Signature : le tracé
-  // repasse à moins de 80 m du point après au moins 300 m de route (avant ou après lui, sur 20 km au plus).
+  // repasse à moins de 80 m du point après au moins 300 m de route (avant ou après lui, sur 100 km au plus :
+  // sur l'A10, les échangeurs sont si espacés que le tracé ne repasse qu'après 20 km).
   function doubleBack(l0, l1) {
     const v = l1[0];
     const scan = (l, back) => {
       let d = 0, i = back ? l.length - 1 : 0;
       while (back ? i > 0 : i < l.length - 1) {
         const j = back ? i - 1 : i + 1; d += hav(l[i], l[j]); i = j;
-        if (d > 20000) return false;
+        if (d > 100000) return false;
         if (d > 300 && hav(l[i], v) < 80) return true;
       }
       return false;
     };
     return scan(l0, true) || scan(l1, false);
   }
-  // cap (degrés, 0 = nord, sens horaire) du tracé à l'arrivée au bout du tronçon, mesuré sur ~100 m
-  function capIn(l) {
-    const v = l[l.length - 1]; let i = l.length - 1, d = 0;
-    while (i > 0 && d < 100) { d += hav(l[i], l[i - 1]); i--; }
-    const k = Math.PI / 180, p = l[i];
-    return (Math.atan2((v[0] - p[0]) * Math.cos(v[1] * k), v[1] - p[1]) / k + 360) % 360;
+  // point d'un tronçon à m mètres de son bout (back) ou de son début, et cap (degrés, 0 = nord, sens horaire) de a vers b
+  function ptAlong(l, back, m) {
+    let d = 0, i = back ? l.length - 1 : 0;
+    while ((back ? i > 0 : i < l.length - 1) && d < m) { const j = back ? i - 1 : i + 1; d += hav(l[i], l[j]); i = j; }
+    return l[i];
   }
+  const capOf = (a, b) => { const k = Math.PI / 180; return (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * k), b[1] - a[1]) / k + 360) % 360; };
   const lenOf = legs => legs.reduce((s, l) => s + l.reduce((t, c, k) => k ? t + hav(l[k - 1], c) : 0, 0), 0);
-  // tronçons [a → via → b] : mode rapide d'abord, pass_through seulement si demi-tour ;
-  // aller-retour (mauvaise chaussée) : un essai avec le cap inverse imposé au point, gardé s'il est plus court
+  // point à m mètres de p, dans la direction cap (degrés)
+  const shiftBy = (p, cap, m) => { const k = Math.PI / 180; return [p[0] + m * Math.sin(cap * k) / (111320 * Math.cos(p[1] * k)), p[1] + m * Math.cos(cap * k) / 110540]; };
+  // tronçons [a → via → b] : mode rapide d'abord, pass_through seulement si demi-tour.
+  // Aller-retour (mauvaise chaussée) : le point est décalé vers l'autre chaussée, perpendiculairement à
+  // l'axe de la route (60 m avant → 60 m après le point, une bretelle juste avant le point faussait un cap
+  // mesuré d'un seul côté) : 30 m puis 50 m à gauche du sens où le tracé passe (= à droite du sens voulu),
+  // puis 40 m de l'autre côté ; gardé si l'aller-retour disparaît et que le tracé raccourcit. Le serveur
+  // ignore les caps imposés (headings) : essayé, tracé inchangé. Vérifié sur le vrai serveur : N 157, A84,
+  // A11, A10, A13, A28 corrigées (un point sur un échangeur de l'A13 : non corrigé, alerte) ; pas de fausse
+  // alerte sur une chaussée unique (N 12, départementale).
   async function legsThrough(a, via, b) {
     let legs = await legsFor([a, { ...via, kind: 'stop' }, b]);
     if (via.via && uTurn(legs[0], legs[1])) { legs = await legsFor([a, { ...via, kind: 'pass' }, b]); via.kind = 'pass'; }
     if (via.via && doubleBack(legs[0], legs[1])) {
-      const heading = Math.round((capIn(legs[0]) + 180) % 360);
-      try {
-        const alt = await legsFor([a, { ...via, kind: 'pass', heading }, b]);
-        if (lenOf(alt) < lenOf(legs) - 50) { legs = alt; via.kind = 'pass'; via.heading = heading; }
-      } catch {}                                      // cap refusé par le serveur : on garde le tracé, avec l'alerte
+      const here = legs[1][0], travel = capOf(ptAlong(legs[0], true, 60), ptAlong(legs[1], false, 60));
+      for (const [side, m] of [[-90, 30], [-90, 50], [90, 40]]) {
+        const [lon, lat] = shiftBy(here, travel + side, m);
+        try {
+          const alt = await legsFor([a, { ...via, lon, lat, kind: 'stop' }, b]);
+          if (!doubleBack(alt[0], alt[1]) && lenOf(alt) < lenOf(legs) - 50) { legs = alt; Object.assign(via, { lon, lat, kind: 'stop' }); break; }
+        } catch {}
+      }
       if (doubleBack(legs[0], legs[1])) toast('Le tracé fait demi-tour près de ce point de passage : déplacez-le si ce n\'est pas voulu');
     }
     return legs;
@@ -2626,7 +2638,7 @@
     enterPlanned(); setLines(rt.legs); renderPlan();
     try {
       rt.nReq++;
-      const pts = rt.pts.map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop', heading: x.heading }));
+      const pts = rt.pts.map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' }));
       // avec des étapes, GraphHopper ne propose pas d'autres couloirs (alternative_route : 2 points seulement) :
       // on les demande tronçon par tronçon, puis chaque autre couloir remplace son tronçon dans le trajet le plus rapide
       const multi = pts.length > 2 && pts.length <= 6 && !rt.pts.some(x => x.via);
