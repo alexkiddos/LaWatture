@@ -1808,6 +1808,20 @@
     const p = { name: pin.name, label: pin.label, lon: pin.lon, lat: pin.lat };
     if (nav) { navAddStop(p); closeAll(); } else if (rt && rt.legs) { openSheet('route'); insertStop(p); } else startRoute(p);
   });
+  // « Départ » : trajet ouvert → ce point remplace le départ (trajet planifié : retour au tracé estimé, comme
+  // après un réordonnancement) ; sinon → choix de l'arrivée, puis itinéraire depuis ce point. Masqué pendant le guidage.
+  $('#btnPinStart').addEventListener('click', () => {
+    if (!pin || nav) return;
+    const p = { name: pin.name || 'Point sur la carte', label: pin.label || `${pin.lat.toFixed(5)}, ${pin.lon.toFixed(5)}`, lon: pin.lon, lat: pin.lat };
+    if (rt) {
+      if (rt.lock) { toast('Calcul en cours : réessayez dans un instant'); return; }
+      if (rt.plan) leavePlanned();
+      rt.pts[0] = p;
+      openSheet('route'); renderRoute(); placePoints(); computeAll({ fit: true });
+      return;
+    }
+    pickAddress('Choisir l\'arrivée', x => startRoute(x, p));
+  });
   $('#sheetPin').addEventListener('click', async e => {
     const b = e.target.closest('[data-pcopy]'); if (!b || !pin) return;
     const txt = b.dataset.pcopy === 'addr' ? $('#pinAddr').textContent : $('#pinCoords').textContent;
@@ -2036,8 +2050,12 @@
       rtMk.label = new maplibregl.Marker({ element: el, anchor: 'left', offset: [10, 0] }); }
     // sur le tracé, loin des repères (départ, étapes, arrivée) pour ne pas les masquer
     const marks = (rt?.pts || []).map(p => map.project(xy(p)));
+    // (étiquette à droite du point). Tracé court à l'écran (départ choisi alors que la carte montre encore
+    // l'ancien trajet, carte dézoomée…) : tous les emplacements touchent un repère, on garde alors le premier.
     const at = [0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.5].map(f => coords[Math.floor(coords.length * f)])
-      .find(c => { const q = map.project(c); return marks.every(m => !(m.x > q.x - 25 && m.x < q.x + 125 && Math.abs(m.y - q.y) < 45)); })   // étiquette à droite du point || coords[Math.floor(coords.length * 0.4)];
+      .find(c => { const q = map.project(c); return marks.every(m => !(m.x > q.x - 25 && m.x < q.x + 125 && Math.abs(m.y - q.y) < 45)); })
+      || coords[Math.floor(coords.length * 0.4)];
+    if (!at) { rtMk.label.remove(); return; }
     rtMk.label.setLngLat(at).addTo(map);
   }
   function placePoints(pts = rt.pts) {
@@ -3228,6 +3246,7 @@
   // ----- Repère posé sur la carte : « Ajouter au trajet » quand un trajet est ouvert -----
   function syncPinBtn() {
     $('#btnPinNav').innerHTML = rt && rt.legs ? '<svg class="i"><use href="#i-plus"/></svg>Ajouter au trajet' : '<svg class="i"><use href="#i-nav"/></svg>Itinéraire';
+    $('#btnPinStart').hidden = !!nav;
   }
 
 

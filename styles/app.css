@@ -398,7 +398,13 @@ body:not(.land) #sheetStation.low .st-more { display: none; }
 #sheetPin .pin-head { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: center; margin-bottom: 14px; }
 #sheetPin .pin-head h2 { margin: 0; text-align: center; font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sheetPin .pin-head .sq-btn { grid-column: 3; justify-self: end; }
-#sheetPin .nav-btn { margin-bottom: 16px; }
+/* « Départ » (ce point devient le départ) à gauche de « Itinéraire » / « Ajouter au trajet » */
+#sheetPin .pin-go { display: flex; gap: 10px; margin-bottom: 16px; }
+#sheetPin .pin-go .nav-btn { flex: 1; width: auto; min-width: 0; }
+#sheetPin .pin-start { flex-shrink: 0; height: 56px; padding: 0 20px; border-radius: 28px; background: var(--btn);
+  display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 500; white-space: nowrap; }
+#sheetPin .pin-start:active { transform: scale(.98); }
+#sheetPin .pin-start[hidden] { display: none; }
 #sheetPin .sh-actions { margin-top: 2px; }
 /* fiche d'un favori touché sur la carte */
 #sheetBmPlace .bp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
