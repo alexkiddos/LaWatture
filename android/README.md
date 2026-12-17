@@ -85,6 +85,10 @@ et `PariteTest` exige les mêmes du moteur Kotlin, à chaque compilation.
 
 ## Différences avec le site
 
+- Trajet enregistré : le tracé figé sur le téléphone (« Tracé enregistré ») est suivi tel quel, rejoint depuis la position
+  si on en est loin (`coeur/Fige.kt`). En mode VE avec des recharges enregistrées, le trajet est recalculé (la voiture fait
+  de chaque recharge une étape, que le tracé enregistré ne contient pas).
+
 - Une borne ajoutée pendant le guidage devient une étape du trajet, recalculé en entier ; pas de détour en pointillé.
 - Pas d'ajout automatique des recharges, de prix des péages ni de calibrage de la consommation : à préparer sur le téléphone.
 - Un guidage interrompu par l'arrêt de l'application n'est pas repris.

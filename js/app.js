@@ -2240,7 +2240,7 @@
   $('#btnRtOptions').addEventListener('click', () => openSheet('options'));
   $('#btnRtSwap').addEventListener('click', () => { if (!rt || rt.lock || rt.pts[0].missing) return; rt.pts.reverse(); computeAll({ fit: true }); });
   // « Planifier » : calcul complet du trajet avec ses variantes (voir « Trajet planifié » plus bas)
-  $('#btnRtPlan').addEventListener('click', () => { if (rt && rt.legs && !rt.lock && !needChk(() => planRoute())) planRoute(); });
+  $('#btnRtPlan').addEventListener('click', () => { if (rt && rt.legs && !rt.lock && !needChk(planOrFreeze)) planOrFreeze(); });
   $('#btnRtAdd').addEventListener('click', () => { if (rt && rt.legs) pickAddress('Ajouter une étape', x => { openSheet('route'); insertStop(x); }, 'route'); });
   // glisser la poignée ⠿ : la ligne suit le doigt, les autres se décalent pour montrer la place d'arrivée ; au lâcher,
   // les lieux sont réordonnés (les points de passage ajoutés en glissant le tracé sont retirés) et le trajet recalculé
@@ -2303,7 +2303,7 @@
       rt.pts.splice(i + 1, 0, p); rt.legs.splice(i, 1, ...legs);
       setLines(rt.legs); placePoints(); if (current === 'route') fitRoute();
       toast('Étape ajoutée au trajet');
-      if (rt.plan) planRoute({ keepSel: true });
+      if (rt.plan) replan();
     } catch (e) { toast(errMsg(e, 'Impossible d\'ajouter cette étape')); }
     finally { if (rt) { rt.busy = false; renderRoute(); } }
   }
@@ -2318,7 +2318,7 @@
       catch (e) { return toast(errMsg(e, 'Impossible de retirer cette étape')); }
     }
     setLines(rt.legs); placePoints(); renderRoute();
-    if (rt.plan) planRoute({ keepSel: true });
+    if (rt.plan) replan();
   }
 
   // ----- Points de passage : comme ABRP, sans bulle ni confirmation -----
@@ -2376,7 +2376,7 @@
     } catch (e) { if (rt) toast(errMsg(e, !d.stop ? 'Impossible de passer par ce point' : d.a < 0 ? 'Impossible de déplacer le départ' : d.b >= rt.pts.length ? 'Impossible de déplacer l\'arrivée' : 'Impossible de déplacer cette étape')); }
     if (!rt) return;
     rt.lock = false; rt.busy = false; setLines(rt.legs); placePoints(); renderRoute();
-    if (rt.plan) planRoute({ keepSel: true });
+    if (rt.plan) replan();
   }
   // clic sur un point de passage : retiré tout de suite ; tronçon d'avant repris du cache (0 requête le plus souvent)
   async function removeVia(i) {
@@ -2387,7 +2387,7 @@
     } catch (e) { toast(errMsg(e, 'Impossible de retirer ce point')); }
     if (!rt) return;
     rt.lock = false; hideTip(); setLines(rt.legs); placePoints(); renderRoute();
-    if (rt.plan) planRoute({ keepSel: true });
+    if (rt.plan) replan();
   }
   // adresse d'un point : BAN (adresse proche), sinon Photon (rue ou commune, utile en pleine campagne)
   async function revGeo(lon, lat) {
@@ -2637,6 +2637,7 @@
   async function planRoute({ keepSel = false } = {}) {
     askVehOnce();
     if (!rt || !rt.legs || rt.pts[0].missing) return;
+    rt.fige = null;                                          // calcul complet : on quitte le tracé figé
     const seq = ++rt.seq, prev = rt.plan?.vars?.[rt.plan.sel]?.id;
     // anciennes variantes gardées pendant le calcul seulement si elles ont encore les mêmes points
     const old = rt.plan?.vars?.length && rt.plan.vars[0].legs.length === rt.pts.length - 1 ? rt.plan.vars : [];
@@ -2882,7 +2883,7 @@
   const tollTag = v => { if (!v.toll) return ''; const e = tollSum(v); return `<span class="pl-tag">Péages${e > 0 ? ' ≈ ' + eurUp(e) : ''}</span>`; };
   function varHead(v, s, k, extra = '') {
     const P = rt.plan, d = Math.round((v.time - P.vars[0].time) / 60000), last = s[s.length - 1], via = topRefs(v.refs, 1)[0];
-    const badge = k === 0 ? '<span class="pl-badge">Le plus rapide</span>' : `<span class="pl-badge grey">${d < 1 ? 'Même durée' : '+' + d + ' min'}</span>`;
+    const badge = v.id === 'enregistre' ? '<span class="pl-badge">Tracé enregistré</span>' : k === 0 ? '<span class="pl-badge">Le plus rapide</span>' : `<span class="pl-badge grey">${d < 1 ? 'Même durée' : '+' + d + ' min'}</span>`;
     return `<div class="pl-top"><span class="pl-dur">${fmtLong(last.arr - s[0].dep)}</span>${badge}</div>
       <div class="pl-meta"><span><svg class="i"><use href="#i-route"/></svg>${fmtKm(v.dist)}</span><span><svg class="i"><use href="#i-flag"/></svg>Arrivée ${hhmm(last.arr)}</span>${via ? `<span>par ${esc(via)}</span>` : ''}${extra}</div>`;
   }
@@ -2943,8 +2944,9 @@
         <span class="nm">${esc(p.name || p.label || '')}</span><span class="tm">${tm}</span><span class="more"><svg class="i sm"><use href="#i-vert"/></svg></span>
         ${sub ? `<span class="sub">${sub}</span>` : ''}</button>`;
     }).join('');
-    const on = savedPlans().some(x => x.key === planKey());
-    $('#btnPlSave').classList.toggle('on', on); $('#btnPlSave span').textContent = on ? 'Enregistré' : 'Enregistrer';
+    const { st } = saveState();
+    $('#btnPlSave').classList.toggle('on', st === 'on'); $('#btnPlSave span').textContent = st === 'on' ? 'Enregistré' : st === 'upd' ? 'Mettre à jour' : 'Enregistrer';
+    $('#btnPlRecalc').hidden = !P.fige; $('#btnPlVars').hidden = !!P.fige;
     syncPad();
   }
   // glisser le carrousel : la carte aimantée devient la variante choisie
@@ -3245,6 +3247,125 @@
   // ----- Enregistrer, partager, démarrer -----
   const savedPlans = () => store.get('plans', []);
   const planKey = () => keyOf(rt.pts);
+
+  // ----- Tracé figé d'un trajet enregistré -----
+  // Le tracé choisi est gardé avec le trajet (« trace ») : la réouverture l'affiche tel quel, sans calcul ni variantes.
+  // Format des réponses GraphHopper, géométrie en polyligne (précision 1e-5, environ 1 m) : relu par l'appli Android
+  // Auto (Reglages.kt). Une modification ne recalcule que les tronçons touchés (replan) ; « Recalculer » refait tout.
+  const poly = {
+    enc(c) {
+      let o = '', px = 0, py = 0;
+      const e = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { o += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } o += String.fromCharCode(v + 63); };
+      for (const [x, y] of c) { const X = Math.round(x * 1e5), Y = Math.round(y * 1e5); e(Y - py); e(X - px); py = Y; px = X; }
+      return o;
+    },
+    dec(t) {
+      const c = []; let i = 0, x = 0, y = 0;
+      const d = () => { let r = 0, sh = 0, b; do { b = t.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20); return r & 1 ? ~(r >> 1) : r >> 1; };
+      while (i < t.length) { y += d(); x += d(); c.push([x / 1e5, y / 1e5]); }
+      return c;
+    },
+  };
+  const INS_KEYS = ['sign', 'interval', 'distance', 'time', 'text', 'street_name', 'street_ref', 'exit_number'];
+  function packPath(p) {
+    const ins = (p.instructions || []).map(x => Object.fromEntries(INS_KEYS.filter(k => x[k] != null && x[k] !== '')
+      .map(k => [k, k === 'distance' || k === 'time' ? Math.round(x[k]) : x[k]])));
+    const det = {}; for (const k of ['street_ref', 'toll', 'max_speed']) if (p.details?.[k]?.length) det[k] = p.details[k];
+    return { v: 1, time: Math.round(p.time), distance: Math.round(p.distance), points: poly.enc(p.points.coordinates), instructions: ins,
+      details: det, snapped_waypoints: (p.snapped_waypoints?.coordinates || []).map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]) };
+  }
+  const unpackPath = t => ({ time: t.time, distance: t.distance, points: { coordinates: poly.dec(t.points) }, instructions: t.instructions || [],
+    details: t.details || {}, snapped_waypoints: { coordinates: t.snapped_waypoints || [] } });
+  // morceau [a, b] d'un tracé (indices de points), par slicePath (plus bas) : il lui faut les distances cumulées
+  const cutPath = (p, a, b) => { const c = p.points.coordinates, cum = [0]; for (let k = 1; k < c.length; k++) cum.push(cum[k - 1] + hav(c[k - 1], c[k])); return slicePath(p, { cum }, a, b); };
+  // morceaux bout à bout. L'arrivée (4) d'un morceau qui n'est pas le dernier serait annoncée comme la destination :
+  // elle devient une étape (5) sur un point du trajet (ajoutée si le morceau n'en a pas), ou disparaît là où l'on
+  // rejoint le tracé (morceaux de « joins »)
+  function stitch(pieces, joins = []) {
+    pieces = pieces.map((p, j) => {
+      const l = [...(p.instructions || [])], last = l[l.length - 1];
+      if (j < pieces.length - 1) {
+        const end = p.points.coordinates.length - 1;
+        if (joins.includes(j)) { if (last?.sign === 4) l.pop(); }
+        else if (last?.sign === 4) l[l.length - 1] = { ...last, sign: 5 };
+        else if (last?.sign !== 5) l.push({ sign: 5, interval: [end, end], distance: 0, time: 0, text: 'Étape' });   // étape coupée par slicePath
+      }
+      return { ...p, instructions: l };
+    });
+    const m = mergePaths(pieces);
+    m.instructions = m.instructions.filter((x, k, a) => !(k && x.sign === 5 && a[k - 1].sign === 5 && a[k - 1].interval[0] === x.interval[0]));
+    return m;
+  }
+  // départ « Ma position » loin du départ enregistré : seul le chemin jusqu'au tracé est calculé, rejoint au point le
+  // plus proche avant la première étape (on ne saute pas d'étape) ; le reste du tracé ne change pas
+  async function joinPath(path, from) {
+    const c = path.points.coordinates;
+    if (hav(c[0], from) < 150) return path;
+    const end = splitIdx(path, rt.pts)[1];
+    let k = 0, best = Infinity;
+    for (let i = 0; i < end; i++) { const d = hav(c[i], from); if (d < best) { best = d; k = i; } }
+    const ap = await RT.calculer([{ lat: from[1], lng: from[0], kind: 'stop' }, { lat: c[k][1], lng: c[k][0], kind: 'stop' }], rtOpts(), 'rapide');
+    const m = stitch([ap, cutPath(path, k, c.length - 1)], [0]);
+    m.snapped_waypoints = { coordinates: [from, ...path.snapped_waypoints.coordinates.slice(1)] };
+    return m;
+  }
+  // affiche un tracé figé : une seule variante, gardée dans rt.fige pour les modifications suivantes
+  function freeze(path, { fit = true } = {}) {
+    const v = makeVar('enregistre', path);
+    if (v.legs.length !== rt.pts.length - 1 || v.legs.some(l => l.length < 2)) throw new Error('Tracé enregistré illisible');
+    rt.fige = { v, keys: rt.pts.map(p => keyOf([p])) };
+    rt.plan = { vars: [v], sel: 0, busy: false, fige: true };
+    enterPlanned(); applyVar(0, { fit });
+    return v;
+  }
+  // trajet figé modifié (point déplacé, ajouté, retiré, départ changé…) : seuls les tronçons entre le dernier point inchangé
+  // avant la modification et le premier inchangé après sont recalculés ; sans tracé figé, calcul complet avec variantes
+  async function replan() {
+    if (!rt?.fige) return planRoute({ keepSel: true });
+    const F = rt.fige, ok = F.keys, nk = rt.pts.map(p => keyOf([p])), n = ok.length, m = nk.length;
+    let p = 0; while (p < Math.min(n, m) && ok[p] === nk[p]) p++;
+    if (p === n && p === m) { if (!rt.plan?.fige || rt.plan.vars[0] !== F.v) freeze(F.v.path); return; }
+    let s = 0; while (s < Math.min(n, m) - p && ok[n - 1 - s] === nk[m - 1 - s]) s++;
+    const a = Math.max(0, p - 1), b = Math.min(m - 1, m - s), bo = n - 1 - (m - 1 - b);
+    const seq = ++rt.seq;
+    // ancien tracé montré pendant le calcul seulement s'il a encore autant de tronçons (comme planRoute)
+    const keep = rt.plan?.vars?.length && rt.plan.vars[0].legs.length === m - 1 ? rt.plan.vars : [];
+    rt.plan = { vars: keep, sel: keep.length ? rt.plan.sel : 0, busy: true, fige: true }; enterPlanned(); setLines(rt.legs); renderPlan();
+    try {
+      rt.nReq++;
+      const list = rt.pts.slice(a, b + 1).map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' }));
+      list[0].kind = list[list.length - 1].kind = 'stop';
+      const fresh = await RT.calculer(list, rtOpts(), 'rapide');
+      if (!rt || seq !== rt.seq) return;
+      const op = F.v.path, last = op.points.coordinates.length - 1, pieces = [];
+      if (a > 0) pieces.push(cutPath(op, 0, F.v.idx[a]));
+      pieces.push(fresh);
+      if (bo < n - 1) pieces.push(cutPath(op, F.v.idx[bo], last));
+      const path = pieces.length > 1 ? stitch(pieces) : fresh;
+      const ow = op.snapped_waypoints.coordinates, fw = fresh.snapped_waypoints?.coordinates || list.map(q => [q.lng, q.lat]);
+      path.snapped_waypoints = { coordinates: [...ow.slice(0, a), ...fw, ...ow.slice(bo + 1)] };
+      freeze(path, { fit: false });
+    } catch (e) {
+      if (!rt || seq !== rt.seq) return;
+      console.error('Tracé figé', e); rt.fige = null; planRoute({ keepSel: true });       // repli : calcul complet
+    }
+  }
+  // « Planifier » : tracé figé (trajet enregistré) s'il y en a un, sinon calcul complet avec variantes
+  const planOrFreeze = () => rt?.fige ? replan() : planRoute();
+  // trajet enregistré correspondant au trajet ouvert : par ses points, ou celui d'où il a été ouvert (départ « Ma
+  // position » déplacé) tant que ses points n'ont pas changé
+  function savedEntry() {
+    const list = savedPlans(), k = planKey();
+    return list.find(x => x.key === k) || (rt.saved && list.find(x => x.key === rt.saved.key)) || null;
+  }
+  // « Enregistré » : à jour ; « Mettre à jour » : points, tracé choisi ou ancien format (sans tracé) différents
+  function saveState() {
+    const e = savedEntry(); if (!e) return { e: null, st: 'new' };
+    const fromHere = rt.saved?.key === e.key;
+    const same = e.key === planKey() || (fromHere && keyOf(rt.pts) === rt.saved.sig);
+    const fresh = fromHere ? rt.saved.v === curVar() : true;
+    return { e, st: same && fresh && e.trace ? 'on' : 'upd' };
+  }
   // commune d'un lieu, tirée de son libellé (« nom, rue, 14000 Caen, France ») ; à défaut, son nom
   const DEPTS = new Set(('ain aisne allier alpes-de-haute-provence hautes-alpes alpes-maritimes ardeche ardennes ariege aube aude aveyron bouches-du-rhone calvados cantal charente charente-maritime cher correze corse-du-sud haute-corse cote-d-or cotes-d-armor creuse dordogne doubs drome eure eure-et-loir finistere gard haute-garonne gers gironde herault ille-et-vilaine indre indre-et-loire isere jura landes loir-et-cher loire haute-loire loire-atlantique loiret lot lot-et-garonne lozere maine-et-loire manche marne haute-marne mayenne meurthe-et-moselle meuse morbihan moselle nievre nord oise orne pas-de-calais puy-de-dome pyrenees-atlantiques hautes-pyrenees pyrenees-orientales bas-rhin haut-rhin rhone haute-saone saone-et-loire sarthe savoie haute-savoie paris seine-maritime seine-et-marne yvelines deux-sevres somme tarn tarn-et-garonne var vaucluse vendee vienne haute-vienne vosges yonne territoire-de-belfort essonne hauts-de-seine seine-saint-denis val-de-marne val-d-oise guadeloupe martinique guyane la-reunion mayotte').split(' '));
   const slug = s => fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -3279,20 +3400,27 @@
   $('#btnPlNameNo').addEventListener('click', () => { nameDone = null; closeOv(); });
   $('#planNameIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); planNameOk(); } });
   $('#btnPlSave').addEventListener('click', () => {
-    if (!rt?.plan?.vars.length) return;
-    const key = planKey(), list = savedPlans();
-    if (list.some(x => x.key === key)) { store.set('plans', list.filter(x => x.key !== key)); toast('Trajet retiré des enregistrés'); }
-    else {
-      const pts = rt.pts.map(({ name, label, lon, lat, icon, via, kind, stay }) => ({ name, label, lon, lat, icon, via, kind, stay }));
-      const ch = (rt.chUser || []).map(s => [s.lon, s.lat, rt.chSoc?.get(s.id) ?? 80]);
-      askPlanName(uniqueTitle(planTitle(), key), key, title => {
-        store.set('plans', [{ key, title, pts, ch, t: Date.now() }, ...savedPlans().filter(x => x.key !== key)].slice(0, 20));
-        toast('Trajet enregistré : il apparaît dans la recherche'); renderPlan({ scroll: false });
-      });
-      return;
-    }
-    renderPlan({ scroll: false });
+    if (!rt?.plan?.vars.length || rt.plan.busy) return;
+    const { e, st } = saveState(), key = planKey(), v = curVar();
+    const pts = rt.pts.map(({ name, label, lon, lat, icon, via, kind, stay }) => ({ name, label, lon, lat, icon, via, kind, stay }));
+    const ch = (rt.chUser || []).map(s => [s.lon, s.lat, rt.chSoc?.get(s.id) ?? 80]);
+    // écrit la liste ; mémoire pleine : le trajet est gardé sans son tracé (recalculé à l'ouverture)
+    const write = (entry, others) => {
+      const list = [entry, ...others].slice(0, 20);
+      try { localStorage.setItem('ve:plans', JSON.stringify(list)); return true; }
+      catch { const light = { ...entry }; delete light.trace; store.set('plans', [light, ...others].slice(0, 20)); toast('Mémoire pleine : trajet enregistré sans son tracé'); return false; }
+    };
+    const done = (entry, msg) => {
+      if (write(entry, savedPlans().filter(x => x.key !== entry.key && x.key !== e?.key))) toast(msg);
+      rt.saved = { key: entry.key, sig: keyOf(rt.pts), v }; rt.fige = { v, keys: rt.pts.map(p => keyOf([p])) };
+      renderPlan({ scroll: false });
+    };
+    if (st === 'on') { store.set('plans', savedPlans().filter(x => x.key !== e.key)); rt.saved = null; toast('Trajet retiré des enregistrés'); renderPlan({ scroll: false }); return; }
+    if (st === 'upd') return done({ ...e, key, pts, ch, trace: packPath(v.path), t: Date.now() }, 'Trajet enregistré mis à jour');
+    askPlanName(uniqueTitle(planTitle(), key), key, title => done({ key, title, pts, ch, trace: packPath(v.path), t: Date.now() }, 'Trajet enregistré : il apparaît dans la recherche'));
   });
+  // « Recalculer » (trajet figé) : calcul complet, avec les variantes
+  $('#btnPlRecalc').addEventListener('click', () => { if (rt?.plan && !rt.plan.busy && !rt.lock) { rt.fige = null; planRoute(); } });
   // premier calcul en mode VE sans profil enregistré : la fiche Véhicule s'ouvre (les prévisions en dépendent)
   function askVehOnce() { if (isEV() && !store.get('cars', null)) setTimeout(() => openVeh(true), 300); }
   async function openSavedPlan(x) {
@@ -3301,9 +3429,21 @@
     const pts = x.pts.map(p => ({ ...p }));
     if (pts[0].icon === 'locate' && me) Object.assign(pts[0], { lon: me.lng, lat: me.lat });
     rt = { pts, legs: null, err: '', seq: 0, ask: null, nReq: 0 };
+    rt.saved = { key: x.key, sig: keyOf(pts), v: null };
     rt.chSoc = new Map();
     rt.chUser = (x.ch || []).map(([lon, lat, b]) => { const s = stations.find(s => Math.abs(s.lon - lon) < 2e-4 && Math.abs(s.lat - lat) < 2e-4); if (s && b) rt.chSoc.set(s.id, b); return s; }).filter(Boolean);
     sheets.route.classList.remove('collapsed'); openSheet('route'); renderRoute();
+    // tracé enregistré : affiché tel quel, sans calcul (sauf le chemin pour le rejoindre depuis « Ma position »)
+    if (x.trace) {
+      const my = rt;
+      try {
+        let path = unpackPath(x.trace);
+        if (pts[0].icon === 'locate' && me) { my.busy = true; renderRoute(); path = await joinPath(path, [me.lng, me.lat]); my.busy = false; }
+        if (rt !== my) return;
+        askVehOnce(); rt.saved.v = freeze(path); renderPlan({ scroll: false });   // bouton « Enregistré »
+        return;
+      } catch (e) { if (rt !== my) return; console.error('Tracé enregistré', e); rt.busy = false; rt.fige = null; rt.plan = null; toast('Tracé enregistré inutilisable : trajet recalculé'); }
+    }
     await computeAll({ fit: true });
     if (rt?.legs) planRoute();
   }

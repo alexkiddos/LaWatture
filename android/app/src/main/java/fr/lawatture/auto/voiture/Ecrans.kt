@@ -118,7 +118,10 @@ class AccueilEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
             val k = pts.indices.minByOrNull { i -> val a = if (i == 0) depart else LL(pts[i - 1].lon, pts[i - 1].lat); val b = LL(pts[i].lon, pts[i].lat); Geo.dist(a, ll) + Geo.dist(ll, b) - Geo.dist(a, b) } ?: continue
             pts.add(k, P(lon, lat, "Recharge", false, soc))
         }
-        screenManager.push(ApercuEcran(carContext, carte, t.titre, pts.filter { !it.passage }.map { Arret(it.nom, it.lon, it.lat, recharge = it.soc != null, socVise = it.soc ?: 80) }, pts.map { Demande(it.lon, it.lat, it.passage) }))
+        // tracé figé sur le téléphone : suivi tel quel. Pas avec des recharges en mode VE : la voiture en fait des étapes
+        // du trajet (détour par la borne), que le tracé enregistré ne contient pas
+        val fige = t.trace?.takeIf { !Moteur.reglages.electrique || t.recharges.isEmpty() }?.let { runCatching { Lecture.trace(it) }.getOrNull() }
+        screenManager.push(ApercuEcran(carContext, carte, t.titre, pts.filter { !it.passage }.map { Arret(it.nom, it.lon, it.lat, recharge = it.soc != null, socVise = it.soc ?: 80) }, pts.map { Demande(it.lon, it.lat, it.passage) }, fige))
     }
 }
 
@@ -143,11 +146,11 @@ class RechercheEcran(car: CarContext, carte: EcranCarte, private val depart: Str
     }
 }
 
-class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String, arrets: List<Arret>, passages: List<Demande> = emptyList()) : EcranBase(car, carte) {
+class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String, arrets: List<Arret>, passages: List<Demande> = emptyList(), fige: Chemin? = null) : EcranBase(car, carte) {
     private var parti = false
     private var echec = false
     init {
-        setMarker("apercu"); suivreMoteur(); Moteur.preparer(arrets, passages)
+        setMarker("apercu"); suivreMoteur(); Moteur.preparer(arrets, passages, fige)
         lifecycle.addObserver(object : DefaultLifecycleObserver { override fun onDestroy(owner: LifecycleOwner) { if (!parti) Moteur.oublierApercu() } })
     }
     override fun carteChange() = invalidate()
@@ -156,12 +159,12 @@ class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String,
         if (Moteur.erreurApercu != null) echec = true
         // échec puis nouvel essai : même liste, même ligne, pour ne pas compter un écran de plus
         if (v.isEmpty()) return if (!echec) liste(titre, true, null, null) else liste(titre, true, null, ItemList.Builder().addItem(Row.Builder().setTitle("Réessayer")
-            .addText(Moteur.erreurApercu ?: "Calcul en cours…").setOnClickListener { if (Moteur.erreurApercu != null) Moteur.preparer() }.build()).build())
+            .addText(Moteur.erreurApercu ?: "Calcul en cours…").setOnClickListener { if (Moteur.erreurApercu != null) Moteur.reessayer() }.build()).build())
         val l = ItemList.Builder(); val elec = Moteur.reglages.electrique
         v.take(limiteListe).forEach { x ->
             val plan = Moteur.planDe(x); val r = plan.trace; val peage = x.chemin.details["toll"].orEmpty().filter { it.v == "all" }.sumOf { r.cum[it.b] - r.cum[it.a] }
             val route = principale(x, r); val arrivee = heure(x.chemin.temps / 1000 + if (elec) plan.charge else 0.0)
-            val nom = when (x.id) { "rapide" -> "Le plus rapide"; "eco" -> "Sans péage"; "court" -> "Le plus court"; else -> "Autre route" }
+            val nom = when (x.id) { "enregistre" -> "Tracé enregistré"; "rapide" -> "Le plus rapide"; "eco" -> "Sans péage"; "court" -> "Le plus court"; else -> "Autre route" }
             val n = plan.arrets.count { it.recharge }
             val soc = if (elec) " · ${Modeles.pct(plan.etapes.last().soc)} à l'arrivée" + (if (n > 0) " · $n recharge${if (n > 1) "s" else ""}" else "") else ""
             l.addItem(Row.Builder().setTitle(SpannableString("  · $nom").apply { setSpan(DurationSpan.create((x.chemin.temps / 1000).toLong()), 0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE) })

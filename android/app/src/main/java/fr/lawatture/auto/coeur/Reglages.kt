@@ -4,7 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class Favori(val genre: String, val lieu: Lieu)
-class TrajetEnregistre(val titre: String, val points: List<Triple<Lieu, Boolean, Boolean>>, val recharges: List<Triple<Double, Double, Int>>)
+/** Trajet enregistré ; [trace] : tracé figé (voir Fige), absent des trajets enregistrés avant lui. */
+class TrajetEnregistre(val titre: String, val points: List<Triple<Lieu, Boolean, Boolean>>, val recharges: List<Triple<Double, Double, Int>>, val trace: JSONObject? = null)
 
 /** Réglages de l'appli web (clés localStorage « ve:* »), recopiés par MainActivity. Une clé illisible est ignorée. */
 class Reglages(json: String?) {
@@ -37,7 +38,7 @@ class Reglages(json: String?) {
         val a = x.optJSONArray("pts") ?: return@mapNotNull null
         val p = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { q -> lieu(q)?.let { Triple(it, truthy(q, "via"), q.optString("kind") == "me") } } }
         val c = x.optJSONArray("ch") ?: JSONArray()
-        if (p.size < 2) null else TrajetEnregistre(x.optString("title", "Trajet"), p, (0 until c.length()).map { i -> c.getJSONArray(i).let { Triple(it.getDouble(0), it.getDouble(1), it.optInt(2, 80)) } })
+        if (p.size < 2) null else TrajetEnregistre(x.optString("title", "Trajet"), p, (0 until c.length()).map { i -> c.getJSONArray(i).let { Triple(it.getDouble(0), it.getDouble(1), it.optInt(2, 80)) } }, x.optJSONObject("trace"))
     }
     val vehicule: Vehicule = run {
         val cars = obj("cars"); val l = cars?.optJSONArray("list")
