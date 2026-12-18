@@ -2084,6 +2084,8 @@
   //   sauf les fermetures longues (cols fermés l'hiver…), grisées et visibles à partir du zoom 9.
   //   Zoom < 8 : bouchons, accidents et fermetures en cours seulement.
   const TRAFIC_EVERY = 5 * 60 * 1000, TRAFIC_STALE = 45 * 60 * 1000, LIVE_H = 48;
+  // test seulement : ?traficvieux affiche trafic.json même périmé (pour essayer l'affichage sans données fraîches)
+  const TRAFIC_OLD_OK = new URLSearchParams(location.search).has('traficvieux');
   const TRAFIC_COL = { bouchon: '#e5322d', accident: '#c8102e', fermeture: '#8b1a1a', travaux: '#f08c00', obstacle: '#e5322d', meteo: '#2f7de1', restriction: '#7d8487' };
   const TRAFIC_TXT = { bouchon: 'Bouchon', accident: 'Accident', fermeture: 'Route fermée', travaux: 'Travaux', obstacle: 'Obstacle', meteo: 'Conditions météo', restriction: 'Restriction' };
   const TRAFIC_RANK = { accident: 6, fermeture: 5, bouchon: 4, obstacle: 3, meteo: 2, travaux: 1, restriction: 0 };
@@ -2220,7 +2222,7 @@
       const j = await getJSON('trafic.json');
       const el = $('#traficAge');
       // source muette (Bison Futé injoignable, workflow arrêté) : pas d'événements périmés affichés comme actuels
-      if (Date.now() - new Date(j.t) > TRAFIC_STALE) {
+      if (Date.now() - new Date(j.t) > TRAFIC_STALE && !TRAFIC_OLD_OK) {
         if (traficBase.length || traficAt !== 'old') { traficBase = []; traficAt = 'old'; updateRouteTraffic(true); }
         if (el) el.textContent = `Info trafic momentanément indisponible (dernière mise à jour ${ago(new Date(j.t) / 60000)})`;
         return;

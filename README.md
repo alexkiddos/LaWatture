@@ -149,7 +149,8 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   (état complet) puis les mises à jour `NNNNNN.xml` publiées depuis (environ une par minute). Le serveur est interrogé
   avec retenue : `content.xml` seulement s'il a changé (If-Modified-Since), seules les mises à jour pas encore lues
   (≤ 25 par passage, 0,5 s entre deux), le reste gardé dans `trafic_cache.json.gz`. Si `trafic.json` a plus de 45 min
-  (source injoignable), l'appli n'affiche plus d'événements et l'indique dans Sources. Situations terminées,
+  (source injoignable), l'appli n'affiche plus d'événements et l'indique dans Sources (`?traficvieux` : les affiche
+  quand même, pour les tests). Situations terminées,
   annulées, pas encore commencées ou échues écartées. Produit `trafic.json` (GeoJSON) sur la branche `data`, lancé
   dans la boucle de `irve.yml` (toutes les 10 min ; un échec ne bloque pas les bornes).
 - Une entité par situation : catégorie de son enregistrement le plus important (accident > fermeture > bouchon >
@@ -469,7 +470,8 @@ position sur ce tracé, sans requête, sauf les recalculs.
   avec accélération et freinage progressifs.
   Une pastille indique la vitesse de simulation ; les annonces s'affichent aussi en sous-titre, et
   « Simulation : sortir du trajet » (panneau déplié) teste le recalcul.
-- Limites : sur iPhone, une appli web n'a pas le GPS écran éteint ou en arrière-plan ; pas d'info trafic ;
+- Limites : sur iPhone, une appli web n'a pas le GPS écran éteint ou en arrière-plan ; info trafic limitée aux routes
+  nationales non concédées (Bison Futé) ;
   les voies (flèches par voie) ne sont pas fournies par le serveur.
 
 Deux styles MapLibre, jour et nuit. Ils utilisent les tuiles, polices et icônes
