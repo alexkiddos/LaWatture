@@ -60,6 +60,8 @@ class Reglages(json: String?) {
                 Phrases.rond(kw * if (x <= 50) .95 else if (x <= 80) .95 - (x - 50) * .012 else maxOf(.15, .59 - (x - 80) * .022)).toDouble() },
             cal?.let { val e = it.optDouble("e", 0.0); if (e > 0) (it.optDouble("r", e) / e).coerceIn(.6, 1.6) else null } ?: 1.0)
     }
+    /** Modèle d'énergie du téléphone (la voiture utilise Moteur.modeleEnergie, qui tient compte de ses propres réglages). */
+    val energie get() = Energie(vehicule, temperature, options.vmax)
 
     private fun truthy(q: JSONObject, k: String) = q.has(k) && !q.isNull(k) && q.opt(k).let { it != false && it != 0 && it != "" }
     private fun lieu(x: JSONObject): Lieu? {
