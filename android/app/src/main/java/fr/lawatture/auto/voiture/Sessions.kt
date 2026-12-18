@@ -62,7 +62,7 @@ class SessionCentrale : SessionCarte(combine = false) {
     }
     /** Niveau réel de la batterie, si la voiture le transmet et si la permission est accordée. Sinon : niveau réglé, moins la consommation. */
     private fun batterieVoiture() {
-        if (carContext.carAppApiLevel < 3 || !Moteur.reglages.electrique) return
+        if (carContext.carAppApiLevel < 3 || !Moteur.electrique) return
         runCatching {
             val info = carContext.getCarService(CarHardwareManager::class.java).carInfo
             val l = OnCarDataAvailableListener<EnergyLevel> { e -> val p = e.batteryPercent; val v = p.value; if (p.status == CarValue.STATUS_SUCCESS && v != null && v > 0) Moteur.fixerBatterie(v.toDouble(), voiture = true) }

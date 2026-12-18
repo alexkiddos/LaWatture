@@ -39,6 +39,37 @@ L'écran « Affichage » de l'accueil choisit le fond (Standard, Carto, Liberty)
 des bornes. Sans réglage dans la voiture, celui du téléphone s'applique. Les bornes rapides apparaissent le long du tracé
 (3 km au plus), sinon autour de la voiture, sur l'écran central seulement. Le combiné reste toujours en version nuit.
 
+## Disposition des écrans
+
+Inspirée des grandes applis de navigation (planche de maquettes « LaWatture – parcours Android Auto »), dans les
+limites des modèles d'Android Auto, qui placent eux-mêmes listes et bandeaux :
+- accueil : « Rechercher » en première ligne, puis favoris (Domicile, Travail…), bornes, batterie, trajets enregistrés,
+  récents ; seul bouton en haut : Réglages ;
+- choix de l'itinéraire : durée de chaque variante en bulle sur son tracé (carte.js, `placerDurees`) ;
+- guidage : en haut à droite, Arrêts et Fin (Revenir, Recalculer, Fin hors du tracé) ; colonne de droite (4 boutons
+  au plus) : déplacer, voix, vue du trajet, recentrer ; en mode déplacement : déplacer, zoom +, zoom −, recentrer.
+
+## Réglages dans la voiture
+
+Bouton « Réglages » de l'accueil : **Mode** (Guidage / Électrique), **Options du trajet** (péages, autoroutes, ferries
+évités, vitesse maximale), **Véhicule** et température (mode Électrique), **Voix**, **Affichage** (fond de carte,
+jour / nuit, info trafic, travaux, bornes, filtres). Chaque réglage reprend celui du téléphone tant qu'il n'a pas été
+changé dans la voiture ; changé ensuite sur le téléphone, c'est le téléphone qui l'emporte (`Moteur.synchroniser`).
+« Reprendre les réglages du téléphone » oublie tout ce qui a été changé dans la voiture. Les options s'appliquent au
+prochain calcul : l'aperçu en cours est recalculé, un guidage en cours garde son tracé jusqu'au prochain recalcul.
+
+## Info trafic
+
+Mêmes données et mêmes règles que le site : `trafic.json` (Bison Futé, branche `data`), relu toutes les 5 min au plus
+au fil des positions, ignoré s'il a plus de 45 min. Sur l'écran central, panneaux routiers dessinés par `js/trafic.js`
+(partagé avec le site), panneaux du trajet agrandis et les autres atténués ; le combiné n'en montre aucun (règle NF-9).
+Les variantes du trajet résument « ⚠ 1 bouchon · 2 zones de travaux ». En guidage, pastille du prochain événement à
+moins de 30 km en haut à gauche de la carte, annonce « Attention, bouchon dans 2 kilomètres » une fois, sans couper une
+consigne en cours. « Affichage » : **Info trafic** (Affichée / Masquée) et **Travaux et restrictions** (Masqués hors
+trajet / Affichés). Sans réglage dans la voiture, ceux du téléphone s'appliquent (Options du trajet → Affichage en
+conduite) ; changés sur le téléphone, ce sont eux qui l'emportent. Logique dans `coeur/Trafic.kt`, testée par
+`TraficTest`.
+
 ## Installer
 
 1. **Compiler** : pousser ce dossier sur GitHub ; l'action *Android* produit `LaWatture-essai-apk`.
@@ -78,6 +109,7 @@ des bornes. Sans réglage dans la voiture, celui du téléphone s'applique. Les 
 | `Trajet.kt` | manœuvres envoyées à l'ordinateur de bord |
 | `voiture/Sessions.kt`, `Ecrans.kt` | écrans central et combiné |
 | `voiture/EcranCarte.kt`, `assets/auto/carte.*` | carte dessinée avec les styles et MapLibre du site |
+| `coeur/Trafic.kt` | info trafic : lecture, événements sur le tracé, pastille et annonce |
 
 Le guidage est en Kotlin et non dans une page web, car il doit continuer (voix, combiné) quand la carte n'est plus
 affichée. Pour éviter que les deux moteurs divergent, `outils/parite.mjs` enregistre les réponses de `js/guidage.js`

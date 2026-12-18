@@ -2083,88 +2083,11 @@
   //   « durable » (travaux, restrictions de voies ou de vitesse, fermetures longues) : seulement si drv.travaux,
   //   sauf les fermetures longues (cols fermés l'hiver…), grisées et visibles à partir du zoom 9.
   //   Zoom < 8 : bouchons, accidents et fermetures en cours seulement.
-  const TRAFIC_EVERY = 5 * 60 * 1000, TRAFIC_STALE = 45 * 60 * 1000, LIVE_H = 48;
+  const TRAFIC_EVERY = 5 * 60 * 1000, TRAFIC_STALE = window.LW2.trafic.STALE_MS;
   // test seulement : ?traficvieux affiche trafic.json même périmé (pour essayer l'affichage sans données fraîches)
   const TRAFIC_OLD_OK = new URLSearchParams(location.search).has('traficvieux');
-  const TRAFIC_COL = { bouchon: '#e5322d', accident: '#c8102e', fermeture: '#8b1a1a', travaux: '#f08c00', obstacle: '#e5322d', meteo: '#2f7de1', restriction: '#7d8487' };
-  const TRAFIC_TXT = { bouchon: 'Bouchon', accident: 'Accident', fermeture: 'Route fermée', travaux: 'Travaux', obstacle: 'Obstacle', meteo: 'Conditions météo', restriction: 'Restriction' };
-  const TRAFIC_RANK = { accident: 6, fermeture: 5, bouchon: 4, obstacle: 3, meteo: 2, travaux: 1, restriction: 0 };
-  // sous-types DATEX les plus courants, pour la bulle (les autres ne sont pas listés)
-  const TRAFIC_SUB = {
-    queuingTraffic: 'File d\'attente', stationaryTraffic: 'Trafic à l\'arrêt', slowTraffic: 'Trafic ralenti', heavyTraffic: 'Trafic dense',
-    laneClosures: 'Voie(s) fermée(s)', narrowLanes: 'Voies rétrécies', singleAlternateLineTraffic: 'Circulation alternée',
-    roadClosed: 'Route fermée', carriagewayClosures: 'Chaussée fermée', closedPermanentlyForTheWinter: 'Fermée pour l\'hiver',
-    noOvertaking: 'Interdiction de dépasser', doNotUseExit: 'Sortie fermée', doNotUseEntry: 'Entrée fermée', doNotUseSpecifiedLanesOrCarriageways: 'Voies à ne pas emprunter',
-    weightRestrictionInOperation: 'Limitation de tonnage', contraflow: 'Basculement de chaussée', useOfHardShoulderAllowed: 'Bande d\'arrêt d\'urgence ouverte',
-    roadworks: 'Travaux', repairWork: 'Réparations', maintenanceWork: 'Entretien', constructionWork: 'Chantier', roadMarkingWork: 'Marquage au sol',
-    rockfalls: 'Chute de pierres', subsidence: 'Affaissement', flooding: 'Inondation', fallenTrees: 'Arbres tombés', landslips: 'Glissement de terrain',
-    snowOnTheRoad: 'Neige sur la chaussée', ice: 'Verglas', blackIce: 'Verglas', fog: 'Brouillard', strongWinds: 'Vent fort',
-    brokenDownVehicle: 'Véhicule en panne', vehicleOnFire: 'Véhicule en feu', abandonedVehicle: 'Véhicule abandonné', objectOnTheRoad: 'Objet sur la chaussée',
-    animalsOnTheRoad: 'Animaux sur la chaussée', peopleOnRoadway: 'Piétons sur la chaussée', serviceAreaClosed: 'Aire de service fermée',
-    demonstration: 'Manifestation', march: 'Défilé', goSlowOperation: 'Opération escargot', blockade: 'Blocage',
-  };
-  const subTxt = ty => TRAFIC_SUB[String(ty || '').split('/')[1]] || '';
+  const { COL: TRAFIC_COL, TXT: TRAFIC_TXT, WORDS: TR_WORDS, subTxt, midAlong } = window.LW2.trafic;   // js/trafic.js
   let traficData = { type: 'FeatureCollection', features: [] }, traficBase = [], traficAt = null, traficPop = null;
-
-  // ----- pictogrammes (dessinés une fois, deux fois la taille affichée) -----
-  function trCanvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; }
-  function trTriangle(g, s, fill, border) {     // panneau de danger : triangle pointe en haut, bord rouge
-    g.beginPath(); g.moveTo(s / 2, 3); g.lineTo(s - 3, s - 6); g.lineTo(3, s - 6); g.closePath();
-    g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#ffffff'; g.stroke();   // liseré blanc pour détacher du fond
-    g.fillStyle = fill; g.fill(); g.lineWidth = 4.5; g.strokeStyle = border; g.stroke();
-  }
-  function trCar(g, x, y, w) {                   // voiture de profil, x/y = coin bas gauche
-    const h = w * .42;
-    g.beginPath(); g.moveTo(x, y - h * .35); g.lineTo(x + w * .2, y - h * .45); g.lineTo(x + w * .32, y - h); g.lineTo(x + w * .72, y - h);
-    g.lineTo(x + w * .86, y - h * .45); g.lineTo(x + w, y - h * .35); g.lineTo(x + w, y - h * .05); g.lineTo(x, y - h * .05); g.closePath(); g.fill();
-    g.beginPath(); g.arc(x + w * .24, y, w * .1, 0, 7); g.arc(x + w * .76, y, w * .1, 0, 7); g.fill();
-  }
-  function trafficIcon(k, v) {
-    const s = 56, [, g] = trCanvas(s), ink = '#1c1c1c';
-    g.fillStyle = ink; g.strokeStyle = ink; g.lineCap = 'round';
-    if (k === 'fermeture' || k === 'fermeture-off') {      // sens interdit (rouge) ; fermeture longue : grisée
-      g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 3, 0, 7); g.fillStyle = '#ffffff'; g.fill();
-      g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 5, 0, 7); g.fillStyle = k === 'fermeture' ? '#d0021b' : '#8a8f92'; g.fill();
-      g.fillStyle = '#ffffff'; g.fillRect(s * .22, s * .43, s * .56, s * .14);
-      return g.getImageData(0, 0, s, s);
-    }
-    if (k === 'restriction') {                    // panneau rond de prescription : vitesse limite, sinon « ! »
-      g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 3, 0, 7); g.fillStyle = '#ffffff'; g.fill();
-      g.lineWidth = 6; g.strokeStyle = '#d0021b'; g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 7, 0, 7); g.stroke();
-      g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `700 ${v >= 100 ? 17 : 21}px Inter, sans-serif`; g.fillText(v ? String(v) : '!', s / 2, s / 2 + 1);
-      return g.getImageData(0, 0, s, s);
-    }
-    // panneaux de danger ; travaux : fond jaune (signalisation temporaire)
-    trTriangle(g, s, k === 'travaux' ? '#ffcc00' : '#ffffff', '#d0021b');
-    g.fillStyle = ink; g.strokeStyle = ink;
-    const cx = s / 2, by = s - 15;
-    if (k === 'bouchon') { trCar(g, cx - 13, by - 9, 15); trCar(g, cx - 2, by - 1, 15); }
-    else if (k === 'accident') {                  // deux voitures qui se heurtent
-      g.save(); g.translate(cx - 4, by - 3); g.rotate(-.35); trCar(g, -12, 0, 13); g.restore();
-      g.save(); g.translate(cx + 4, by - 3); g.rotate(.35); g.scale(-1, 1); trCar(g, -12, 0, 13); g.restore();
-    } else if (k === 'travaux') {                 // ouvrier à la pelle
-      g.beginPath(); g.arc(cx - 2, by - 17, 3.2, 0, 7); g.fill();
-      g.lineWidth = 3.4; g.beginPath(); g.moveTo(cx - 3, by - 13); g.lineTo(cx - 6, by - 4); g.lineTo(cx - 10, by + 2);
-      g.moveTo(cx - 6, by - 4); g.lineTo(cx - 2, by + 2); g.moveTo(cx - 4, by - 11); g.lineTo(cx + 6, by - 4); g.stroke();
-      g.lineWidth = 2.2; g.beginPath(); g.moveTo(cx + 2, by - 9); g.lineTo(cx + 8, by + 1); g.stroke();
-      g.beginPath(); g.moveTo(cx + 3, by + 2); g.lineTo(cx + 12, by + 2); g.lineTo(cx + 9, by - 2); g.closePath(); g.fill();
-    } else if (k === 'meteo') {                   // flocon
-      g.lineWidth = 2.6;
-      for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(cx - 9 * Math.cos(a), by - 7 - 9 * Math.sin(a)); g.lineTo(cx + 9 * Math.cos(a), by - 7 + 9 * Math.sin(a)); g.stroke(); }
-    } else {                                      // obstacle et autres dangers : « ! »
-      g.fillRect(cx - 2.6, by - 19, 5.2, 13); g.beginPath(); g.arc(cx, by - 1.5, 3, 0, 7); g.fill();
-    }
-    return g.getImageData(0, 0, s, s);
-  }
-  const TR_SPEEDS = [30, 50, 70, 80, 90, 110];
-  const trImg = p => p.k === 'restriction' && TR_SPEEDS.includes(p.v) ? `tr-restriction-${p.v}` : p.k === 'fermeture' && !p.lv ? 'tr-fermeture-off' : `tr-${p.k}`;
-  function addTrafficImages() {
-    const add = (id, img) => { if (map.hasImage(id)) map.removeImage(id); map.addImage(id, img, { pixelRatio: 2 }); };
-    for (const k of Object.keys(TRAFIC_COL)) add(`tr-${k}`, trafficIcon(k));
-    add('tr-fermeture-off', trafficIcon('fermeture-off'));
-    for (const v of TR_SPEEDS) add(`tr-restriction-${v}`, trafficIcon('restriction', v));
-  }
 
   // ----- calques -----
   const traficColor = ['match', ['get', 'k'], ...Object.entries(TRAFIC_COL).flat(), '#7d8487'];
@@ -2187,7 +2110,7 @@
   }
   map.on('style.load', () => {
     const night = mode() === 'night';
-    addTrafficImages();
+    window.LW2.trafic.addImages(map);
     if (!map.getSource('trafic')) map.addSource('trafic', { type: 'geojson', data: traficData });
     const before = map.getLayer(CH_LAYERS[0]) ? CH_LAYERS[0] : undefined;      // sous les bornes et le tracé
     const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 7, a, 14, b];
@@ -2209,13 +2132,6 @@
       paint: { 'icon-opacity': ['case', ['==', ['get', 'on'], 0], .4, 1] } }, before);
     traficVis();
   });
-  // point au milieu d'une ligne (en longueur), pour y poser le panneau
-  function midAlong(c) {
-    const d = [0]; for (let i = 1; i < c.length; i++) d.push(d[i - 1] + Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]));
-    const h = d[d.length - 1] / 2; let i = 1; while (i < c.length - 1 && d[i] < h) i++;
-    const t = d[i] > d[i - 1] ? (h - d[i - 1]) / (d[i] - d[i - 1]) : 0;
-    return [c[i - 1][0] + t * (c[i][0] - c[i - 1][0]), c[i - 1][1] + t * (c[i][1] - c[i - 1][1])];
-  }
   async function loadTrafic() {
     if (!drv.trafic) return;
     try {
@@ -2232,12 +2148,9 @@
       const now = Date.now();
       traficBase = [];
       for (const f of j.f?.features || []) {
-        const p0 = f.properties, k = p0.k, t = f.geometry?.type, c = f.geometry?.coordinates;
+        const p0 = f.properties, t = f.geometry?.type, c = f.geometry?.coordinates;
         if (!(t === 'LineString' && c?.length >= 2) && t !== 'Point') continue;
-        const recent = p0.deb && now - new Date(p0.deb) < LIVE_H * 3600e3;
-        const lv = ['bouchon', 'accident', 'obstacle', 'meteo'].includes(k) || (k === 'fermeture' && recent) ? 1 : 0;
-        const p = { ...p0, lv, rk: (TRAFIC_RANK[k] ?? 0) + lv * 10 };
-        p.img = trImg(p);
+        const p = window.LW2.trafic.prep(p0, now);
         traficBase.push({ type: 'Feature', geometry: f.geometry, properties: p });
       }
       updateRouteTraffic(true);
@@ -2319,8 +2232,6 @@
     traficPublish(R ? new Set(trafficAlong(R).map(x => x.p.id)) : null);
   }
   // résumé pour les cartes du trajet planifié : « 1 bouchon · 2 zones de travaux »
-  const TR_WORDS = { accident: ['accident', 'accidents'], fermeture: ['route fermée', 'routes fermées'], bouchon: ['bouchon', 'bouchons'],
-    obstacle: ['obstacle', 'obstacles'], meteo: ['alerte météo', 'alertes météo'], travaux: ['zone de travaux', 'zones de travaux'] };
   function trafficTag(v) {
     if (!drv.trafic || !traficBase.length) return '';
     const n = {}; let live = false;

@@ -43,5 +43,7 @@ class Voix(ctx: Context) {
         dernier = "lw${n++}"; audio?.requestAudioFocus(focus)
         if (tts.speak(t, TextToSpeech.QUEUE_FLUSH, Bundle(), dernier) != TextToSpeech.SUCCESS) audio?.abandonAudioFocusRequest(focus)
     }
+    /** Vrai pendant une annonce : l'info trafic attend la fin d'une consigne plutôt que de la couper. */
+    val parle: Boolean get() = prete && tts.isSpeaking
     fun taire() { attente = null; if (prete) tts.stop(); audio?.abandonAudioFocusRequest(focus) }
 }
