@@ -2191,13 +2191,14 @@
     // la route elle-même est soulignée (liseré + couleur), comme l'état du trafic des applis de navigation
     if (!map.getLayer('trafic-casing')) map.addLayer({ id: 'trafic-casing', type: 'line', source: 'trafic', minzoom: 7,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': night ? '#1d1f1f' : '#ffffff', 'line-width': w(5, 11), 'line-opacity': .9 } }, before);
+      paint: { 'line-color': night ? '#1d1f1f' : '#ffffff', 'line-width': w(4, 8.5), 'line-opacity': .85 } }, before);
     if (!map.getLayer('trafic-line')) map.addLayer({ id: 'trafic-line', type: 'line', source: 'trafic', minzoom: 7,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': traficColor, 'line-width': w(3, 7), 'line-opacity': ['case', ['==', ['get', 'lv'], 1], .95, .6],
+      paint: { 'line-color': traficColor, 'line-width': w(2.2, 5), 'line-opacity': ['case', ['==', ['get', 'lv'], 1], .95, .6],
         'line-dasharray': ['case', ['==', ['get', 'k'], 'fermeture'], ['literal', [1.2, 1]], ['literal', [1, 0]]] } }, before);
     if (!map.getLayer('trafic-pt')) map.addLayer({ id: 'trafic-pt', type: 'symbol', source: 'trafic',
-      layout: { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rk'],      // le plus important dessiné au-dessus
+      // panneau posé au-dessus du point (pointe en bas) : il ne masque pas la portion de route concernée
+      layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-offset': [0, -2], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rk'],      // le plus important dessiné au-dessus
         'icon-size': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['==', ['get', 'lv'], 1], .75, .6], 12, ['case', ['==', ['get', 'lv'], 1], 1.05, .85]] } }, before);
     traficVis();
   });

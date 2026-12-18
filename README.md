@@ -151,12 +151,15 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   dans la boucle de `irve.yml` (toutes les 10 min ; un échec ne bloque pas les bornes).
 - Une entité par situation : catégorie de son enregistrement le plus important (accident > fermeture > bouchon >
   obstacle > météo > travaux > restriction), les autres (limitation de vitesse, voies fermées…) listés dans la bulle.
-- Sections : tracé demandé au GraphHopper de LaWatture entre les deux extrémités, dans les deux sens (chaussées
-  séparées), le plus court gardé s'il reste proche du vol d'oiseau ; sinon segment droit. Cache `trafic_routes.json`
-  (≤ 120 nouvelles demandes par passage).
+- Sections : tracé demandé au GraphHopper de LaWatture entre les deux extrémités, dans les deux sens. Sur chaussées
+  séparées, une extrémité est souvent sur la chaussée d'en face : le chemin fait demi-tour à l'échangeur suivant. Il est
+  coupé entre son dernier passage à moins de 90 m du début et son premier passage à moins de 90 m de la fin, puis le
+  plus court est gardé s'il fait au plus 1,4 × le vol d'oiseau + 300 m ; sinon la section devient un point (pas de
+  segment droit à travers champs). Cache `trafic_routes.json` (≤ 120 nouvelles demandes par passage, clés `v2:`).
 - Appli : panneaux routiers dessinés en canvas (triangle de danger : bouchon, accident, obstacle, météo ; triangle jaune :
   travaux ; sens interdit : fermeture ; rond de prescription : vitesse limitée ou restriction), route soulignée de la
-  couleur de l'événement (pointillés pour une fermeture). **En cours** (bouchon, accident, obstacle, météo, fermeture
+  couleur de l'événement (pointillés pour une fermeture) ; panneau posé au-dessus du point, pointe en bas, pour ne
+  pas masquer la route. **En cours** (bouchon, accident, obstacle, météo, fermeture
   de moins de 48 h) toujours affiché ; **durable** (travaux, restrictions) seulement avec « Travaux et restrictions
   durables » (`drv.travaux`, désactivé par défaut) ; fermetures longues (cols l'hiver) grisées, dès le zoom 9.
   Sous le zoom 8 : bouchons, accidents et fermetures en cours seulement. Bulle au toucher : description du gestionnaire

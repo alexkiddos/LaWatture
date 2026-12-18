@@ -271,11 +271,16 @@ def features(sits, src):
 
 # ------------------------------------------------------------ tracé routier ---
 # Une section DATEX n'a que ses deux extrémités. On demande le chemin au GraphHopper de LaWatture pour suivre la
-# route ; dans les deux sens (chaussées séparées : un sens peut faire un grand détour), le plus court est gardé
-# s'il reste proche de la distance à vol d'oiseau, sinon on garde le segment droit. Résultats gardés d'un passage
-# à l'autre dans trafic_routes.json (seules les sections encore présentes y restent).
+# route, dans les deux sens. Sur une route à chaussées séparées, une extrémité est souvent sur la chaussée d'en face :
+# le chemin part dans le mauvais sens, fait demi-tour à l'échangeur suivant et revient (7 km pour une section de 4).
+# On le coupe donc entre son dernier passage près du début et son premier passage près de la fin (TRIM_M), ce qui
+# retire ces boucles. Le plus court des deux sens est gardé s'il reste proche du vol d'oiseau ; sinon la section
+# devient un simple point (milieu), plutôt qu'un segment droit qui couperait à travers champs.
+# Résultats gardés d'un passage à l'autre dans trafic_routes.json (seules les sections encore présentes y restent).
 GH = "https://api.lawatture.fr/route"
 MAX_NEW_ROUTES = 120
+TRIM_M = 90
+CACHE_V = "v2"          # changer pour recalculer tous les tracés
 
 
 def crow(a, b):
@@ -284,13 +289,42 @@ def crow(a, b):
     return math.hypot((a[0] - b[0]) * k, a[1] - b[1]) * 111_195
 
 
+def length(c):
+    return sum(crow(c[i - 1], c[i]) for i in range(1, len(c)))
+
+
 def gh_path(a, b):
     body = json.dumps({"points": [a, b], "profile": "car", "points_encoded": False, "instructions": False,
                        "elevation": False}).encode()
     req = urllib.request.Request(GH, data=body, headers={**UA, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
         p = json.load(r)["paths"][0]
-    return p["distance"], [[round(x, 5), round(y, 5)] for x, y in p["points"]["coordinates"]]
+    return [[round(x, 5), round(y, 5)] for x, y in p["points"]["coordinates"]]
+
+
+def trim(c, a, b):
+    """Entre le dernier passage près de a et le premier passage près de b (retire demi-tours et boucles)."""
+    end = next((i for i, p in enumerate(c) if crow(p, b) < TRIM_M), len(c) - 1)
+    start = max((i for i in range(end + 1) if crow(c[i], a) < TRIM_M), default=0)
+    return c[start:end + 1]
+
+
+def road_line(a, b):
+    d0, best = crow(a, b), None
+    for x, y in ((a, b), (b, a)):
+        try:
+            c = gh_path(x, y)
+        except Exception as e:
+            log(f"  tracé {x}->{y} : {e}")
+            continue
+        c = trim(c, x, y)
+        if (x, y) != (a, b):
+            c = c[::-1]
+        if len(c) >= 2:
+            d = length(c)
+            if best is None or d < best[0]:
+                best = (d, c)
+    return best[1] if best and best[0] <= 1.4 * d0 + 300 else None
 
 
 def snap(feats, out_dir):
@@ -300,34 +334,28 @@ def snap(feats, out_dir):
             cache = json.load(fh)
     except (OSError, ValueError):
         cache = {}
-    keep, new, ok = {}, 0, 0
+    keep, new, ok, pts = {}, 0, 0, 0
     for f in feats:
         g = f["geometry"]
         if g["type"] != "LineString" or len(g["coordinates"]) != 2:
             continue
         a, b = g["coordinates"]
-        key = f"{a[0]},{a[1]},{b[0]},{b[1]}"
+        key = f"{CACHE_V}:{a[0]},{a[1]},{b[0]},{b[1]}"
         if key not in cache and new < MAX_NEW_ROUTES:
             new += 1
-            d0, best = crow(a, b), None
-            for x, y in ((a, b), (b, a)):
-                try:
-                    d, pts = gh_path(x, y)
-                except Exception as e:
-                    log(f"  tracé {f['properties']['id']} : {e}")
-                    continue
-                if best is None or d < best[0]:
-                    best = (d, pts if (x, y) == (a, b) else pts[::-1])
-            # chemin trop long devant le vol d'oiseau : extrémités mal placées, on garde le segment droit
-            cache[key] = best[1] if best and best[0] <= 1.6 * d0 + 500 else None
-        if key in cache:
-            keep[key] = cache[key]
-            if cache[key]:
-                g["coordinates"] = cache[key]
-                ok += 1
+            cache[key] = road_line(a, b)
+        if key not in cache:
+            continue                    # pas encore demandé (limite par passage) : segment droit cette fois-ci
+        keep[key] = cache[key]
+        if cache[key]:
+            g["coordinates"] = cache[key]
+            ok += 1
+        else:                           # pas de tracé fiable : un point au milieu, longueur gardée dans « q »
+            f["geometry"] = {"type": "Point", "coordinates": [round((a[0] + b[0]) / 2, 6), round((a[1] + b[1]) / 2, 6)]}
+            pts += 1
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(keep, fh, separators=(",", ":"))
-    log(f"tracés : {ok} sections le long de la route, {new} nouvelles demandes")
+    log(f"tracés : {ok} sections le long de la route, {pts} ramenées à un point, {new} nouvelles demandes")
 
 
 def main():
