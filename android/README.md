@@ -39,6 +39,15 @@ L'écran « Affichage » de l'accueil choisit le fond (Standard, Carto, Liberty)
 des bornes. Sans réglage dans la voiture, celui du téléphone s'applique. Les bornes rapides apparaissent le long du tracé
 (3 km au plus), sinon autour de la voiture, sur l'écran central seulement. Le combiné reste toujours en version nuit.
 
+## Réglages dans la voiture
+
+Bouton « Réglages » de l'accueil : **Mode** (Guidage / Électrique), **Options du trajet** (péages, autoroutes, ferries
+évités, vitesse maximale), **Véhicule** et température (mode Électrique), **Voix**, **Affichage** (fond de carte,
+jour / nuit, info trafic, travaux, bornes, filtres). Chaque réglage reprend celui du téléphone tant qu'il n'a pas été
+changé dans la voiture ; changé ensuite sur le téléphone, c'est le téléphone qui l'emporte (`Moteur.synchroniser`).
+« Reprendre les réglages du téléphone » oublie tout ce qui a été changé dans la voiture. Les options s'appliquent au
+prochain calcul : l'aperçu en cours est recalculé, un guidage en cours garde son tracé jusqu'au prochain recalcul.
+
 ## Info trafic
 
 Mêmes données et mêmes règles que le site : `trafic.json` (Bison Futé, branche `data`), relu toutes les 5 min au plus

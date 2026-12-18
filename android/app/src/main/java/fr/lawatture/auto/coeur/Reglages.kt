@@ -44,9 +44,14 @@ class Reglages(json: String?) {
         val c = x.optJSONArray("ch") ?: JSONArray()
         if (p.size < 2) null else TrajetEnregistre(x.optString("title", "Trajet"), p, (0 until c.length()).map { i -> c.getJSONArray(i).let { Triple(it.getDouble(0), it.getDouble(1), it.optInt(2, 80)) } }, x.optJSONObject("trace"))
     }
-    val vehicule: Vehicule = run {
-        val cars = obj("cars"); val l = cars?.optJSONArray("list")
-        val c = l?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.let { v -> v.find { it.optString("id") == cars.optString("active") } ?: v.firstOrNull() } }
+    private val voitures: List<JSONObject> = obj("cars")?.optJSONArray("list")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+    private val active = obj("cars")?.optString("active").orEmpty()
+    /** Véhicules du téléphone : identifiant et nom ; [vehiculeId] : celui qui est choisi sur le téléphone. */
+    val vehicules: List<Pair<String, String>> = voitures.mapIndexed { i, c -> c.optString("id", "$i") to c.optString("name", "Véhicule ${i + 1}") }
+    val vehiculeId: String = voitures.find { it.optString("id") == active }?.optString("id") ?: vehicules.firstOrNull()?.first.orEmpty()
+    val vehicule: Vehicule get() = vehiculeDe(vehiculeId)
+    fun vehiculeDe(id: String): Vehicule {
+        val c = voitures.find { it.optString("id") == id } ?: voitures.find { it.optString("id") == active } ?: voitures.firstOrNull()
         val wh = c?.optJSONObject("wh"); val cal = c?.optJSONObject("cal"); val cb = c?.optJSONArray("curve")
         val kw = c?.optDouble("kw", 100.0) ?: 100.0
         Vehicule(c?.optString("name") ?: "Ma voiture", c?.optDouble("kwh", 52.0) ?: 52.0,
@@ -55,7 +60,6 @@ class Reglages(json: String?) {
                 Phrases.rond(kw * if (x <= 50) .95 else if (x <= 80) .95 - (x - 50) * .012 else maxOf(.15, .59 - (x - 80) * .022)).toDouble() },
             cal?.let { val e = it.optDouble("e", 0.0); if (e > 0) (it.optDouble("r", e) / e).coerceIn(.6, 1.6) else null } ?: 1.0)
     }
-    val energie get() = Energie(vehicule, temperature, options.vmax)
 
     private fun truthy(q: JSONObject, k: String) = q.has(k) && !q.isNull(k) && q.opt(k).let { it != false && it != 0 && it != "" }
     private fun lieu(x: JSONObject): Lieu? {

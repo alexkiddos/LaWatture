@@ -67,7 +67,7 @@ object Modeles {
     /** Arrivée, temps de charge compris ; batterie prévue en mode Électrique (hôtes de niveau 5 et plus). */
     fun arrivee(e: Etat, niveau: Int): TravelEstimate {
         val b = estime(e.arriveeD, e.arriveeT + Moteur.chargeRestante())
-        if (Moteur.reglages.electrique && niveau >= 5) {
+        if (Moteur.electrique && niveau >= 5) {
             val p = Moteur.socA(e.s + e.arriveeD)
             // prochaine recharge d'abord ; la voiture prend la version courte si la place manque
             val borne = Moteur.plan?.etapes?.firstOrNull { it.arret.recharge }; val court = pct(p) + " à l'arrivée"
