@@ -2345,9 +2345,12 @@
     el.hidden = false;
     nav.trSaid ||= new Set();
     const dd = x.d - s;
-    if ((x.p.lv || x.p.k === 'fermeture') && !inside && dd < 2000 && dd > 100 && !nav.trSaid.has(x.p.id)) {
+    // pas pendant une consigne en cours (voice.say coupe ce qui se dit) : réessayé au point GPS suivant
+    if ((x.p.lv || x.p.k === 'fermeture') && !inside && dd < 2000 && dd > 100 && !nav.trSaid.has(x.p.id) && !window.speechSynthesis?.speaking) {
       nav.trSaid.add(x.p.id);
-      G.voice.say(`Attention, ${label.toLowerCase()} dans ${G.sayDist(dd)}`, true);
+      const t = `Attention, ${label.toLowerCase()} dans ${G.sayDist(dd)}`;
+      G.voice.say(t, true);
+      navEvent('say', t);                     // simulation : sous-titre, comme les consignes
     }
   }
   // bulle d'un événement (carte, pastille du guidage)
