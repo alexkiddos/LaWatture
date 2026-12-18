@@ -165,6 +165,14 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   Sous le zoom 8 : bouchons, accidents et fermetures en cours seulement. Bulle au toucher : description du gestionnaire
   telle quelle, source et heure de mise à jour (licence). Relu toutes les 5 min. Interrupteur « Info trafic » dans
   Options du trajet → Affichage en conduite (`drv.trafic`).
+- **Sur le trajet** (trajet planifié ou guidage) : un événement est « sur le trajet » si ses points passent à moins de
+  35 m du tracé (40 m pour un point), parallèles au tracé (une route qui le croise n'en fait pas partie) et, pour une
+  section de chaussées séparées (`dir` = 1 dans `trafic.json`, orientée dans le sens de circulation concerné), dans le
+  même sens que nous. Ces panneaux sont agrandis et affichés à tous les zooms (travaux compris), les autres atténués ;
+  les cartes du trajet résument « 1 bouchon · 2 zones de travaux ». En guidage, pastille sous le bandeau pour le
+  prochain événement à moins de 30 km (« Bouchon 4 km · dans 12 km », « encore 2 km » dedans ; toucher = détail) et
+  annonce vocale une fois vers 2 km (« Attention, bouchon dans 2 kilomètres ») pour les événements en cours et les
+  fermetures, même en mode « alertes seulement ».
 - **Non couvert** : autoroutes concédées (APRR, Vinci, Sanef… : flux « Action b » sur inscription par courriel à
   diffusion-numerique@info-routiere.gouv.fr et licence propre), voiries des villes et des départements (sauf CD22).
   Flux urbains ouverts repérés pour plus tard : Rennes (état du trafic toutes les 3 min, ODbL), Nantes (fluidité

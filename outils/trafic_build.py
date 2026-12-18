@@ -17,7 +17,8 @@ Fichier produit dans --out :
                Une entité par situation (enregistrement le plus important ; les autres résumés dans x) : Point, ou
                LineString de « from » à « to », suivant la route grâce au GraphHopper de LaWatture quand c'est possible.
                Propriétés : k (catégorie), ty (type DATEX), x (types des autres enregistrements), r (route),
-               d (description du gestionnaire, non modifiée),
+               d (description du gestionnaire, non modifiée), dir (1 : ligne orientée dans le sens de circulation
+               concerné, chaussées séparées),
                l (localisation en clair), deb / fin (validité), maj (dernière version), q (longueur de bouchon, m),
                v (vitesse limite temporaire), sev (gravité), src (service producteur).
 
@@ -280,7 +281,7 @@ def features(sits, src):
 GH = "https://api.lawatture.fr/route"
 MAX_NEW_ROUTES = 120
 TRIM_M = 90
-CACHE_V = "v2"          # changer pour recalculer tous les tracés
+CACHE_V = "v3"          # changer pour recalculer tous les tracés
 
 
 def crow(a, b):
@@ -310,21 +311,26 @@ def trim(c, a, b):
 
 
 def road_line(a, b):
-    d0, best = crow(a, b), None
+    """Tracé le long de la route, ou None. Renvoie (points, sens) : points dans le sens où la circulation peut aller ;
+    sens = 1 si l'autre sens est nettement plus long (chaussées séparées : la section ne concerne qu'un sens de
+    circulation, l'appli peut l'ignorer quand on roule en face), 0 sinon (route à double sens : sens inconnu)."""
+    d0, res = crow(a, b), []
     for x, y in ((a, b), (b, a)):
         try:
-            c = gh_path(x, y)
+            c = trim(gh_path(x, y), x, y)
         except Exception as e:
             log(f"  tracé {x}->{y} : {e}")
             continue
-        c = trim(c, x, y)
-        if (x, y) != (a, b):
-            c = c[::-1]
         if len(c) >= 2:
-            d = length(c)
-            if best is None or d < best[0]:
-                best = (d, c)
-    return best[1] if best and best[0] <= 1.4 * d0 + 300 else None
+            res.append((length(c), c))
+    if not res:
+        return None
+    res.sort(key=lambda r: r[0])
+    d, c = res[0]
+    if d > 1.4 * d0 + 300:
+        return None
+    one_way = len(res) == 1 or res[1][0] > 1.3 * d + 200
+    return [c, 1 if one_way else 0]
 
 
 def snap(feats, out_dir):
@@ -348,7 +354,9 @@ def snap(feats, out_dir):
             continue                    # pas encore demandé (limite par passage) : segment droit cette fois-ci
         keep[key] = cache[key]
         if cache[key]:
-            g["coordinates"] = cache[key]
+            g["coordinates"], f["properties"]["dir"] = cache[key]
+            if not f["properties"]["dir"]:
+                del f["properties"]["dir"]
             ok += 1
         else:                           # pas de tracé fiable : un point au milieu, longueur gardée dans « q »
             f["geometry"] = {"type": "Point", "coordinates": [round((a[0] + b[0]) / 2, 6), round((a[1] + b[1]) / 2, 6)]}

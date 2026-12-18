@@ -1182,3 +1182,16 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
 .trafic-pop .maplibregl-popup-close-button { color: var(--text-2); font-size: 18px; padding: 2px 8px; }
 .trafic-pop.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--sheet); }
 .trafic-pop.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--sheet); }
+
+/* Info trafic sur le trajet : résumé des cartes du trajet planifié, pastille et bulle du guidage */
+.pl-meta .pl-trafic { color: var(--text-2); }
+.pl-meta .pl-trafic.live { color: #e5322d; font-weight: 600; }
+.nv-trafic { gap: 8px; padding: 0 14px; font-weight: 600; font-size: 15px; border-left: 4px solid var(--trc, #e5322d); }
+.nv-trafic svg.i { color: var(--trc, #e5322d); width: 18px; height: 18px; }
+.nv-trafic span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
+.nv-trpop { position: fixed; z-index: 30; left: 12px; right: 12px; top: calc(150px + env(safe-area-inset-top)); max-width: 380px;
+  background: var(--sheet); color: var(--text); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.35;
+  box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+.nv-trpop[hidden] { display: none; }
+.nv-trpop small { color: var(--text-2); font-size: 12px; }
+body.land .nv-trpop { left: calc(var(--pl) + 12px); }

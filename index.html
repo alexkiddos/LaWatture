@@ -614,6 +614,7 @@
       <button class="nv-pill nv-bat" id="nvBat" aria-label="Batterie du véhicule"></button>
       <button class="nv-pill nv-simtag" id="nvSimTag" hidden aria-label="Vitesse de simulation"></button>
       <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
+      <button class="nv-pill nv-trafic" id="nvTrafic" hidden aria-label="Info trafic sur le trajet"></button>
     </div>
     <div class="nv-side">
       <button class="map-btn" id="nvLayers" aria-label="Fond de carte"><svg class="i"><use href="#i-layers"/></svg></button>
@@ -636,6 +637,7 @@
 </div>
 <button class="recenter hidden" id="nvRecenter">Recentrer</button>
 <div class="nv-say hidden" id="nvSay" aria-live="polite"></div>
+<div class="nv-trpop" id="nvTrPop" hidden role="status"></div>
 <section class="sheet hidden" id="sheetNav">
   <div class="handle-zone" id="nvGrip"><div class="handle"></div></div>
   <div id="nvHead">
