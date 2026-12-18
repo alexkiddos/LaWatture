@@ -612,8 +612,8 @@
   });
 
   // gris « none » : pas de statut ; vert « free » : au moins un point libre ; rouge « busy » : aucun libre
-  // « Affichage en conduite » (Options du trajet) : limite de vitesse, vitesse GPS, disponibilité des bornes, prix des péages
-  const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true }, store.get('drv', {}));
+  // « Affichage en conduite » (Options du trajet) : limite de vitesse, vitesse GPS, disponibilité des bornes, prix des péages, info trafic
+  const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true, trafic: true }, store.get('drv', {}));
   const drvApply = () => { document.body.classList.toggle('no-lim', !drv.lim); document.body.classList.toggle('no-gps', !drv.gps);
     $$('#drvOpts [data-d]').forEach(b => { b.classList.toggle('on', drv[b.dataset.d]); b.setAttribute('aria-checked', drv[b.dataset.d]); }); };
   function avail(s) { if (!drv.avail) return 'none'; const x = status[s.id]; return !x || !x[1] ? 'none' : x[0] > 0 ? 'free' : 'busy'; }
@@ -1237,7 +1237,7 @@
   $('#soc').addEventListener('input', e => { plan.soc = +e.target.value; renderOpts(); });
   drvApply();
   $('#drvOpts').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return;
-    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); });
+    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); if (b.dataset.d === 'trafic') { traficVis(); loadTrafic(); } });
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
     plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderOpts(); });
   $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); sideSheet === 'options' ? closeSide() : closeAll(); toast('Options enregistrées');
@@ -2073,6 +2073,81 @@
     P('rt-alt', 'line-width', on ? w(3.5, 6) : w(2.5, 4.5));
     P('rt-alt-casing', 'line-width', on ? w(6, 9) : w(4.5, 7));
   }
+
+  // ---------- Info trafic (Bison Futé, routes nationales non concédées) ----------
+  // trafic.json est construit par outils/trafic_build.py (workflow irve.yml) à côté des fichiers de bornes, depuis les
+  // flux DATEX II ouverts des DIR (Licence Ouverte 2.0). Bouchons, accidents, fermetures, travaux, obstacles, météo.
+  // Ne couvre ni les autoroutes concédées (APRR, Vinci, Sanef…) ni les voiries des villes et départements.
+  // Masquable dans Options du trajet → Affichage en conduite (drv.trafic).
+  const TRAFIC_EVERY = 5 * 60 * 1000;
+  const TRAFIC_COL = { bouchon: '#e5322d', accident: '#b3121b', fermeture: '#3a0d0d', travaux: '#f08c00', obstacle: '#f2b705', meteo: '#3b82f6', restriction: '#8a8f92' };
+  const TRAFIC_TXT = { bouchon: 'Bouchon', accident: 'Accident', fermeture: 'Route fermée', travaux: 'Travaux', obstacle: 'Obstacle', meteo: 'Conditions météo', restriction: 'Restriction' };
+  // ordre d'affichage : le plus important dessiné au-dessus
+  const TRAFIC_RANK = { accident: 6, fermeture: 5, bouchon: 4, obstacle: 3, meteo: 2, travaux: 1, restriction: 0 };
+  let traficData = { type: 'FeatureCollection', features: [] }, traficAt = null, traficPop = null;
+  const traficColor = ['match', ['get', 'k'], ...Object.entries(TRAFIC_COL).flat(), '#8a8f92'];
+  function traficVis() {
+    const v = drv.trafic ? 'visible' : 'none';
+    for (const id of ['trafic-line', 'trafic-pt']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
+    if (!drv.trafic && traficPop) traficPop.remove();
+  }
+  map.on('style.load', () => {
+    if (!map.getSource('trafic')) map.addSource('trafic', { type: 'geojson', data: traficData });
+    const before = map.getLayer(CH_LAYERS[0]) ? CH_LAYERS[0] : undefined;      // sous les bornes et le tracé
+    if (!map.getLayer('trafic-line')) map.addLayer({ id: 'trafic-line', type: 'line', source: 'trafic', minzoom: 7,
+      filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': traficColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3, 14, 7], 'line-opacity': .85 } }, before);
+    // un rond par événement (au milieu des segments) : important dès le zoom 5, le reste à partir du zoom 8
+    if (!map.getLayer('trafic-pt')) map.addLayer({ id: 'trafic-pt', type: 'circle', source: 'trafic',
+      filter: ['all', ['==', ['geometry-type'], 'Point'], ['any', ['>=', ['get', 'rk'], 3], ['>=', ['zoom'], 8]]],
+      layout: { 'circle-sort-key': ['get', 'rk'] },
+      paint: { 'circle-color': traficColor, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 3.5, 10, 6, 14, 8],
+        'circle-stroke-color': mode() === 'night' ? '#1d1f1f' : '#ffffff', 'circle-stroke-width': 1.5 } }, before);
+    traficVis();
+  });
+  async function loadTrafic() {
+    if (!drv.trafic) return;
+    try {
+      const j = await getJSON('trafic.json');
+      if (j.t === traficAt) return;
+      traficAt = j.t;
+      const feats = [];
+      for (const f of j.f?.features || []) {
+        const p = { ...f.properties, rk: TRAFIC_RANK[f.properties.k] ?? 0 };
+        feats.push({ ...f, properties: p });
+        const c = f.geometry?.coordinates;
+        if (f.geometry?.type === 'LineString' && c?.length >= 2) {       // rond au milieu du segment
+          const a = c[0], b = c[c.length - 1];
+          feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }, properties: p });
+        }
+      }
+      traficData = { type: 'FeatureCollection', features: feats };
+      map.getSource('trafic')?.setData(traficData);
+      const el = $('#traficAge');
+      if (el) el.textContent = `Info trafic : ${j.n} événements, mise à jour ${ago(new Date(j.t) / 60000)}`;
+    } catch { /* trafic.json absent (données pas encore construites) ou réseau : on garde le dernier état */ }
+  }
+  const fmtT = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  map.on('click', 'trafic-pt', e => {
+    e.preventDefault();
+    const p = e.features[0].properties;
+    const lines = [
+      `<b style="color:${TRAFIC_COL[p.k] || '#8a8f92'}">${esc(TRAFIC_TXT[p.k] || 'Événement')}</b>${p.r ? ` · ${esc(p.r)}` : ''}`,
+      p.q ? `File de ${p.q >= 1000 ? (p.q / 1000).toFixed(1).replace('.', ',') + ' km' : p.q + ' m'}` : '',
+      p.v ? `Vitesse limitée à ${p.v} km/h` : '',
+      p.d ? esc(p.d).replace(/\n/g, '<br>') : '',
+      p.l ? `<small>${esc(p.l)}</small>` : '',
+      p.fin ? `<small>Jusqu'au ${esc(fmtT(p.fin))}</small>` : '',
+      `<small>Information fournie par ${esc(p.src || 'Bison Futé')}${p.maj ? `, mise à jour ${esc(fmtT(p.maj))}` : ''}</small>`,
+    ].filter(Boolean);
+    if (traficPop) traficPop.remove();
+    traficPop = new maplibregl.Popup({ maxWidth: '280px', className: 'trafic-pop' }).setLngLat(e.lngLat).setHTML(lines.join('<br>')).addTo(map);
+  });
+  map.on('mouseenter', 'trafic-pt', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'trafic-pt', () => map.getCanvas().style.cursor = '');
+  mapReady.then(loadTrafic);
+  setInterval(() => { if (document.visibilityState === 'visible') loadTrafic(); }, TRAFIC_EVERY);
 
   // ----- Marqueurs : départ, étapes, arrivée, points de passage ; étiquette « Tracé estimé » -----
   function mk(cls) { const el = document.createElement('div'); el.className = 'rt-mk ' + cls; return el; }

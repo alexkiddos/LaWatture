@@ -140,6 +140,29 @@ workflow + 5 min de cache GitHub.
 Les tâches planifiées GitHub sont suspendues après 60 jours sans activité sur le dépôt :
 les relancer depuis l'onglet *Actions* si besoin.
 
+## Info trafic (Bison Futé) — en test
+
+Source : [Évènements routiers - Réseau routier non concédé](https://www.data.gouv.fr/datasets/62558686864eeafd3af07eac)
+(Directions interdépartementales des routes, publié par Bison Futé en DATEX II, Licence Ouverte 2.0, sans inscription).
+
+- `outils/trafic_build.py` lit les dossiers `RRN`, `DIRIF` et `CD22` de `tipi.bison-fute.gouv.fr` : `content.xml`
+  (état complet) puis les mises à jour `NNNNNN.xml` publiées depuis (environ une par minute). Situations terminées,
+  annulées, pas encore commencées ou échues écartées. Produit `trafic.json` (GeoJSON) sur la branche `data`, lancé
+  dans la boucle de `irve.yml` (toutes les 10 min ; un échec ne bloque pas les bornes).
+- Catégories : bouchon, accident, route fermée, travaux, obstacle, météo, restriction (voies, vitesse, sorties…).
+  Les événements sur une section sont un segment droit entre ses deux extrémités (pas le tracé exact de la route).
+- Appli : ronds colorés (bouchons, accidents, fermetures, obstacles dès le zoom 5, le reste à partir du zoom 8),
+  segments à partir du zoom 7, bulle au toucher (description du gestionnaire telle quelle, source et heure de mise à
+  jour, comme le demande la licence). Relu toutes les 5 min. Interrupteur « Info trafic » dans Options du trajet →
+  Affichage en conduite (`drv.trafic`).
+- **Non couvert** : autoroutes concédées (APRR, Vinci, Sanef… : flux « Action b » sur inscription par courriel à
+  diffusion-numerique@info-routiere.gouv.fr et licence propre), voiries des villes et des départements (sauf CD22).
+  Flux urbains ouverts repérés pour plus tard : Rennes (état du trafic toutes les 3 min, ODbL), Nantes (fluidité
+  des axes, ODbL) ; Bordeaux demande une clé ; Paris ne publie que des comptages horaires de la veille.
+- Test de la branche : `.github/workflows/trafic-test.yml` copie `data` + `trafic.json` sur `data-test-trafic`, puis
+  `https://raw.githack.com/alexkiddos/LaWatture/trafic-bison-fute/index.html?data=https://raw.githubusercontent.com/alexkiddos/LaWatture/data-test-trafic/`
+  (workflow à supprimer avant la fusion).
+
 ## Itinéraire (aperçu, étapes, points de passage)
 
 Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js` (issu de LaWatture_beta, il évolue
@@ -442,7 +465,8 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | `styles/outils/build_styles.py` | génère les deux styles (palettes dans `PALETTES`) |
 | `styles/outils/make_shields.py` | génère le sprite des cartouches |
 | `outils/irve_build.py` | construit les fichiers de bornes depuis la Base nationale IRVE |
-| `.github/workflows/irve.yml` | lance `irve_build.py` toutes les 10 min, publie sur la branche `data` |
+| `outils/trafic_build.py` | construit `trafic.json` (événements routiers Bison Futé) |
+| `.github/workflows/irve.yml` | lance `irve_build.py` et `trafic_build.py` toutes les 10 min, publie sur la branche `data` |
 
 Les styles chargent les cartouches depuis ce dépôt :
 `https://raw.githubusercontent.com/alexkiddos/LaWatture/main/styles/shields`

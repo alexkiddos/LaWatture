@@ -1,0 +1,47 @@
+# Test de l'info trafic sur une branche, sans toucher à la production :
+# copie la branche `data` (bornes), ajoute trafic.json, publie le tout sur `data-trafic-test`
+# toutes les 10 min pendant ~2 h. Tester l'appli de la branche avec
+#   https://raw.githack.com/alexkiddos/LaWatture/<branche>/index.html?data=https://raw.githubusercontent.com/alexkiddos/LaWatture/data-test-trafic/
+# À supprimer avant la fusion dans `main` (la production passe par irve.yml).
+name: Info trafic (test)
+
+on:
+  push:
+    branches: [trafic-bison-fute]
+    paths: [outils/trafic_build.py, .github/workflows/trafic-test.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trafic-test
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire et publier toutes les 10 min (≈ 2 h)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          end=$(( $(date +%s) + 120 * 60 ))
+          while :; do
+            start=$(date +%s)
+            rm -rf out && mkdir -p out
+            git fetch -q --depth=1 origin data && git archive FETCH_HEAD | tar -x -C out
+            if python3 outils/trafic_build.py --out out; then
+              ( cd out && rm -rf .git && git init -q -b data-test-trafic && git add -A &&
+                git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                  commit -qm "Test info trafic $(date -u +%Y-%m-%dT%H:%MZ)" &&
+                git push -fq "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data-test-trafic )
+            else
+              echo "::warning::Passage en échec à $(date -u +%H:%MZ)"
+            fi
+            next=$(( start + 600 ))
+            [ "$next" -ge "$end" ] && break
+            sleep $(( next - $(date +%s) > 0 ? next - $(date +%s) : 0 ))
+          done

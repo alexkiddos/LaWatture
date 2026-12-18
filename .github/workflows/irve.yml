@@ -20,7 +20,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: [outils/irve_build.py, .github/workflows/irve.yml]
+    paths: [outils/irve_build.py, outils/trafic_build.py, .github/workflows/irve.yml]
 
 permissions:
   contents: write     # pousser la branche data
@@ -56,7 +56,8 @@ jobs:
               rm -rf .git
               cat > README.md <<'EOF'
           Données générées automatiquement par `.github/workflows/irve.yml` depuis la
-          Base nationale IRVE (data.gouv.fr / transport.data.gouv.fr, Licence Ouverte).
+          Base nationale IRVE (data.gouv.fr / transport.data.gouv.fr, Licence Ouverte)
+          et événements routiers Bison Futé / DIR (trafic.json, Licence Ouverte 2.0).
           Ne pas modifier à la main : la branche est réécrite à chaque passage.
           EOF
               git init -q -b data
@@ -70,6 +71,8 @@ jobs:
           while :; do
             start=$(date +%s)
             echo "::group::Passage $(date -u +%H:%MZ) $flag"
+            # info trafic Bison Futé : un échec ne bloque pas les bornes (trafic.json précédent conservé)
+            python3 outils/trafic_build.py --out out || echo "::warning::Info trafic en échec à $(date -u +%H:%MZ)"
             if python3 outils/irve_build.py --out out $flag && publish; then
               flag=""
             else
