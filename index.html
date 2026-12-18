@@ -89,6 +89,8 @@
     <div>Données : <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© contributeurs OSM</a></div>
     <div>Bornes : <a href="https://www.data.gouv.fr/datasets/685965d0ab901919e14a4a1b" target="_blank" rel="noopener">Base nationale IRVE</a> (Licence Ouverte)</div>
     <div id="irveAge"></div>
+    <div>Info trafic : <a href="https://www.bison-fute.gouv.fr" target="_blank" rel="noopener">Bison Futé</a>, événements des DIR (<a href="https://www.data.gouv.fr/datasets/62558686864eeafd3af07eac" target="_blank" rel="noopener">Licence Ouverte</a>)</div>
+    <div id="traficAge"></div>
     <div>Recherche : <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a>, repli sur la <a href="https://adresse.data.gouv.fr" target="_blank" rel="noopener">Base Adresse Nationale</a> (IGN)</div>
   </div>
 </div>
@@ -182,8 +184,10 @@
       <button class="chip" data-d="gps" role="switch"><span>Vitesse GPS</span><span class="sw" aria-hidden="true"></span></button>
       <button class="chip" data-d="avail" role="switch"><span>Disponibilité des bornes</span><span class="sw" aria-hidden="true"></span></button>
       <button class="chip" data-d="tolls" role="switch"><span>Prix des péages sur le tracé</span><span class="sw" aria-hidden="true"></span></button>
+      <button class="chip" data-d="trafic" role="switch"><span>Info trafic (routes nationales)</span><span class="sw" aria-hidden="true"></span></button>
+      <button class="chip" data-d="travaux" role="switch"><span>Travaux et restrictions durables</span><span class="sw" aria-hidden="true"></span></button>
     </div>
-    <div class="opt-note">Appliqué tout de suite. Sans la disponibilité, les bornes restent grises sur la carte et dans les listes. Les prix des péages sont affichés au début de chaque portion payante.</div>
+    <div class="opt-note">Appliqué tout de suite. Sans la disponibilité, les bornes restent grises sur la carte et dans les listes. Les prix des péages sont affichés au début de chaque portion payante. L'info trafic (Bison Futé) couvre les routes nationales et autoroutes non concédées, pas les autoroutes à péage ni les villes ; les travaux et restrictions durables (voies, vitesse) sont masqués par défaut.</div>
 
     <div class="ev-only"><div class="section-title">Réseaux de recharge <button class="link" data-open-filter>Modifier</button></div>
     <div class="muted-box" id="prefNets">Aucun réseau préféré.</div></div>
@@ -610,6 +614,7 @@
       <button class="nv-pill nv-bat" id="nvBat" aria-label="Batterie du véhicule"></button>
       <button class="nv-pill nv-simtag" id="nvSimTag" hidden aria-label="Vitesse de simulation"></button>
       <div class="nv-pill nv-gps" id="nvGps" hidden><svg class="i"><use href="#i-alert"/></svg>Signal GPS faible</div>
+      <button class="nv-pill nv-trafic" id="nvTrafic" hidden aria-label="Info trafic sur le trajet"></button>
     </div>
     <div class="nv-side">
       <button class="map-btn" id="nvLayers" aria-label="Fond de carte"><svg class="i"><use href="#i-layers"/></svg></button>
@@ -632,6 +637,7 @@
 </div>
 <button class="recenter hidden" id="nvRecenter">Recentrer</button>
 <div class="nv-say hidden" id="nvSay" aria-live="polite"></div>
+<div class="nv-trpop" id="nvTrPop" hidden role="status"></div>
 <section class="sheet hidden" id="sheetNav">
   <div class="handle-zone" id="nvGrip"><div class="handle"></div></div>
   <div id="nvHead">

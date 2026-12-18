@@ -140,6 +140,48 @@ workflow + 5 min de cache GitHub.
 Les tâches planifiées GitHub sont suspendues après 60 jours sans activité sur le dépôt :
 les relancer depuis l'onglet *Actions* si besoin.
 
+## Info trafic (Bison Futé)
+
+Source : [Évènements routiers - Réseau routier non concédé](https://www.data.gouv.fr/datasets/62558686864eeafd3af07eac)
+(Directions interdépartementales des routes, publié par Bison Futé en DATEX II, Licence Ouverte 2.0, sans inscription).
+
+- `outils/trafic_build.py` lit les dossiers `RRN`, `DIRIF` et `CD22` de `tipi.bison-fute.gouv.fr` : `content.xml`
+  (état complet) puis les mises à jour `NNNNNN.xml` publiées depuis (environ une par minute). Le serveur est interrogé
+  avec retenue : `content.xml` seulement s'il a changé (If-Modified-Since), seules les mises à jour pas encore lues
+  (≤ 25 par passage, 0,5 s entre deux), le reste gardé dans `trafic_cache.json.gz`. Si `trafic.json` a plus de 45 min
+  (source injoignable), l'appli n'affiche plus d'événements et l'indique dans Sources (`?traficvieux` : les affiche
+  quand même, pour les tests). Situations terminées,
+  annulées, pas encore commencées ou échues écartées. Produit `trafic.json` (GeoJSON) sur la branche `data`, lancé
+  dans la boucle de `irve.yml` (toutes les 10 min ; un échec ne bloque pas les bornes).
+- Une entité par situation : catégorie de son enregistrement le plus important (accident > fermeture > bouchon >
+  obstacle > météo > travaux > restriction), les autres (limitation de vitesse, voies fermées…) listés dans la bulle.
+- Sections : tracé demandé au GraphHopper de LaWatture entre les deux extrémités, dans les deux sens. Sur chaussées
+  séparées, une extrémité est souvent sur la chaussée d'en face : le chemin fait demi-tour à l'échangeur suivant. Il est
+  coupé entre son dernier passage à moins de 90 m du début et son premier passage à moins de 90 m de la fin, puis le
+  plus court est gardé s'il fait au plus 1,4 × le vol d'oiseau + 300 m ; sinon la section devient un point (pas de
+  segment droit à travers champs). Cache `trafic_routes.json` (≤ 120 nouvelles demandes par passage, clés `v2:`).
+- Appli : panneaux routiers dessinés en canvas (triangle de danger : bouchon, accident, obstacle, météo ; triangle jaune :
+  travaux ; sens interdit : fermeture ; rond de prescription : vitesse limitée ou restriction), route soulignée de la
+  couleur de l'événement (pointillés pour une fermeture) ; panneau posé au-dessus du point, pointe en bas, pour ne
+  pas masquer la route. **En cours** (bouchon, accident, obstacle, météo, fermeture
+  de moins de 48 h) toujours affiché ; **durable** (travaux, restrictions) seulement avec « Travaux et restrictions
+  durables » (`drv.travaux`, désactivé par défaut) ; fermetures longues (cols l'hiver) grisées, dès le zoom 9.
+  Sous le zoom 8 : bouchons, accidents et fermetures en cours seulement. Bulle au toucher : description du gestionnaire
+  telle quelle, source et heure de mise à jour (licence). Relu toutes les 5 min. Interrupteur « Info trafic » dans
+  Options du trajet → Affichage en conduite (`drv.trafic`).
+- **Sur le trajet** (trajet planifié ou guidage) : un événement est « sur le trajet » si ses points passent à moins de
+  35 m du tracé (40 m pour un point), parallèles au tracé (une route qui le croise n'en fait pas partie) et, pour une
+  section de chaussées séparées (`dir` = 1 dans `trafic.json`, orientée dans le sens de circulation concerné), dans le
+  même sens que nous. Ces panneaux sont agrandis et affichés à tous les zooms (travaux compris), les autres atténués ;
+  les cartes du trajet résument « 1 bouchon · 2 zones de travaux ». En guidage, pastille sous le bandeau pour le
+  prochain événement à moins de 30 km (« Bouchon 4 km · dans 12 km », « encore 2 km » dedans ; toucher = détail) et
+  annonce vocale une fois vers 2 km (« Attention, bouchon dans 2 kilomètres ») pour les événements en cours et les
+  fermetures, même en mode « alertes seulement ».
+- **Non couvert** : autoroutes concédées (APRR, Vinci, Sanef… : flux « Action b » sur inscription par courriel à
+  diffusion-numerique@info-routiere.gouv.fr et licence propre), voiries des villes et des départements (sauf CD22).
+  Flux urbains ouverts repérés pour plus tard : Rennes (état du trafic toutes les 3 min, ODbL), Nantes (fluidité
+  des axes, ODbL) ; Bordeaux demande une clé ; Paris ne publie que des comptages horaires de la veille.
+
 ## Itinéraire (aperçu, étapes, points de passage)
 
 Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js` (issu de LaWatture_beta, il évolue
@@ -425,7 +467,8 @@ position sur ce tracé, sans requête, sauf les recalculs.
   avec accélération et freinage progressifs.
   Une pastille indique la vitesse de simulation ; les annonces s'affichent aussi en sous-titre, et
   « Simulation : sortir du trajet » (panneau déplié) teste le recalcul.
-- Limites : sur iPhone, une appli web n'a pas le GPS écran éteint ou en arrière-plan ; pas d'info trafic ;
+- Limites : sur iPhone, une appli web n'a pas le GPS écran éteint ou en arrière-plan ; info trafic limitée aux routes
+  nationales non concédées (Bison Futé) ;
   les voies (flèches par voie) ne sont pas fournies par le serveur.
 
 Deux styles MapLibre, jour et nuit. Ils utilisent les tuiles, polices et icônes
@@ -442,7 +485,8 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | `styles/outils/build_styles.py` | génère les deux styles (palettes dans `PALETTES`) |
 | `styles/outils/make_shields.py` | génère le sprite des cartouches |
 | `outils/irve_build.py` | construit les fichiers de bornes depuis la Base nationale IRVE |
-| `.github/workflows/irve.yml` | lance `irve_build.py` toutes les 10 min, publie sur la branche `data` |
+| `outils/trafic_build.py` | construit `trafic.json` (événements routiers Bison Futé) |
+| `.github/workflows/irve.yml` | lance `irve_build.py` et `trafic_build.py` toutes les 10 min, publie sur la branche `data` |
 
 Les styles chargent les cartouches depuis ce dépôt :
 `https://raw.githubusercontent.com/alexkiddos/LaWatture/main/styles/shields`

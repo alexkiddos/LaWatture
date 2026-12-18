@@ -123,12 +123,12 @@ self.addEventListener('fetch', e => {
   }
 });
 
-// fichiers de bornes : stations, statut, détails entiers ou par tuile (details/X_Y.json)
-const isData = url => /\/(stations|details|status|meta)\.json$|\/details\/-?\d+_-?\d+\.json$/.test(url.pathname);
+// fichiers de bornes : stations, statut, détails entiers ou par tuile (details/X_Y.json) ; info trafic (trafic.json, réseau d'abord)
+const isData = url => /\/(stations|details|status|meta|trafic)\.json$|\/details\/-?\d+_-?\d+\.json$/.test(url.pathname);
 // bornes : clé sans paramètres (le ?t=… change toutes les 2 min)
 function data(e, url) {
   const key = new Request(url.origin + url.pathname);
   const fresh = url.searchParams.has('fresh');
-  if (/\/(status|meta)\.json$/.test(url.pathname) || fresh) return networkFirst(e.request, C.data, fresh ? 15000 : DATA_TIMEOUT, key);
+  if (/\/(status|meta|trafic)\.json$/.test(url.pathname) || fresh) return networkFirst(e.request, C.data, fresh ? 15000 : DATA_TIMEOUT, key);
   return staleWhileRevalidate(e, e.request, C.data, key);
 }
