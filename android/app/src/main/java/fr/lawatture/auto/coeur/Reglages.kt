@@ -54,7 +54,7 @@ class Reglages(json: String?) {
         val c = voitures.find { it.optString("id") == id } ?: voitures.find { it.optString("id") == active } ?: voitures.firstOrNull()
         val wh = c?.optJSONObject("wh"); val cal = c?.optJSONObject("cal"); val cb = c?.optJSONArray("curve")
         val kw = c?.optDouble("kw", 100.0) ?: 100.0
-        Vehicule(c?.optString("name") ?: "Ma voiture", c?.optDouble("kwh", 52.0) ?: 52.0,
+        return Vehicule(c?.optString("name") ?: "Ma voiture", c?.optDouble("kwh", 52.0) ?: 52.0,
             DEFAUT.mapValues { (k, d) -> wh?.optDouble(k, d) ?: d },
             if (cb != null && cb.length() == 11) List(11) { cb.getDouble(it) } else List(11) { i -> val x = i * 10
                 Phrases.rond(kw * if (x <= 50) .95 else if (x <= 80) .95 - (x - 50) * .012 else maxOf(.15, .59 - (x - 80) * .022)).toDouble() },
