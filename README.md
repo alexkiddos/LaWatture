@@ -177,6 +177,8 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   prochain événement à moins de 30 km (« Bouchon 4 km · dans 12 km », « encore 2 km » dedans ; toucher = détail) et
   annonce vocale une fois vers 2 km (« Attention, bouchon dans 2 kilomètres ») pour les événements en cours et les
   fermetures, même en mode « alertes seulement ».
+- Code partagé avec la carte d'Android Auto : `js/trafic.js` (catégories, couleurs, libellés, panneaux dessinés,
+  préparation des entités). Android Auto : voir `android/README.md`, « Info trafic ».
 - **Non couvert** : autoroutes concédées (APRR, Vinci, Sanef… : flux « Action b » sur inscription par courriel à
   diffusion-numerique@info-routiere.gouv.fr et licence propre), voiries des villes et des départements (sauf CD22).
   Flux urbains ouverts repérés pour plus tard : Rennes (état du trafic toutes les 3 min, ODbL), Nantes (fluidité
@@ -479,6 +481,7 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | `index.html` | page d'accueil (carte + feuilles « Options du trajet », « Trouver des bornes », « Filtres », « Destinations ») |
 | `js/routage.js` | recherche et calcul d'itinéraires GraphHopper |
 | `js/guidage.js` | guidage : projection GPS sur le tracé, consignes, annonces vocales, recalcul, simulation |
+| `js/trafic.js` | info trafic partagée par le site et la carte d'Android Auto : catégories, couleurs, panneaux dessinés |
 | `styles/day.json` / `styles/night.json` | styles jour / nuit |
 | `styles/day-carto.json` / `styles/night-carto.json` | variante : tracé coloré des routes d'[openstreetmap-carto-de](https://github.com/giggls/openstreetmap-carto-de) (autoroutes orange à bande centrale jaune, voies rapides roses à bande blanche, nationales roses, D pêche/jaune, rues blanches, chemins colorés) |
 | `styles/shields*.json/png` | sprite des cartouches de routes (rouge A/N, jaune D, vert E) |

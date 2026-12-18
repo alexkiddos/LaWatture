@@ -27,6 +27,10 @@ class Reglages(json: String?) {
     val theme = texte("theme", "auto")
     val fond = texte("variant", "")
     val voix = texte("navVoice", "tout")
+    /** Interrupteurs « Info trafic » et « Travaux et restrictions durables » (Options du trajet → Affichage en conduite). */
+    private val drv = obj("drv")
+    val trafic = drv?.optBoolean("trafic", true) ?: true
+    val travaux = drv?.optBoolean("travaux", false) ?: false
     val batterie = nombre("navSoc", 100.0)
     val temperature = nombre("temp", 15.0)
     val options = obj("plan").let { p -> OptionsTrajet(

@@ -10,7 +10,7 @@
    ========================================================================== */
 (() => {
   'use strict';
-  const GD = window.LW2.guidage, $ = s => document.querySelector(s);
+  const GD = window.LW2.guidage, TF = window.LW2.trafic, $ = s => document.querySelector(s);
   const ROLE = new URLSearchParams(location.search).get('role') === 'combine' ? 'combine' : 'central';
   const combine = ROLE === 'combine';
   GD.voice.mode = 'muet';                        // les annonces sont dites par l'application
@@ -27,6 +27,7 @@
   };
 
   let nuit = combine, fond = '', zone = { left: 0, top: 0, right: 0, bottom: 0 };
+  let trafic = [], travaux = false;                  // info trafic (écran central), envoyée par l'application
   let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null;
   let vue = 'suivi', zoomPlus = 0, libre = 0, zoomSuivi = 16, dernier = 0, image = 0, reperes = [], pret = false;
 
@@ -64,9 +65,55 @@
     map.addLayer({ id: 'bornes', type: 'circle', source: 'bornes', paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 4, 13, 8], 'circle-stroke-width': 1.5, 'circle-stroke-color': estNuit() ? '#1d2c40' : '#ffffff',
       'circle-color': etat } });
+    if (!combine) calquesTrafic();
     if (trait) trait.cur = -1;
     donnees();
   });
+
+  /* --- info trafic (écran central) : mêmes panneaux et mêmes règles que le site (js/trafic.js, js/app.js) --- */
+  // « en cours » toujours ; « durable » seulement si travaux ; sur le trajet (on = 1) toujours, agrandi, le reste atténué ;
+  // fermetures longues grisées dès le zoom 9 ; sous le zoom 8, bouchons, accidents et fermetures en cours seulement.
+  // La ligne de l'événement passe sur le tracé, sous les noms de routes.
+  function filtreTrafic(geom) {
+    const live = ['==', ['get', 'lv'], 1], onRt = ['==', ['get', 'on'], 1];
+    const shown = ['any', live, onRt, travaux, ['all', ['==', ['get', 'k'], 'fermeture'], ['>=', ['zoom'], 9]]];
+    const far = ['any', onRt, ['>=', ['zoom'], 8], ['all', live, ['in', ['get', 'k'], ['literal', ['bouchon', 'accident', 'fermeture']]]]];
+    return ['all', ['==', ['geometry-type'], geom], shown, far];
+  }
+  function calquesTrafic() {
+    TF.addImages(map);
+    const noms = map.getStyle().layers.find(l => l.type === 'symbol')?.id, w = (a, b) => ['interpolate', ['linear'], ['zoom'], 7, a, 14, b];
+    const couleur = ['match', ['get', 'k'], ...Object.entries(TF.COL).flat(), '#7d8487'], hors = v => ['case', ['==', ['get', 'on'], 0], v, 1];
+    map.addSource('trafic', { type: 'geojson', data: FC([]) });
+    map.addLayer({ id: 'trafic-b', type: 'line', source: 'trafic', minzoom: 7, filter: filtreTrafic('LineString'), layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': estNuit() ? '#1d2c40' : '#ffffff', 'line-width': w(4, 9), 'line-opacity': ['*', hors(.35), .85] } }, noms);
+    map.addLayer({ id: 'trafic-l', type: 'line', source: 'trafic', minzoom: 7, filter: filtreTrafic('LineString'), layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': couleur, 'line-width': w(2.4, 5.5), 'line-opacity': ['*', hors(.35), ['case', ['==', ['get', 'lv'], 1], .95, .6]],
+        'line-dasharray': ['case', ['==', ['get', 'k'], 'fermeture'], ['literal', [1.2, 1]], ['literal', [1, 0]]] } }, noms);
+    map.addLayer({ id: 'trafic-p', type: 'symbol', source: 'trafic', filter: filtreTrafic('Point'),
+      layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-offset': [0, -2], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rk'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'],
+          5, ['*', ['case', ['==', ['get', 'on'], 1], 1.3, 1], ['case', ['==', ['get', 'lv'], 1], .8, .65]],
+          12, ['*', ['case', ['==', ['get', 'on'], 1], 1.3, 1], ['case', ['==', ['get', 'lv'], 1], 1.1, .9]]] },
+      paint: { 'icon-opacity': hors(.4) } });
+  }
+  function donneesTrafic() {
+    if (!pret || combine || !map.getSource('trafic')) return;
+    const f = [];
+    for (const x of trafic) {
+      const p = TF.prep(x.properties), c = x.geometry.coordinates;
+      f.push({ type: 'Feature', geometry: x.geometry, properties: p });
+      if (x.geometry.type === 'LineString') f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: TF.midAlong(c) }, properties: p });
+    }
+    map.getSource('trafic').setData(FC(f));
+    for (const [id, g] of [['trafic-b', 'LineString'], ['trafic-l', 'LineString'], ['trafic-p', 'Point']]) map.setFilter(id, filtreTrafic(g));
+  }
+  // pastille du prochain événement, dans le coin haut gauche de la zone libre ; panneau dessiné par js/trafic.js
+  const imagesTrafic = {};
+  function imageTrafic(k) {
+    if (!imagesTrafic[k]) { const d = TF.icon(k), c = document.createElement('canvas'); c.width = d.width; c.height = d.height; c.getContext('2d').putImageData(d, 0, 0); imagesTrafic[k] = c.toDataURL(); }
+    return imagesTrafic[k];
+  }
   // contexte graphique repris par le système : on reconstruit le style
   map.on('webglcontextrestored', () => { pret = false; map.setStyle(styleCourant, { diff: false }); });
 
@@ -77,6 +124,7 @@
     const points = l => FC(combine ? [] : l.map(b => ({ type: 'Feature', properties: { e: b.e }, geometry: { type: 'Point', coordinates: [b.lon, b.lat] } })));
     map.getSource('bornes').setData(points(bornes)); map.getSource('semis').setData(points(semis));
     if (!S) for (const id of ['devant', 'devant-b', 'cours', 'cours-b']) map.setFilter(id, ['==', ['get', 'i'], -1]);
+    donneesTrafic();
   }
   const marque = (html, ll, cls, ancre) => { const el = document.createElement('div'); el.className = cls; el.innerHTML = html;
     return new maplibregl.Marker({ element: el, anchor: ancre, subpixelPositioning: true }).setLngLat(ll).addTo(map); };
@@ -164,7 +212,8 @@
     theme(n, f = '') { nuit = !!n; fond = f; document.body.classList.toggle('nuit', estNuit()); const u = style(); if (u !== styleCourant) { styleCourant = u; pret = false; map.setStyle(u, { diff: false }); } },
     zone(l, h, d, b) {                                     // marges en pixels de l'écran
       const k = devicePixelRatio || 1; zone = { left: l / k, top: h / k, right: d / k, bottom: b / k };
-      const v = $('#vitesse'); v.style.left = zone.left + 16 + 'px'; v.style.bottom = zone.bottom + 16 + 'px'; recadrer();
+      const v = $('#vitesse'); v.style.left = zone.left + 16 + 'px'; v.style.bottom = zone.bottom + 16 + 'px';
+      const a = $('#alerte'); a.style.left = zone.left + 16 + 'px'; a.style.top = zone.top + 16 + 'px'; recadrer();
     },
     // tracé suivi : { coords, consignes, arrets, details } ; s = distance déjà parcourue
     trajet(t, s = 0) {
@@ -187,6 +236,12 @@
     variantes(l) { variantes = l && l.length ? l : null; if (!S) { placerReperes(variantes ? variantes[0].arrets : []); vue = 'suivi'; donnees(); recadrer(); } },
     bornes(l) { bornes = l || []; donnees(); if (!S) { vue = 'suivi'; recadrer(); } },
     semis(l) { semis = l || []; donnees(); },                // bornes du fond de carte : le cadrage ne bouge pas
+    // info trafic : entités de trafic.json, properties.on ajouté par l'application ; t = travaux durables affichés
+    trafic(l, t = false) { trafic = combine ? [] : l || []; travaux = !!t; donneesTrafic(); },
+    alerte(k, texte) {
+      const a = $('#alerte'); a.classList.toggle('on', !combine && !!texte); if (combine || !texte) return;
+      a.style.setProperty('--c', TF.COL[k] || '#7d8487'); a.querySelector('.i').style.backgroundImage = `url(${imageTrafic(k)})`; a.querySelector('.t').textContent = texte;
+    },
     fin() { S = null; trait = null; variantes = null; placerReperes([]); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
     vue(v) { vue = v; libre = 0; if (S && v === 'trajet') recadrer(); },
     zoom(d) { if (S && vue === 'suivi') zoomPlus = Math.max(-3, Math.min(3, zoomPlus + d)); else { if (S) toucher(); else vue = 'libre'; map.easeTo({ zoom: map.getZoom() + d, duration: 250 }); } },
@@ -194,7 +249,7 @@
     echelle(x, y, f) { if (S) toucher(); else vue = 'libre'; const k = devicePixelRatio || 1, z = map.getZoom() + Math.log2(Math.max(.2, f));
       map.easeTo({ zoom: z, ...(x >= 0 && y >= 0 ? { around: map.unproject([x / k, y / k]) } : {}), duration: 0 }); },
     recentrer() { vue = 'suivi'; libre = 0; zoomPlus = 0; recadrer(); },
-    etat: () => ({ role: ROLE, vue, zone, pret, s: S ? S.sFix : null, semis: semis.length, style: styleCourant, i: S ? S.mi : null, zoom: map.getZoom(), centre: map.getCenter().toArray(), nuit: estNuit() }),
+    etat: () => ({ role: ROLE, vue, zone, pret, s: S ? S.sFix : null, semis: semis.length, trafic: trafic.length, alerte: $('#alerte').classList.contains('on') ? $('#alerte').textContent : null, style: styleCourant, i: S ? S.mi : null, zoom: map.getZoom(), centre: map.getCenter().toArray(), nuit: estNuit() }),
   };
   addEventListener('resize', () => { map.resize(); recadrer(); });
   image = requestAnimationFrame(boucle);

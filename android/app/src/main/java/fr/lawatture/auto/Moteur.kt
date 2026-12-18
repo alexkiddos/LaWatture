@@ -39,6 +39,10 @@ object Moteur {
         fun styleChange() {}
         /** Bornes semées sur la carte. */
         fun bornesChange() {}
+        /** Info trafic : événements, réglages d'affichage ou tracé suivi. */
+        fun traficChange() {}
+        /** Pastille du guidage : prochain événement sur le tracé (null : aucun). */
+        fun alerteTrafic(x: SurTrajet?, texte: String?) {}
     }
 
     private lateinit var ctx: Context
@@ -71,7 +75,7 @@ object Moteur {
     fun abonner(e: Ecouteur) { ecouteurs += e }
     fun desabonner(e: Ecouteur) { ecouteurs -= e }
     private fun prevenir(f: (Ecouteur) -> Unit) = ecouteurs.toList().forEach(f)
-    private fun traceChange() { prevenir { it.carteChange() }; if (fondTrace !== traceFond()) actualiserFond() }
+    private fun traceChange() { prevenir { it.carteChange(); it.traficChange() }; if (fondTrace !== traceFond()) actualiserFond(); alerte = null; guidage?.let(::alerteTrafic) }
 
     /** Travail hors du fil principal ; le résultat revient sur le fil principal. */
     fun <T> fond(travail: () -> T, suite: (Result<T>) -> Unit) { executeur.execute { val r = runCatching(travail); main.post { suite(r) } } }
@@ -82,13 +86,16 @@ object Moteur {
     fun synchroniser(json: String) {
         if (json == prefs.getString(CLE_WEB, null)) return
         val avant = reglages.batterie; val voixAvant = reglages.voix; val themeAvant = reglages.theme; val fondAvant = reglages.fond; val filtreAvant = reglages.filtre
+        val traficAvant = reglages.trafic; val travauxAvant = reglages.travaux
         prefs.edit().putString(CLE_WEB, json).apply(); reglages = Reglages(json)
         if (reglages.batterie != avant) prefs.edit().remove("batterie").apply()      // réglée sur le téléphone : elle l'emporte
         if (reglages.filtre != filtreAvant) prefs.edit().remove("filtre").apply()
         if (reglages.theme != themeAvant) prefs.edit().remove("theme").apply()
         if (reglages.fond != fondAvant) prefs.edit().remove("fond").apply()
         if (reglages.voix != voixAvant) { voix.mode = reglages.voix; prefs.edit().remove("voix").apply() }
-        prevenir { it.styleChange(); it.etatChange() }; actualiserFond()
+        if (reglages.trafic != traficAvant) prefs.edit().remove("trafic").apply()
+        if (reglages.travaux != travauxAvant) prefs.edit().remove("travaux").apply()
+        prevenir { it.styleChange(); it.etatChange() }; actualiserFond(); actualiserTrafic(true)
     }
     /** Affichage de la carte : réglé dans la voiture, sinon comme sur le téléphone. Changé sur le téléphone, c'est lui qui l'emporte. */
     var theme: String get() = prefs.getString("theme", null) ?: reglages.theme
@@ -97,6 +104,12 @@ object Moteur {
         set(v) { prefs.edit().putString("fond", v).apply(); prevenir { it.styleChange() } }
     var bornesSurCarte: Boolean get() = prefs.getBoolean("bornes", true)
         set(v) { prefs.edit().putBoolean("bornes", v).apply(); actualiserFond() }
+    /** Info trafic sur la carte, la pastille et les annonces : réglée dans la voiture, sinon comme sur le téléphone. */
+    var traficAffiche: Boolean get() = if (prefs.contains("trafic")) prefs.getBoolean("trafic", true) else reglages.trafic
+        set(v) { prefs.edit().putBoolean("trafic", v).apply(); actualiserTrafic(true) }
+    /** Travaux et restrictions durables : masqués par défaut, sauf sur le trajet. */
+    var travauxAffiches: Boolean get() = if (prefs.contains("travaux")) prefs.getBoolean("travaux", false) else reglages.travaux
+        set(v) { prefs.edit().putBoolean("travaux", v).apply(); prevenir { it.traficChange() } }
     /** Filtre de bornes : "" = celui du téléphone, "*" = aucun, sinon le nom d'une sélection « Mes réseaux ». */
     var choixFiltre: String get() = prefs.getString("filtre", null).orEmpty()
         set(v) { prefs.edit().putString("filtre", v).apply(); actualiserFond() }
@@ -183,7 +196,8 @@ object Moteur {
         if (g != null) etat = g.position(f)
         prevenir { it.position(f) }
         if (fondPerime(f)) actualiserFond()
-        if (g != null) prevenir { it.etatChange() }
+        actualiserTrafic()
+        if (g != null) { alerteTrafic(g); prevenir { it.etatChange() } }
     }
 
     /* ------------------------------- Trajet ------------------------------- */
@@ -248,7 +262,7 @@ object Moteur {
         val s = soc; simulation?.arreter(); simulation = null
         guidage = null; etat = null; energie = null; socRef = s; sRef = 0.0; calcul = false; requete++; apercu = false
         if (!socVoiture) prefs.edit().putFloat("batterie", s.toFloat()).apply()
-        voix.taire(); Trajet.fin(); libererPosition()
+        voix.taire(); Trajet.fin(); libererPosition(); dits.clear(); alerte = null; prevenir { it.alerteTrafic(null, null) }
         traceChange(); prevenir { it.etatChange() }
     }
     fun basculerApercu() { apercu = !apercu; prevenir { it.carteChange(); it.etatChange() } }
@@ -351,6 +365,52 @@ object Moteur {
             if (n != fondN) return@fond
             x.onSuccess { bornesFond = it; prevenir { e -> e.bornesChange() } }       // sans réseau : on garde les bornes déjà affichées
         }
+    }
+
+    /* ----------------------------- Info trafic ----------------------------- */
+    // trafic.json (branche data, comme les bornes), relu toutes les 5 min au plus, au fil des positions.
+    // Plus de 45 min sans fichier frais : plus rien d'affiché (voir Trafic.PERIME_MS).
+    private var traficLu: List<EvTrafic> = emptyList()
+    private var traficGenere = 0L
+    private var traficLe = 0L
+    private var traficN = 0
+    val trafic: List<EvTrafic> get() = if (traficAffiche && System.currentTimeMillis() - traficGenere < Trafic.PERIME_MS) traficLu else emptyList()
+    fun actualiserTrafic(force: Boolean = false) {
+        if (!traficAffiche) { if (force) { traficLe = 0; alerte = null; prevenir { it.traficChange(); it.alerteTrafic(null, null) } }; return }
+        val now = SystemClock.elapsedRealtime()
+        if (force) prevenir { it.traficChange() }
+        if (!force && traficLe != 0L && now - traficLe < 5 * 60_000) return
+        if (force && traficLe != 0L && now - traficLe < 60_000) return
+        traficLe = now; val n = ++traficN
+        fond({ val j = api.trafic(); (Trafic.genere(j) ?: 0L) to Trafic.lire(j, System.currentTimeMillis()) }) { r ->
+            if (n != traficN) return@fond
+            r.onSuccess { (t, l) -> traficGenere = t; traficLu = l; surCle = null; prevenir { it.traficChange() }; guidage?.let(::alerteTrafic) }
+        }
+    }
+    // événements sur le tracé suivi (ou la variante choisie), gardés tant que ni le tracé ni les données ne changent
+    private var surCle: List<Any?>? = null
+    private var surListe: List<SurTrajet> = emptyList()
+    fun traficSurTrajet(): List<SurTrajet> {
+        val g = guidage; val v = variantes.getOrNull(choisie); val l = trafic
+        val cle = listOf(g?.trace ?: v, l)
+        if (cle == surCle) return surListe
+        surCle = cle; surListe = (g?.trace ?: v?.let(::traceDe))?.let { Trafic.leLong(it, l) }.orEmpty()
+        return surListe
+    }
+    fun traficSur(v: Variante): List<SurTrajet> = Trafic.leLong(traceDe(v), trafic)
+    private var alerte: String? = null
+    private var alerteX: SurTrajet? = null
+    /** Pastille en cours (pour un écran qui s'ouvre pendant le guidage). */
+    val alerteCourante get() = alerteX to alerte
+    private val dits = HashSet<String>()
+    private fun alerteTrafic(g: Guidage) {
+        val x = if (g.arrive) null else Trafic.prochain(traficSurTrajet(), g.s)
+        val t = x?.let { Trafic.pastille(it, g.s) }
+        alerteX = x
+        if (t != alerte) { alerte = t; prevenir { it.alerteTrafic(x, t) } }
+        // une fois par événement, sans couper une consigne en cours (réessayé au point suivant)
+        val a = x?.let { Trafic.annonce(it, g.s) }
+        if (x != null && a != null && x.ev.id !in dits && !voix.parle) { dits += x.ev.id; voix.dire(a, true) }
     }
 
     /* ----------------------------- Simulation ----------------------------- */

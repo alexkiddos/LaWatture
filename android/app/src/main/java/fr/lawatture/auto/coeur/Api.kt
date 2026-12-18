@@ -160,5 +160,7 @@ class Api {
 
     fun bornes(): Pair<String, List<Borne>> = JSONObject(ouvrir(data + "stations.json")).let { it.getString("v") to Lecture.bornes(it) }
     fun dispo(v: String, b: List<Borne>): Boolean { val j = JSONObject(ouvrir(data + "status.json")); if (j.getString("v") != v) return false; Lecture.dispo(j, b); return true }
+    /** Info trafic Bison Futé (outils/trafic_build.py). */
+    fun trafic(): JSONObject = JSONObject(ouvrir(data + "trafic.json"))
     fun details(v: String, tuile: String, b: List<Borne>) { val j = JSONObject(ouvrir(data + "details/$tuile.json")); if (j.getString("v") == v) Lecture.details(j, b) }
 }

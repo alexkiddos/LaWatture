@@ -154,6 +154,7 @@ class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String,
         lifecycle.addObserver(object : DefaultLifecycleObserver { override fun onDestroy(owner: LifecycleOwner) { if (!parti) Moteur.oublierApercu() } })
     }
     override fun carteChange() = invalidate()
+    override fun traficChange() = invalidate()          // résumé « ⚠ 1 bouchon » des variantes
     override fun onGetTemplate(): Template {
         val v = Moteur.variantes
         if (Moteur.erreurApercu != null) echec = true
@@ -167,9 +168,10 @@ class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String,
             val nom = when (x.id) { "enregistre" -> "Tracé enregistré"; "rapide" -> "Le plus rapide"; "eco" -> "Sans péage"; "court" -> "Le plus court"; else -> "Autre route" }
             val n = plan.arrets.count { it.recharge }
             val soc = if (elec) " · ${Modeles.pct(plan.etapes.last().soc)} à l'arrivée" + (if (n > 0) " · $n recharge${if (n > 1) "s" else ""}" else "") else ""
+            val trafic = Trafic.resume(Moteur.traficSur(x)).let { if (it.isNotEmpty()) " · ⚠ $it" else "" }
             l.addItem(Row.Builder().setTitle(SpannableString("  · $nom").apply { setSpan(DurationSpan.create((x.chemin.temps / 1000).toLong()), 0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE) })
                 .addText(avecDistance(x.chemin.distance, (if (route.isNotEmpty()) "· par $route " else "") + if (peage > 500) "· ${Phrases.rond(peage / 1000)} km à péage" else "· sans péage"))
-                .addText("Arrivée $arrivee$soc").build())
+                .addText("Arrivée $arrivee$soc$trafic").build())
         }
         l.setOnSelectedListener { Moteur.choisir(it) }.setSelectedIndex(Moteur.choisie)
         return liste(titre, true, ActionStrip.Builder().addAction(principal("Démarrer", R.drawable.ic_fleche, min = 7) {
@@ -349,6 +351,8 @@ class AffichageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte)
             l.addItem(Row.Builder().setTitle(titre).addText(valeurs.getOrElse(k) { valeurs[0] }.second + " · toucher pour changer").setOnClickListener { f(valeurs[(k + 1) % valeurs.size].first); invalidate() }.build()) }
         choix("Fond de carte", listOf("" to "Standard", "-carto" to "Carto", "liberty" to "Liberty"), Moteur.fondCarte) { Moteur.fondCarte = it }
         choix("Mode", listOf("auto" to "Auto", "day" to "Jour", "night" to "Nuit"), Moteur.theme) { Moteur.theme = it }
+        choix("Info trafic", listOf("oui" to "Affichée", "non" to "Masquée"), if (Moteur.traficAffiche) "oui" else "non") { Moteur.traficAffiche = it == "oui" }
+        if (Moteur.traficAffiche) choix("Travaux et restrictions", listOf("non" to "Masqués hors trajet", "oui" to "Affichés"), if (Moteur.travauxAffiches) "oui" else "non") { Moteur.travauxAffiches = it == "oui" }
         if (Moteur.reglages.electrique) choix("Bornes sur la carte", listOf("oui" to "Affichées", "non" to "Masquées"), if (Moteur.bornesSurCarte) "oui" else "non") { Moteur.bornesSurCarte = it == "oui" }
         if (Moteur.reglages.electrique) l.addItem(Row.Builder().setTitle("Filtres des bornes").addText(Moteur.filtre.texte).setBrowsable(true).setOnClickListener { screenManager.push(FiltresEcran(carContext, carte)) }.build())
         return liste("Affichage", true, null, l.build())

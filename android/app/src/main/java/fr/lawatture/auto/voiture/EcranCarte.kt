@@ -20,6 +20,7 @@ import fr.lawatture.auto.Moteur
 import fr.lawatture.auto.Pages
 import fr.lawatture.auto.coeur.Phrases
 import fr.lawatture.auto.coeur.Position
+import fr.lawatture.auto.coeur.SurTrajet
 import fr.lawatture.auto.coeur.Trace
 import org.json.JSONArray
 import org.json.JSONObject
@@ -80,13 +81,24 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
 
     /* ----- application → page ----- */
     fun js(code: String) { if (pret) page?.evaluateJavascript("$code;", null) }
-    private fun toutEnvoyer() { theme(); zone(); carteChange(); bornesChange(); Moteur.derniere?.let(::position) }
+    private fun toutEnvoyer() { theme(); zone(); carteChange(); bornesChange(); traficChange(); Moteur.alerteCourante.let { (x, t) -> alerteTrafic(x, t) }; Moteur.derniere?.let(::position) }
     fun theme() {
         val nuit = when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
         js("LW.theme($nuit,${JSONObject.quote(Moteur.fondCarte)})")
     }
     override fun styleChange() = theme()
     override fun bornesChange() { if (!combine) js("LW.semis(${bornes(Moteur.bornesFond)})") }
+    /** Info trafic : écran central seulement (Google ne laisse que la carte et le tracé au combiné). on : 1 sur le trajet, 0 hors trajet, -1 sans trajet. */
+    override fun traficChange() {
+        if (combine || !pret) return
+        val route = Moteur.guidage != null || Moteur.variantes.isNotEmpty()
+        val sur = if (route) Moteur.traficSurTrajet().map { it.ev.id }.toSet() else emptySet()
+        val l = JSONArray(Moteur.trafic.map { e -> JSONObject(e.json.toString()).also { it.getJSONObject("properties").put("on", if (!route) -1 else if (e.id in sur) 1 else 0) } })
+        js("LW.trafic($l,${Moteur.travauxAffiches})")
+    }
+    override fun alerteTrafic(x: SurTrajet?, texte: String?) {
+        if (!combine) js("LW.alerte(${x?.ev?.k?.let { JSONObject.quote(it) } ?: "null"},${texte?.let { JSONObject.quote(it) } ?: "null"})")
+    }
     private fun bornes(l: List<fr.lawatture.auto.coeur.Borne>) = JSONArray(l.map { JSONObject().put("lon", it.lon).put("lat", it.lat).put("e", it.etat) })
     private fun zone() { val c = surface ?: return; val r = visible ?: return
         if (!r.isEmpty) js("LW.zone(${r.left},${r.top},${c.width - r.right},${c.height - r.bottom})") }

@@ -39,6 +39,18 @@ L'écran « Affichage » de l'accueil choisit le fond (Standard, Carto, Liberty)
 des bornes. Sans réglage dans la voiture, celui du téléphone s'applique. Les bornes rapides apparaissent le long du tracé
 (3 km au plus), sinon autour de la voiture, sur l'écran central seulement. Le combiné reste toujours en version nuit.
 
+## Info trafic
+
+Mêmes données et mêmes règles que le site : `trafic.json` (Bison Futé, branche `data`), relu toutes les 5 min au plus
+au fil des positions, ignoré s'il a plus de 45 min. Sur l'écran central, panneaux routiers dessinés par `js/trafic.js`
+(partagé avec le site), panneaux du trajet agrandis et les autres atténués ; le combiné n'en montre aucun (règle NF-9).
+Les variantes du trajet résument « ⚠ 1 bouchon · 2 zones de travaux ». En guidage, pastille du prochain événement à
+moins de 30 km en haut à gauche de la carte, annonce « Attention, bouchon dans 2 kilomètres » une fois, sans couper une
+consigne en cours. « Affichage » : **Info trafic** (Affichée / Masquée) et **Travaux et restrictions** (Masqués hors
+trajet / Affichés). Sans réglage dans la voiture, ceux du téléphone s'appliquent (Options du trajet → Affichage en
+conduite) ; changés sur le téléphone, ce sont eux qui l'emportent. Logique dans `coeur/Trafic.kt`, testée par
+`TraficTest`.
+
 ## Installer
 
 1. **Compiler** : pousser ce dossier sur GitHub ; l'action *Android* produit `LaWatture-essai-apk`.
@@ -78,6 +90,7 @@ des bornes. Sans réglage dans la voiture, celui du téléphone s'applique. Les 
 | `Trajet.kt` | manœuvres envoyées à l'ordinateur de bord |
 | `voiture/Sessions.kt`, `Ecrans.kt` | écrans central et combiné |
 | `voiture/EcranCarte.kt`, `assets/auto/carte.*` | carte dessinée avec les styles et MapLibre du site |
+| `coeur/Trafic.kt` | info trafic : lecture, événements sur le tracé, pastille et annonce |
 
 Le guidage est en Kotlin et non dans une page web, car il doit continuer (voix, combiné) quand la carte n'est plus
 affichée. Pour éviter que les deux moteurs divergent, `outils/parite.mjs` enregistre les réponses de `js/guidage.js`
