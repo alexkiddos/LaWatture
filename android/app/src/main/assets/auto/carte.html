@@ -29,6 +29,10 @@
   #alerte.on { display: flex; }
   #alerte .i { flex: none; width: 28px; height: 28px; background-size: contain; background-repeat: no-repeat; }
   .nuit #alerte { background: #24292b; color: #f2f4f4; }
+  /* durée des variantes sur la carte (choix de l'itinéraire) */
+  .duree { padding: 5px 11px; border-radius: 11px; background: #24292b; color: #eef1f2; font: 700 16px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); white-space: nowrap; }
+  .duree.choisie { background: #5f9dff; color: #0b1b33; z-index: 2; }
+  body:not(.nuit) .duree:not(.choisie) { background: #fff; color: #1b1c1c; }
   #source { position: absolute; right: 4px; bottom: 2px; font: 9px Inter, sans-serif; color: #000; opacity: .5; }
   .nuit #source { color: #fff; }
 </style>

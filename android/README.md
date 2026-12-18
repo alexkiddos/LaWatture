@@ -39,6 +39,16 @@ L'écran « Affichage » de l'accueil choisit le fond (Standard, Carto, Liberty)
 des bornes. Sans réglage dans la voiture, celui du téléphone s'applique. Les bornes rapides apparaissent le long du tracé
 (3 km au plus), sinon autour de la voiture, sur l'écran central seulement. Le combiné reste toujours en version nuit.
 
+## Disposition des écrans
+
+Inspirée des grandes applis de navigation (planche de maquettes « LaWatture – parcours Android Auto »), dans les
+limites des modèles d'Android Auto, qui placent eux-mêmes listes et bandeaux :
+- accueil : « Rechercher » en première ligne, puis favoris (Domicile, Travail…), bornes, batterie, trajets enregistrés,
+  récents ; seul bouton en haut : Réglages ;
+- choix de l'itinéraire : durée de chaque variante en bulle sur son tracé (carte.js, `placerDurees`) ;
+- guidage : en haut à droite, Arrêts et Fin (Revenir, Recalculer, Fin hors du tracé) ; colonne de droite (4 boutons
+  au plus) : déplacer, voix, vue du trajet, recentrer ; en mode déplacement : déplacer, zoom +, zoom −, recentrer.
+
 ## Réglages dans la voiture
 
 Bouton « Réglages » de l'accueil : **Mode** (Guidage / Électrique), **Options du trajet** (péages, autoroutes, ferries

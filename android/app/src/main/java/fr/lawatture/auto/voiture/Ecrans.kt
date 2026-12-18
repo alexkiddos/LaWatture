@@ -91,22 +91,22 @@ class AccueilEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         fun ligne(titre: String, detail: String, id: Int, f: () -> Unit) { lignes += Row.Builder().setTitle(titre.ifBlank { "Lieu" }).apply { if (detail.isNotBlank()) addText(detail) }
             .setImage(icone(id, CarColor.DEFAULT), Row.IMAGE_TYPE_ICON).setBrowsable(true).setOnClickListener { f() }.build() }
         val enRoute = Moteur.guidage != null
+        // comme les grandes applis de navigation : la recherche d'abord, puis Domicile, Travail et les bornes
+        if (!enRoute) ligne("Rechercher", "Adresse, ville, lieu", R.drawable.ic_recherche) { screenManager.push(RechercheEcran(carContext, carte, "")) }
         if (enRoute) {
             ligne("Reprendre le guidage", Moteur.etat?.prochain?.nom.orEmpty(), R.drawable.ic_fleche) { screenManager.push(GuidageEcran(carContext, carte)) }
             ligne("Arrêter le guidage", "Pour choisir une autre destination", R.drawable.ic_retirer) { Moteur.arreter(); invalidate() }
         }
+        if (!enRoute) r.favoris.forEach { f -> ligne(f.lieu.nom, f.lieu.detail, when (f.genre) { "home" -> R.drawable.ic_maison; "work" -> R.drawable.ic_travail; else -> R.drawable.ic_etoile }) { ouvrir(f.lieu) } }
         if (Moteur.electrique && !enRoute) {
             ligne("Bornes autour de moi", Moteur.filtre.texte, R.drawable.ic_eclair) { screenManager.push(BornesEcran(carContext, carte, false)) }
             ligne("Batterie : ${Modeles.pct(Moteur.soc)}", if (Moteur.socVoiture) "Donnée par la voiture" else "Toucher pour régler", R.drawable.ic_batterie) { screenManager.push(BatterieEcran(carContext, carte)) }
         }
-        if (!enRoute) r.favoris.forEach { f -> ligne(f.lieu.nom, f.lieu.detail, when (f.genre) { "home" -> R.drawable.ic_maison; "work" -> R.drawable.ic_travail; else -> R.drawable.ic_etoile }) { ouvrir(f.lieu) } }
         if (!enRoute) r.trajets.forEach { t -> ligne(t.titre, "Trajet enregistré" + if (Moteur.electrique && t.recharges.isNotEmpty()) " · ${t.recharges.size} recharge${if (t.recharges.size > 1) "s" else ""}" else "", R.drawable.ic_trajet) { ouvrir(t) } }
         if (!enRoute) r.recents.forEach { l -> if (r.favoris.none { it.lieu.lon == l.lon && it.lieu.lat == l.lat }) ligne(l.nom, l.detail, R.drawable.ic_recent) { ouvrir(l) } }
         val l = ItemList.Builder().setNoItemsMessage("Ouvrez LaWatture sur le téléphone pour enregistrer vos favoris.")
         lignes.take(limiteListe).forEach { l.addItem(it) }
-        return liste("LaWatture", false, ActionStrip.Builder().apply { if (!enRoute) addAction(Action.Builder().setTitle("Rechercher").setIcon(icone(R.drawable.ic_recherche))
-            .setOnClickListener { screenManager.push(RechercheEcran(carContext, carte, "")) }.build()) }
-            .addAction(bouton(R.drawable.ic_affichage) { screenManager.push(ReglagesEcran(carContext, carte)) }).build(), l.build())
+        return liste("LaWatture", false, ActionStrip.Builder().addAction(bouton(R.drawable.ic_affichage) { screenManager.push(ReglagesEcran(carContext, carte)) }).build(), l.build())
     }
     /** Trajet préparé sur le téléphone : départ de la position actuelle, mêmes étapes et points de passage, recharges replacées dans l'ordre. */
     private fun ouvrir(t: TrajetEnregistre) {
@@ -188,6 +188,7 @@ class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String,
 class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
     init { setMarker("guidage"); suivreMoteur() }
     private var ferme = false
+    private var deplacement = false
     private fun terminer() { if (ferme) return; ferme = true; Moteur.arreter(); screenManager.popToRoot() }
     override fun etatChange() { if (Moteur.guidage == null) { if (!ferme) { ferme = true; screenManager.popToRoot() } } else invalidate() }
     private fun reponse(e: String?) { if (e != null) message(e) }
@@ -208,14 +209,16 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         val haut = ActionStrip.Builder()
         if (e?.perdu != null && !Moteur.calcul) haut.addAction(principal("Revenir", R.drawable.ic_retour) { Moteur.revenir(::reponse) })
             .addAction(Action.Builder().setTitle("Recalculer").setOnClickListener { Moteur.recalculer(::reponse) }.build())
-        else {
-            haut.addAction(bouton(when (Moteur.voix.mode) { "tout" -> R.drawable.ic_son; "alertes" -> R.drawable.ic_son_alertes; else -> R.drawable.ic_muet }) {
-                message(when (Moteur.voixSuivante()) { "tout" -> "Toutes les annonces"; "alertes" -> "Alertes seulement"; else -> "Voix coupée" }) })
-            haut.addAction(bouton(if (Moteur.apercu) R.drawable.ic_fleche else R.drawable.ic_trajet) { Moteur.basculerApercu() })
-            if (Moteur.electrique || (Moteur.guidage?.arretsRestants?.size ?: 0) > 1) haut.addAction(bouton(R.drawable.ic_arrets) { screenManager.push(ArretsEcran(carContext, carte)) })
-        }
+        else if (Moteur.electrique || (Moteur.guidage?.arretsRestants?.size ?: 0) > 1) haut.addAction(bouton(R.drawable.ic_arrets) { screenManager.push(ArretsEcran(carContext, carte)) })
         b.setActionStrip(haut.addAction(fin).build())
-        if (carContext.carAppApiLevel >= 2) b.setMapActionStrip(boutonsCarte()).setPanModeListener { if (!it) carte.js("LW.recentrer()") }
+        // colonne de droite, comme les grandes applis de navigation : déplacer, voix, vue du trajet, recentrer ;
+        // en mode déplacement (4 boutons au plus), zoom + et − à la place de la voix et de la vue du trajet
+        if (carContext.carAppApiLevel >= 2) b.setMapActionStrip(if (deplacement) boutonsCarte() else ActionStrip.Builder().addAction(Action.PAN)
+            .addAction(bouton(when (Moteur.voix.mode) { "tout" -> R.drawable.ic_son; "alertes" -> R.drawable.ic_son_alertes; else -> R.drawable.ic_muet }) {
+                message(when (Moteur.voixSuivante()) { "tout" -> "Toutes les annonces"; "alertes" -> "Alertes seulement"; else -> "Voix coupée" }) })
+            .addAction(bouton(if (Moteur.apercu) R.drawable.ic_fleche else R.drawable.ic_trajet) { Moteur.basculerApercu() })
+            .addAction(bouton(R.drawable.ic_centrer) { carte.js("LW.recentrer()") }).build())
+            .setPanModeListener { deplacement = it; if (!it) carte.js("LW.recentrer()"); invalidate() }
         infos(e)?.let { b.setNavigationInfo(it) }
         if (e != null && !e.arrive) b.setDestinationTravelEstimate(Modeles.arrivee(e, carContext.carAppApiLevel))
         return b.build()

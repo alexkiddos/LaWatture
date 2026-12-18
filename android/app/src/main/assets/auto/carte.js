@@ -28,7 +28,7 @@
 
   let nuit = combine, fond = '', zone = { left: 0, top: 0, right: 0, bottom: 0 };
   let trafic = [], travaux = false;                  // info trafic (écran central), envoyée par l'application
-  let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null;
+  let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null, durees = [];
   let vue = 'suivi', zoomPlus = 0, libre = 0, zoomSuivi = 16, dernier = 0, image = 0, reperes = [], pret = false;
 
   // combiné : toujours le style de nuit, comme le demande Google pour les cartes derrière le volant
@@ -138,6 +138,21 @@
     reperes = arrets.map(a => marque(a.final ? REPERE.fin : a.recharge ? REPERE.recharge : REPERE.etape, [a.lon, a.lat], 'repere', 'bottom'));
   }
 
+  // durée de chaque variante en bulle sur son tracé (choisie au milieu, les autres plus loin pour ne pas se chevaucher)
+  function placerDurees() {
+    durees.forEach(m => m.remove()); durees = [];
+    if (combine || !variantes || S) return;
+    variantes.forEach((v, i) => {
+      if (!v.c || v.c.length < 2 || !(v.min > 0)) return;
+      const f = v.choisi ? .5 : .62 + .08 * (i % 3), c = v.c, d = [0];
+      for (let k = 1; k < c.length; k++) d.push(d[k - 1] + Math.hypot(c[k][0] - c[k - 1][0], c[k][1] - c[k - 1][1]));
+      const h = d[d.length - 1] * f; let k = 1; while (k < c.length - 1 && d[k] < h) k++;
+      const t = d[k] > d[k - 1] ? (h - d[k - 1]) / (d[k] - d[k - 1]) : 0, p = [c[k - 1][0] + t * (c[k][0] - c[k - 1][0]), c[k - 1][1] + t * (c[k][1] - c[k - 1][1])];
+      const txt = v.min >= 60 ? `${Math.floor(v.min / 60)} h ${String(v.min % 60).padStart(2, '0')}` : `${v.min} min`;
+      durees.push(marque(`<span>${txt}</span>`, p, 'duree' + (v.choisi ? ' choisie' : ''), 'center'));
+    });
+  }
+
   /* --- tracé effacé derrière la flèche : tronçons de 10 km, coupés par un dégradé --- */
   function preparerTrait(R) {
     const n = R.c.length, merc = new Float64Array(n), blocs = [];
@@ -233,7 +248,7 @@
       const v = $('#vitesse'); v.classList.toggle('on', !combine && kmh >= 0); if (combine || kmh < 0) return;
       $('#kmh span').textContent = kmh; $('#limite').textContent = limite > 0 ? limite : ''; v.classList.toggle('trop', limite > 0 && kmh > limite + 2);
     },
-    variantes(l) { variantes = l && l.length ? l : null; if (!S) { placerReperes(variantes ? variantes[0].arrets : []); vue = 'suivi'; donnees(); recadrer(); } },
+    variantes(l) { variantes = l && l.length ? l : null; if (!S) { placerReperes(variantes ? variantes[0].arrets : []); placerDurees(); vue = 'suivi'; donnees(); recadrer(); } },
     bornes(l) { bornes = l || []; donnees(); if (!S) { vue = 'suivi'; recadrer(); } },
     semis(l) { semis = l || []; donnees(); },                // bornes du fond de carte : le cadrage ne bouge pas
     // info trafic : entités de trafic.json, properties.on ajouté par l'application ; t = travaux durables affichés
@@ -242,7 +257,7 @@
       const a = $('#alerte'); a.classList.toggle('on', !combine && !!texte); if (combine || !texte) return;
       a.style.setProperty('--c', TF.COL[k] || '#7d8487'); a.querySelector('.i').style.backgroundImage = `url(${imageTrafic(k)})`; a.querySelector('.t').textContent = texte;
     },
-    fin() { S = null; trait = null; variantes = null; placerReperes([]); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
+    fin() { S = null; trait = null; variantes = null; placerReperes([]); placerDurees(); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
     vue(v) { vue = v; libre = 0; if (S && v === 'trajet') recadrer(); },
     zoom(d) { if (S && vue === 'suivi') zoomPlus = Math.max(-3, Math.min(3, zoomPlus + d)); else { if (S) toucher(); else vue = 'libre'; map.easeTo({ zoom: map.getZoom() + d, duration: 250 }); } },
     glisser(dx, dy) { if (S) toucher(); else vue = 'libre'; const k = devicePixelRatio || 1; map.panBy([dx / k, dy / k], { duration: 0 }); },

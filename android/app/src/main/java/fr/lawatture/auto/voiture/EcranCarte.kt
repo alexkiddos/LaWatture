@@ -119,7 +119,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         if (traceEnvoye != null) { traceEnvoye = null; js("LW.fin()") }
         if (combine) return
         js("LW.bornes(${bornes(Moteur.bornesAffichees)})")
-        js("LW.variantes(${JSONArray(Moteur.variantes.mapIndexed { i, v -> JSONObject().put("c", coords(v.chemin.coords)).put("choisi", i == Moteur.choisie).put("arrets", arrets(Moteur.arretsApercu)) })})")
+        js("LW.variantes(${JSONArray(Moteur.variantes.mapIndexed { i, v -> JSONObject().put("c", coords(v.chemin.coords)).put("choisi", i == Moteur.choisie).put("min", Phrases.rond(v.chemin.temps / 60000)).put("arrets", arrets(Moteur.arretsApercu)) })})")
     }
     private fun coords(l: List<fr.lawatture.auto.coeur.LL>) = JSONArray(l.map { JSONArray(listOf(it.lon, it.lat)) })
     private fun arrets(l: List<fr.lawatture.auto.coeur.Arret>) = JSONArray(l.map { JSONObject().put("name", it.nom).put("lon", it.lon).put("lat", it.lat).put("ci", it.ci.takeIf { i -> i >= 0 } ?: JSONObject.NULL).put("final", it.final).put("recharge", it.recharge) })
