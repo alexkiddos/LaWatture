@@ -12,10 +12,12 @@ On part de content.xml, puis on rejoue dans l'ordre les mises à jour plus réce
 remplace la précédente de même id ; fin de vie ou annulation = retirée).
 
 Fichier produit dans --out :
+  trafic_routes.json  tracés déjà demandés à GraphHopper (cache entre deux passages)
   trafic.json  { t: date de génération, src: [{ id, pub }], n, f: FeatureCollection }
-               Une entité par enregistrement de situation : Point, ou LineString de « from » à « to »
-               (deux points du flux : segment droit, pas le tracé exact de la route).
-               Propriétés : k (catégorie), ty (type DATEX), r (route), d (description du gestionnaire, non modifiée),
+               Une entité par situation (enregistrement le plus important ; les autres résumés dans x) : Point, ou
+               LineString de « from » à « to », suivant la route grâce au GraphHopper de LaWatture quand c'est possible.
+               Propriétés : k (catégorie), ty (type DATEX), x (types des autres enregistrements), r (route),
+               d (description du gestionnaire, non modifiée),
                l (localisation en clair), deb / fin (validité), maj (dernière version), q (longueur de bouchon, m),
                v (vitesse limite temporaire), sev (gravité), src (service producteur).
 
@@ -206,50 +208,133 @@ def category(ty, rec):
     return CAT.get(ty, "restriction")
 
 
+RANK = {"accident": 6, "fermeture": 5, "bouchon": 4, "obstacle": 3, "meteo": 2, "travaux": 1, "restriction": 0}
+
+
+def record(rec):
+    """Un enregistrement en cours -> dict, ou None (suspendu, pas commencé, échu, sans position)."""
+    if (text(rec, "validityStatus") or "") == "suspended":
+        return None
+    deb = when(text(rec, "overallStartTime"))
+    fin = when(text(rec, "overallEndTime"))
+    if deb and deb > NOW + timedelta(minutes=5):    # prévu, pas encore commencé
+        return None
+    if fin and fin < NOW:
+        return None
+    geom = geometry(rec)
+    if not geom:
+        return None
+    ty = (rec.get(XSI) or "").split(":")[-1]
+    sub = next((c.text for c in rec if local(c.tag).endswith("Type") and c.text and local(c.tag) != "probabilityOfOccurrence"), None)
+    q, v = text(rec, "queueLength"), text(rec, "temporarySpeedLimit")
+    return {"k": category(ty, rec), "ty": f"{ty}/{sub}" if sub else ty, "geom": geom,
+            "r": road(text(rec, "roadNumber")), "d": comments(rec, "description"), "l": comments(rec, "locationDescriptor"),
+            "deb": deb, "fin": fin, "maj": text(rec, "situationRecordVersionTime"),
+            "src": text(rec, "sourceIdentification"), "q": int(float(q)) if q else None, "v": int(float(v)) if v else None}
+
+
 def features(sits, src):
+    """Une entité par situation : catégorie et position de son enregistrement le plus important, les autres
+    enregistrements (limitation de vitesse, interdiction de doubler, voies fermées…) résumés dans « x »."""
     out = []
     for sid, sit in sits.items():
-        sev = text(sit, "overallSeverity")
-        for rec in kids(sit, "situationRecord"):
-            if (text(rec, "validityStatus") or "") == "suspended":
-                continue
-            deb = when(text(rec, "overallStartTime"))
-            fin = when(text(rec, "overallEndTime"))
-            if deb and deb > NOW + timedelta(minutes=5):    # prévu, pas encore commencé
-                continue
-            if fin and fin < NOW:
-                continue
-            geom = geometry(rec)
-            if not geom:
-                continue
-            ty = (rec.get(XSI) or "").split(":")[-1]
-            sub = next((c.text for c in rec if local(c.tag).endswith("Type") and c.text and local(c.tag) != "probabilityOfOccurrence"), None)
-            p = {
-                "id": rec.get("id") or sid,
-                "k": category(ty, rec),
-                "ty": f"{ty}/{sub}" if sub else ty,
-                "r": road(text(rec, "roadNumber")),
-                "d": "\n".join(comments(rec, "description")),
-                "l": " · ".join(comments(rec, "locationDescriptor")[:2]),
-                "deb": deb.isoformat() if deb else None,
-                "fin": fin.isoformat() if fin else None,
-                "maj": text(rec, "situationRecordVersionTime"),
-                "sev": sev,
-                "src": text(rec, "sourceIdentification") or src,
-            }
-            q, v = text(rec, "queueLength"), text(rec, "temporarySpeedLimit")
-            if q:
-                p["q"] = int(float(q))
-            if v:
-                p["v"] = int(float(v))
-            out.append({"type": "Feature", "geometry": geom, "properties": {k: x for k, x in p.items() if x not in (None, "")}})
+        items = [r for r in (record(x) for x in kids(sit, "situationRecord")) if r]
+        if not items:
+            continue
+        items.sort(key=lambda r: -RANK.get(r["k"], 0))
+        main = items[0]
+        geom = main["geom"]
+        if geom["type"] == "Point":     # une section décrite par un autre enregistrement donne un meilleur tracé
+            geom = next((r["geom"] for r in items if r["geom"]["type"] == "LineString"), geom)
+        uniq = lambda xs: list(dict.fromkeys(x for x in xs if x))
+        debs = [r["deb"] for r in items if r["deb"]]
+        fins = [r["fin"] for r in items]
+        p = {
+            "id": sid,
+            "k": main["k"],
+            "ty": main["ty"],
+            "x": uniq(r["ty"] for r in items[1:] if r["ty"] != main["ty"]),
+            "r": next((r["r"] for r in items if r["r"]), None),
+            "d": "\n".join(uniq(d for r in items for d in r["d"])),
+            "l": " · ".join(uniq(main["l"])[:2]),
+            "deb": min(debs).isoformat() if debs else None,
+            "fin": max(fins).isoformat() if fins and all(fins) else None,
+            "maj": max((r["maj"] for r in items if r["maj"]), default=None),
+            "sev": text(sit, "overallSeverity"),
+            "src": main["src"] or src,
+            "q": max((r["q"] for r in items if r["q"]), default=None),
+            "v": min((r["v"] for r in items if r["v"]), default=None),
+        }
+        out.append({"type": "Feature", "geometry": geom, "properties": {k: x for k, x in p.items() if x not in (None, "", [])}})
     return out
+
+
+# ------------------------------------------------------------ tracé routier ---
+# Une section DATEX n'a que ses deux extrémités. On demande le chemin au GraphHopper de LaWatture pour suivre la
+# route ; dans les deux sens (chaussées séparées : un sens peut faire un grand détour), le plus court est gardé
+# s'il reste proche de la distance à vol d'oiseau, sinon on garde le segment droit. Résultats gardés d'un passage
+# à l'autre dans trafic_routes.json (seules les sections encore présentes y restent).
+GH = "https://api.lawatture.fr/route"
+MAX_NEW_ROUTES = 120
+
+
+def crow(a, b):
+    import math
+    k = math.cos(math.radians((a[1] + b[1]) / 2))
+    return math.hypot((a[0] - b[0]) * k, a[1] - b[1]) * 111_195
+
+
+def gh_path(a, b):
+    body = json.dumps({"points": [a, b], "profile": "car", "points_encoded": False, "instructions": False,
+                       "elevation": False}).encode()
+    req = urllib.request.Request(GH, data=body, headers={**UA, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        p = json.load(r)["paths"][0]
+    return p["distance"], [[round(x, 5), round(y, 5)] for x, y in p["points"]["coordinates"]]
+
+
+def snap(feats, out_dir):
+    path = os.path.join(out_dir, "trafic_routes.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            cache = json.load(fh)
+    except (OSError, ValueError):
+        cache = {}
+    keep, new, ok = {}, 0, 0
+    for f in feats:
+        g = f["geometry"]
+        if g["type"] != "LineString" or len(g["coordinates"]) != 2:
+            continue
+        a, b = g["coordinates"]
+        key = f"{a[0]},{a[1]},{b[0]},{b[1]}"
+        if key not in cache and new < MAX_NEW_ROUTES:
+            new += 1
+            d0, best = crow(a, b), None
+            for x, y in ((a, b), (b, a)):
+                try:
+                    d, pts = gh_path(x, y)
+                except Exception as e:
+                    log(f"  tracé {f['properties']['id']} : {e}")
+                    continue
+                if best is None or d < best[0]:
+                    best = (d, pts if (x, y) == (a, b) else pts[::-1])
+            # chemin trop long devant le vol d'oiseau : extrémités mal placées, on garde le segment droit
+            cache[key] = best[1] if best and best[0] <= 1.6 * d0 + 500 else None
+        if key in cache:
+            keep[key] = cache[key]
+            if cache[key]:
+                g["coordinates"] = cache[key]
+                ok += 1
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(keep, fh, separators=(",", ":"))
+    log(f"tracés : {ok} sections le long de la route, {new} nouvelles demandes")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--file", action="append", help="fichier(s) DATEX local(aux), dans l'ordre (tests)")
+    ap.add_argument("--no-snap", action="store_true", help="segments droits, sans demander les tracés à GraphHopper")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
@@ -281,6 +366,8 @@ def main():
             src_info.append({"id": src, "pub": pub.isoformat() if pub else None})
         if not src_info:
             raise SystemExit("Aucune source Bison Futé joignable : trafic.json inchangé")
+        if not a.no_snap:
+            snap(feats, a.out)
 
     doc = {"t": NOW.isoformat(timespec="seconds"), "src": src_info, "n": len(feats),
            "lic": "Licence Ouverte 2.0 — Bison Futé / DIR",

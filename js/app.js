@@ -613,7 +613,7 @@
 
   // gris « none » : pas de statut ; vert « free » : au moins un point libre ; rouge « busy » : aucun libre
   // « Affichage en conduite » (Options du trajet) : limite de vitesse, vitesse GPS, disponibilité des bornes, prix des péages, info trafic
-  const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true, trafic: true }, store.get('drv', {}));
+  const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true, trafic: true, travaux: false }, store.get('drv', {}));
   const drvApply = () => { document.body.classList.toggle('no-lim', !drv.lim); document.body.classList.toggle('no-gps', !drv.gps);
     $$('#drvOpts [data-d]').forEach(b => { b.classList.toggle('on', drv[b.dataset.d]); b.setAttribute('aria-checked', drv[b.dataset.d]); }); };
   function avail(s) { if (!drv.avail) return 'none'; const x = status[s.id]; return !x || !x[1] ? 'none' : x[0] > 0 ? 'free' : 'busy'; }
@@ -1237,7 +1237,7 @@
   $('#soc').addEventListener('input', e => { plan.soc = +e.target.value; renderOpts(); });
   drvApply();
   $('#drvOpts').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return;
-    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); if (b.dataset.d === 'trafic') { traficVis(); loadTrafic(); } });
+    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); if (b.dataset.d === 'trafic' || b.dataset.d === 'travaux') { traficVis(); loadTrafic(); } });
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
     plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderOpts(); });
   $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); sideSheet === 'options' ? closeSide() : closeAll(); toast('Options enregistrées');
@@ -2076,51 +2076,156 @@
 
   // ---------- Info trafic (Bison Futé, routes nationales non concédées) ----------
   // trafic.json est construit par outils/trafic_build.py (workflow irve.yml) à côté des fichiers de bornes, depuis les
-  // flux DATEX II ouverts des DIR (Licence Ouverte 2.0). Bouchons, accidents, fermetures, travaux, obstacles, météo.
-  // Ne couvre ni les autoroutes concédées (APRR, Vinci, Sanef…) ni les voiries des villes et départements.
-  // Masquable dans Options du trajet → Affichage en conduite (drv.trafic).
-  const TRAFIC_EVERY = 5 * 60 * 1000;
-  const TRAFIC_COL = { bouchon: '#e5322d', accident: '#b3121b', fermeture: '#3a0d0d', travaux: '#f08c00', obstacle: '#f2b705', meteo: '#3b82f6', restriction: '#8a8f92' };
+  // flux DATEX II ouverts des DIR (Licence Ouverte 2.0) : une entité par situation, tracé le long de la route quand
+  // GraphHopper a su le retrouver. Ne couvre ni les autoroutes concédées ni les voiries des villes et départements.
+  // Affichage façon panneaux routiers (pour ne pas confondre avec les ronds des bornes) :
+  //   « en cours » (bouchon, accident, obstacle, météo, fermeture de moins de 48 h) : toujours affiché si drv.trafic ;
+  //   « durable » (travaux, restrictions de voies ou de vitesse, fermetures longues) : seulement si drv.travaux,
+  //   sauf les fermetures longues (cols fermés l'hiver…), grisées et visibles à partir du zoom 9.
+  //   Zoom < 8 : bouchons, accidents et fermetures en cours seulement.
+  const TRAFIC_EVERY = 5 * 60 * 1000, LIVE_H = 48;
+  const TRAFIC_COL = { bouchon: '#e5322d', accident: '#c8102e', fermeture: '#8b1a1a', travaux: '#f08c00', obstacle: '#e5322d', meteo: '#2f7de1', restriction: '#7d8487' };
   const TRAFIC_TXT = { bouchon: 'Bouchon', accident: 'Accident', fermeture: 'Route fermée', travaux: 'Travaux', obstacle: 'Obstacle', meteo: 'Conditions météo', restriction: 'Restriction' };
-  // ordre d'affichage : le plus important dessiné au-dessus
   const TRAFIC_RANK = { accident: 6, fermeture: 5, bouchon: 4, obstacle: 3, meteo: 2, travaux: 1, restriction: 0 };
+  // sous-types DATEX les plus courants, pour la bulle (les autres ne sont pas listés)
+  const TRAFIC_SUB = {
+    queuingTraffic: 'File d\'attente', stationaryTraffic: 'Trafic à l\'arrêt', slowTraffic: 'Trafic ralenti', heavyTraffic: 'Trafic dense',
+    laneClosures: 'Voie(s) fermée(s)', narrowLanes: 'Voies rétrécies', singleAlternateLineTraffic: 'Circulation alternée',
+    roadClosed: 'Route fermée', carriagewayClosures: 'Chaussée fermée', closedPermanentlyForTheWinter: 'Fermée pour l\'hiver',
+    noOvertaking: 'Interdiction de dépasser', doNotUseExit: 'Sortie fermée', doNotUseEntry: 'Entrée fermée', doNotUseSpecifiedLanesOrCarriageways: 'Voies à ne pas emprunter',
+    weightRestrictionInOperation: 'Limitation de tonnage', contraflow: 'Basculement de chaussée', useOfHardShoulderAllowed: 'Bande d\'arrêt d\'urgence ouverte',
+    roadworks: 'Travaux', repairWork: 'Réparations', maintenanceWork: 'Entretien', constructionWork: 'Chantier', roadMarkingWork: 'Marquage au sol',
+    rockfalls: 'Chute de pierres', subsidence: 'Affaissement', flooding: 'Inondation', fallenTrees: 'Arbres tombés', landslips: 'Glissement de terrain',
+    snowOnTheRoad: 'Neige sur la chaussée', ice: 'Verglas', blackIce: 'Verglas', fog: 'Brouillard', strongWinds: 'Vent fort',
+    brokenDownVehicle: 'Véhicule en panne', vehicleOnFire: 'Véhicule en feu', abandonedVehicle: 'Véhicule abandonné', objectOnTheRoad: 'Objet sur la chaussée',
+    animalsOnTheRoad: 'Animaux sur la chaussée', peopleOnRoadway: 'Piétons sur la chaussée', serviceAreaClosed: 'Aire de service fermée',
+    demonstration: 'Manifestation', march: 'Défilé', goSlowOperation: 'Opération escargot', blockade: 'Blocage',
+  };
+  const subTxt = ty => TRAFIC_SUB[String(ty || '').split('/')[1]] || '';
   let traficData = { type: 'FeatureCollection', features: [] }, traficAt = null, traficPop = null;
-  const traficColor = ['match', ['get', 'k'], ...Object.entries(TRAFIC_COL).flat(), '#8a8f92'];
+
+  // ----- pictogrammes (dessinés une fois, deux fois la taille affichée) -----
+  function trCanvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; }
+  function trTriangle(g, s, fill, border) {     // panneau de danger : triangle pointe en haut, bord rouge
+    g.beginPath(); g.moveTo(s / 2, 3); g.lineTo(s - 3, s - 6); g.lineTo(3, s - 6); g.closePath();
+    g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#ffffff'; g.stroke();   // liseré blanc pour détacher du fond
+    g.fillStyle = fill; g.fill(); g.lineWidth = 4.5; g.strokeStyle = border; g.stroke();
+  }
+  function trCar(g, x, y, w) {                   // voiture de profil, x/y = coin bas gauche
+    const h = w * .42;
+    g.beginPath(); g.moveTo(x, y - h * .35); g.lineTo(x + w * .2, y - h * .45); g.lineTo(x + w * .32, y - h); g.lineTo(x + w * .72, y - h);
+    g.lineTo(x + w * .86, y - h * .45); g.lineTo(x + w, y - h * .35); g.lineTo(x + w, y - h * .05); g.lineTo(x, y - h * .05); g.closePath(); g.fill();
+    g.beginPath(); g.arc(x + w * .24, y, w * .1, 0, 7); g.arc(x + w * .76, y, w * .1, 0, 7); g.fill();
+  }
+  function trafficIcon(k, v) {
+    const s = 56, [, g] = trCanvas(s), ink = '#1c1c1c';
+    g.fillStyle = ink; g.strokeStyle = ink; g.lineCap = 'round';
+    if (k === 'fermeture' || k === 'fermeture-off') {      // sens interdit (rouge) ; fermeture longue : grisée
+      g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 3, 0, 7); g.fillStyle = '#ffffff'; g.fill();
+      g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 5, 0, 7); g.fillStyle = k === 'fermeture' ? '#d0021b' : '#8a8f92'; g.fill();
+      g.fillStyle = '#ffffff'; g.fillRect(s * .22, s * .43, s * .56, s * .14);
+      return g.getImageData(0, 0, s, s);
+    }
+    if (k === 'restriction') {                    // panneau rond de prescription : vitesse limite, sinon « ! »
+      g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 3, 0, 7); g.fillStyle = '#ffffff'; g.fill();
+      g.lineWidth = 6; g.strokeStyle = '#d0021b'; g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 7, 0, 7); g.stroke();
+      g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `700 ${v >= 100 ? 17 : 21}px Inter, sans-serif`; g.fillText(v ? String(v) : '!', s / 2, s / 2 + 1);
+      return g.getImageData(0, 0, s, s);
+    }
+    // panneaux de danger ; travaux : fond jaune (signalisation temporaire)
+    trTriangle(g, s, k === 'travaux' ? '#ffcc00' : '#ffffff', '#d0021b');
+    g.fillStyle = ink; g.strokeStyle = ink;
+    const cx = s / 2, by = s - 15;
+    if (k === 'bouchon') { trCar(g, cx - 13, by - 9, 15); trCar(g, cx - 2, by - 1, 15); }
+    else if (k === 'accident') {                  // deux voitures qui se heurtent
+      g.save(); g.translate(cx - 4, by - 3); g.rotate(-.35); trCar(g, -12, 0, 13); g.restore();
+      g.save(); g.translate(cx + 4, by - 3); g.rotate(.35); g.scale(-1, 1); trCar(g, -12, 0, 13); g.restore();
+    } else if (k === 'travaux') {                 // ouvrier à la pelle
+      g.beginPath(); g.arc(cx - 2, by - 17, 3.2, 0, 7); g.fill();
+      g.lineWidth = 3.4; g.beginPath(); g.moveTo(cx - 3, by - 13); g.lineTo(cx - 6, by - 4); g.lineTo(cx - 10, by + 2);
+      g.moveTo(cx - 6, by - 4); g.lineTo(cx - 2, by + 2); g.moveTo(cx - 4, by - 11); g.lineTo(cx + 6, by - 4); g.stroke();
+      g.lineWidth = 2.2; g.beginPath(); g.moveTo(cx + 2, by - 9); g.lineTo(cx + 8, by + 1); g.stroke();
+      g.beginPath(); g.moveTo(cx + 3, by + 2); g.lineTo(cx + 12, by + 2); g.lineTo(cx + 9, by - 2); g.closePath(); g.fill();
+    } else if (k === 'meteo') {                   // flocon
+      g.lineWidth = 2.6;
+      for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(cx - 9 * Math.cos(a), by - 7 - 9 * Math.sin(a)); g.lineTo(cx + 9 * Math.cos(a), by - 7 + 9 * Math.sin(a)); g.stroke(); }
+    } else {                                      // obstacle et autres dangers : « ! »
+      g.fillRect(cx - 2.6, by - 19, 5.2, 13); g.beginPath(); g.arc(cx, by - 1.5, 3, 0, 7); g.fill();
+    }
+    return g.getImageData(0, 0, s, s);
+  }
+  const TR_SPEEDS = [30, 50, 70, 80, 90, 110];
+  const trImg = p => p.k === 'restriction' && TR_SPEEDS.includes(p.v) ? `tr-restriction-${p.v}` : p.k === 'fermeture' && !p.lv ? 'tr-fermeture-off' : `tr-${p.k}`;
+  function addTrafficImages() {
+    const add = (id, img) => { if (map.hasImage(id)) map.removeImage(id); map.addImage(id, img, { pixelRatio: 2 }); };
+    for (const k of Object.keys(TRAFIC_COL)) add(`tr-${k}`, trafficIcon(k));
+    add('tr-fermeture-off', trafficIcon('fermeture-off'));
+    for (const v of TR_SPEEDS) add(`tr-restriction-${v}`, trafficIcon('restriction', v));
+  }
+
+  // ----- calques -----
+  const traficColor = ['match', ['get', 'k'], ...Object.entries(TRAFIC_COL).flat(), '#7d8487'];
+  // qui est affiché : en cours toujours ; durable si drv.travaux ; fermetures longues grisées dès le zoom 9 ;
+  // en dessous du zoom 8, seulement bouchons, accidents et fermetures en cours
+  function traficFilter(geom) {
+    const live = ['==', ['get', 'lv'], 1];
+    const shown = ['any', live, drv.travaux, ['all', ['==', ['get', 'k'], 'fermeture'], ['>=', ['zoom'], 9]]];
+    const far = ['any', ['>=', ['zoom'], 8], ['all', live, ['in', ['get', 'k'], ['literal', ['bouchon', 'accident', 'fermeture']]]]];
+    return ['all', ['==', ['geometry-type'], geom], shown, far];
+  }
   function traficVis() {
     const v = drv.trafic ? 'visible' : 'none';
-    for (const id of ['trafic-line', 'trafic-pt']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
+    for (const id of ['trafic-casing', 'trafic-line', 'trafic-pt']) if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'visibility', v);
+      map.setFilter(id, traficFilter(id === 'trafic-pt' ? 'Point' : 'LineString'));
+    }
     if (!drv.trafic && traficPop) traficPop.remove();
   }
   map.on('style.load', () => {
+    const night = mode() === 'night';
+    addTrafficImages();
     if (!map.getSource('trafic')) map.addSource('trafic', { type: 'geojson', data: traficData });
     const before = map.getLayer(CH_LAYERS[0]) ? CH_LAYERS[0] : undefined;      // sous les bornes et le tracé
-    if (!map.getLayer('trafic-line')) map.addLayer({ id: 'trafic-line', type: 'line', source: 'trafic', minzoom: 7,
-      filter: ['==', ['geometry-type'], 'LineString'],
+    const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 7, a, 14, b];
+    // la route elle-même est soulignée (liseré + couleur), comme l'état du trafic des applis de navigation
+    if (!map.getLayer('trafic-casing')) map.addLayer({ id: 'trafic-casing', type: 'line', source: 'trafic', minzoom: 7,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': traficColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3, 14, 7], 'line-opacity': .85 } }, before);
-    // un rond par événement (au milieu des segments) : important dès le zoom 5, le reste à partir du zoom 8
-    if (!map.getLayer('trafic-pt')) map.addLayer({ id: 'trafic-pt', type: 'circle', source: 'trafic',
-      filter: ['all', ['==', ['geometry-type'], 'Point'], ['any', ['>=', ['get', 'rk'], 3], ['>=', ['zoom'], 8]]],
-      layout: { 'circle-sort-key': ['get', 'rk'] },
-      paint: { 'circle-color': traficColor, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 3.5, 10, 6, 14, 8],
-        'circle-stroke-color': mode() === 'night' ? '#1d1f1f' : '#ffffff', 'circle-stroke-width': 1.5 } }, before);
+      paint: { 'line-color': night ? '#1d1f1f' : '#ffffff', 'line-width': w(5, 11), 'line-opacity': .9 } }, before);
+    if (!map.getLayer('trafic-line')) map.addLayer({ id: 'trafic-line', type: 'line', source: 'trafic', minzoom: 7,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': traficColor, 'line-width': w(3, 7), 'line-opacity': ['case', ['==', ['get', 'lv'], 1], .95, .6],
+        'line-dasharray': ['case', ['==', ['get', 'k'], 'fermeture'], ['literal', [1.2, 1]], ['literal', [1, 0]]] } }, before);
+    if (!map.getLayer('trafic-pt')) map.addLayer({ id: 'trafic-pt', type: 'symbol', source: 'trafic',
+      layout: { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rk'],      // le plus important dessiné au-dessus
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['==', ['get', 'lv'], 1], .75, .6], 12, ['case', ['==', ['get', 'lv'], 1], 1.05, .85]] } }, before);
     traficVis();
   });
+  // point au milieu d'une ligne (en longueur), pour y poser le panneau
+  function midAlong(c) {
+    const d = [0]; for (let i = 1; i < c.length; i++) d.push(d[i - 1] + Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]));
+    const h = d[d.length - 1] / 2; let i = 1; while (i < c.length - 1 && d[i] < h) i++;
+    const t = d[i] > d[i - 1] ? (h - d[i - 1]) / (d[i] - d[i - 1]) : 0;
+    return [c[i - 1][0] + t * (c[i][0] - c[i - 1][0]), c[i - 1][1] + t * (c[i][1] - c[i - 1][1])];
+  }
   async function loadTrafic() {
     if (!drv.trafic) return;
     try {
       const j = await getJSON('trafic.json');
       if (j.t === traficAt) return;
       traficAt = j.t;
-      const feats = [];
+      const now = Date.now(), feats = [];
       for (const f of j.f?.features || []) {
-        const p = { ...f.properties, rk: TRAFIC_RANK[f.properties.k] ?? 0 };
-        feats.push({ ...f, properties: p });
+        const p0 = f.properties, k = p0.k;
+        const recent = p0.deb && now - new Date(p0.deb) < LIVE_H * 3600e3;
+        const lv = ['bouchon', 'accident', 'obstacle', 'meteo'].includes(k) || (k === 'fermeture' && recent) ? 1 : 0;
+        const p = { ...p0, lv, rk: (TRAFIC_RANK[k] ?? 0) + lv * 10 };
+        p.img = trImg(p);
         const c = f.geometry?.coordinates;
-        if (f.geometry?.type === 'LineString' && c?.length >= 2) {       // rond au milieu du segment
-          const a = c[0], b = c[c.length - 1];
-          feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }, properties: p });
-        }
+        if (f.geometry?.type === 'LineString' && c?.length >= 2) {
+          feats.push({ ...f, properties: p });
+          feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: midAlong(c) }, properties: p });
+        } else if (f.geometry?.type === 'Point') feats.push({ ...f, properties: p });
       }
       traficData = { type: 'FeatureCollection', features: feats };
       map.getSource('trafic')?.setData(traficData);
@@ -2129,16 +2234,21 @@
     } catch { /* trafic.json absent (données pas encore construites) ou réseau : on garde le dernier état */ }
   }
   const fmtT = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  const fmtQ = q => q >= 1000 ? (q / 1000).toFixed(1).replace('.', ',') + ' km' : q + ' m';
   map.on('click', 'trafic-pt', e => {
     e.preventDefault();
     const p = e.features[0].properties;
+    let x = []; try { x = JSON.parse(p.x || '[]'); } catch {}
+    const sub = subTxt(p.ty), title = TRAFIC_TXT[p.k] || 'Événement';
+    const extra = [...new Set(x.map(t => t.startsWith('SpeedManagement') && p.v ? `Vitesse limitée à ${p.v} km/h` : subTxt(t)).filter(Boolean))].filter(t => t !== sub && t !== title);
     const lines = [
-      `<b style="color:${TRAFIC_COL[p.k] || '#8a8f92'}">${esc(TRAFIC_TXT[p.k] || 'Événement')}</b>${p.r ? ` · ${esc(p.r)}` : ''}`,
-      p.q ? `File de ${p.q >= 1000 ? (p.q / 1000).toFixed(1).replace('.', ',') + ' km' : p.q + ' m'}` : '',
-      p.v ? `Vitesse limitée à ${p.v} km/h` : '',
+      `<b style="color:${TRAFIC_COL[p.k] || '#7d8487'}">${esc(title)}</b>${p.r ? ` · ${esc(p.r)}` : ''}${sub && sub !== title ? `<br>${esc(sub)}` : ''}`,
+      p.q ? `File de ${fmtQ(p.q)}` : '',
+      p.v && !extra.some(t => t.startsWith('Vitesse')) ? `Vitesse limitée à ${p.v} km/h` : '',
+      extra.length ? esc(extra.join(' · ')) : '',
       p.d ? esc(p.d).replace(/\n/g, '<br>') : '',
       p.l ? `<small>${esc(p.l)}</small>` : '',
-      p.fin ? `<small>Jusqu'au ${esc(fmtT(p.fin))}</small>` : '',
+      p.fin ? `<small>Jusqu'au ${esc(fmtT(p.fin))}</small>` : p.deb && !p.lv ? `<small>Depuis le ${esc(fmtT(p.deb))}</small>` : '',
       `<small>Information fournie par ${esc(p.src || 'Bison Futé')}${p.maj ? `, mise à jour ${esc(fmtT(p.maj))}` : ''}</small>`,
     ].filter(Boolean);
     if (traficPop) traficPop.remove();

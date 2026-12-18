@@ -149,12 +149,19 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   (état complet) puis les mises à jour `NNNNNN.xml` publiées depuis (environ une par minute). Situations terminées,
   annulées, pas encore commencées ou échues écartées. Produit `trafic.json` (GeoJSON) sur la branche `data`, lancé
   dans la boucle de `irve.yml` (toutes les 10 min ; un échec ne bloque pas les bornes).
-- Catégories : bouchon, accident, route fermée, travaux, obstacle, météo, restriction (voies, vitesse, sorties…).
-  Les événements sur une section sont un segment droit entre ses deux extrémités (pas le tracé exact de la route).
-- Appli : ronds colorés (bouchons, accidents, fermetures, obstacles dès le zoom 5, le reste à partir du zoom 8),
-  segments à partir du zoom 7, bulle au toucher (description du gestionnaire telle quelle, source et heure de mise à
-  jour, comme le demande la licence). Relu toutes les 5 min. Interrupteur « Info trafic » dans Options du trajet →
-  Affichage en conduite (`drv.trafic`).
+- Une entité par situation : catégorie de son enregistrement le plus important (accident > fermeture > bouchon >
+  obstacle > météo > travaux > restriction), les autres (limitation de vitesse, voies fermées…) listés dans la bulle.
+- Sections : tracé demandé au GraphHopper de LaWatture entre les deux extrémités, dans les deux sens (chaussées
+  séparées), le plus court gardé s'il reste proche du vol d'oiseau ; sinon segment droit. Cache `trafic_routes.json`
+  (≤ 120 nouvelles demandes par passage).
+- Appli : panneaux routiers dessinés en canvas (triangle de danger : bouchon, accident, obstacle, météo ; triangle jaune :
+  travaux ; sens interdit : fermeture ; rond de prescription : vitesse limitée ou restriction), route soulignée de la
+  couleur de l'événement (pointillés pour une fermeture). **En cours** (bouchon, accident, obstacle, météo, fermeture
+  de moins de 48 h) toujours affiché ; **durable** (travaux, restrictions) seulement avec « Travaux et restrictions
+  durables » (`drv.travaux`, désactivé par défaut) ; fermetures longues (cols l'hiver) grisées, dès le zoom 9.
+  Sous le zoom 8 : bouchons, accidents et fermetures en cours seulement. Bulle au toucher : description du gestionnaire
+  telle quelle, source et heure de mise à jour (licence). Relu toutes les 5 min. Interrupteur « Info trafic » dans
+  Options du trajet → Affichage en conduite (`drv.trafic`).
 - **Non couvert** : autoroutes concédées (APRR, Vinci, Sanef… : flux « Action b » sur inscription par courriel à
   diffusion-numerique@info-routiere.gouv.fr et licence propre), voiries des villes et des départements (sauf CD22).
   Flux urbains ouverts repérés pour plus tard : Rennes (état du trafic toutes les 3 min, ODbL), Nantes (fluidité
