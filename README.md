@@ -140,7 +140,7 @@ workflow + 5 min de cache GitHub.
 Les tâches planifiées GitHub sont suspendues après 60 jours sans activité sur le dépôt :
 les relancer depuis l'onglet *Actions* si besoin.
 
-## Info trafic (Bison Futé) — en test
+## Info trafic (Bison Futé)
 
 Source : [Évènements routiers - Réseau routier non concédé](https://www.data.gouv.fr/datasets/62558686864eeafd3af07eac)
 (Directions interdépartementales des routes, publié par Bison Futé en DATEX II, Licence Ouverte 2.0, sans inscription).
@@ -181,9 +181,6 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   diffusion-numerique@info-routiere.gouv.fr et licence propre), voiries des villes et des départements (sauf CD22).
   Flux urbains ouverts repérés pour plus tard : Rennes (état du trafic toutes les 3 min, ODbL), Nantes (fluidité
   des axes, ODbL) ; Bordeaux demande une clé ; Paris ne publie que des comptages horaires de la veille.
-- Test de la branche : `.github/workflows/trafic-test.yml` copie `data` + `trafic.json` sur `data-test-trafic`, puis
-  `https://raw.githack.com/alexkiddos/LaWatture/trafic-bison-fute/index.html?data=https://raw.githubusercontent.com/alexkiddos/LaWatture/data-test-trafic/`
-  (workflow à supprimer avant la fusion).
 
 ## Itinéraire (aperçu, étapes, points de passage)
 
