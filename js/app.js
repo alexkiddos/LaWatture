@@ -2125,7 +2125,7 @@
       traficData = { type: 'FeatureCollection', features: feats };
       map.getSource('trafic')?.setData(traficData);
       const el = $('#traficAge');
-      if (el) el.textContent = `Info trafic : ${j.n} événements, mise à jour ${ago(new Date(j.t) / 60000)}`;
+      if (el) el.textContent = `${j.n} événements en cours, mise à jour ${ago(new Date(j.t) / 60000)}`;
     } catch { /* trafic.json absent (données pas encore construites) ou réseau : on garde le dernier état */ }
   }
   const fmtT = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
