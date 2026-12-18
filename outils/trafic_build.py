@@ -13,6 +13,7 @@ remplace la précédente de même id ; fin de vie ou annulation = retirée).
 
 Fichier produit dans --out :
   trafic_routes.json  tracés déjà demandés à GraphHopper (cache entre deux passages)
+  trafic_cache.json.gz  dernier content.xml et mises à jour déjà lues de chaque source (cache entre deux passages)
   trafic.json  { t: date de génération, src: [{ id, pub }], n, f: FeatureCollection }
                Une entité par situation (enregistrement le plus important ; les autres résumés dans x) : Point, ou
                LineString de « from » à « to », suivant la route grâce au GraphHopper de LaWatture quand c'est possible.
@@ -35,6 +36,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -43,7 +45,6 @@ BASE = "https://tipi.bison-fute.gouv.fr/bison-fute-ouvert/publicationsDIR/Evenem
 # RRN : routes nationales et autoroutes non concédées (toutes les DIR) ; DIRIF : Île-de-France ; CD22 : Côtes-d'Armor
 SOURCES = ["RRN", "DIRIF", "CD22"]
 UA = {"User-Agent": "alexkiddos-lawatture-trafic/1.0 (+https://github.com/alexkiddos/LaWatture)"}
-MAX_DELTAS = 400          # mises à jour rejouées au plus par source (≈ 1 par minute)
 NOW = datetime.now(timezone.utc)
 XSI = "{http://www.w3.org/2001/XMLSchema-instance}type"
 
@@ -118,10 +119,13 @@ def parse(xml):
 
 
 def listing(src):
-    """Fichiers de mise à jour du dossier : [(numéro, nom)] triés."""
+    """Mises à jour du dossier : {numéro: heure de dépôt (UTC)} d'après la page d'index."""
+    from zoneinfo import ZoneInfo
     html = get(BASE + src + "/").decode("utf-8", "replace")
-    files = sorted({int(n) for n in re.findall(r'href="(\d+)\.xml"', html)})
-    return files
+    out = {}
+    for n, t in re.findall(r'href="(\d+)\.xml".*?(\d{4}-\d\d-\d\d \d\d:\d\d)', html):
+        out[int(n)] = datetime.strptime(t, "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo("Europe/Paris")).astimezone(timezone.utc)
+    return out
 
 
 def ended(sit):
@@ -132,31 +136,62 @@ def ended(sit):
     return False
 
 
-def load_source(src):
-    pub, sits = parse(get(BASE + src + "/content.xml", timeout=120))
-    nums = listing(src)[-MAX_DELTAS:]
-    replayed = 0
-    # on remonte depuis la fin jusqu'aux fichiers antérieurs à content.xml, puis on rejoue dans l'ordre
-    newer = []
-    for n in reversed(nums):
+# Le serveur de Bison Futé est partagé : on l'interroge avec retenue. content.xml n'est retéléchargé que s'il a changé
+# (If-Modified-Since), et seules les mises à jour pas encore vues sont demandées (au plus MAX_DELTAS par passage,
+# une pause entre deux). Ce qui a déjà été lu est gardé d'un passage à l'autre dans trafic_cache.json.gz.
+# Un refus (403, 429…) arrête les demandes à cette source pour ce passage.
+MAX_DELTAS = 25
+PAUSE = 0.5
+
+
+def get_cond(url, since=None):
+    h = dict(UA)
+    if since:
+        h["If-Modified-Since"] = since
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=120) as r:
+            return r.read(), r.headers.get("Last-Modified")
+    except urllib.error.HTTPError as e:
+        if e.code == 304:
+            return None, since
+        raise
+
+
+def load_source(src, st):
+    import time
+    s = st.setdefault(src, {})
+    body, lm = get_cond(BASE + src + "/content.xml", s.get("lm") if s.get("content") else None)
+    if body is not None:
+        s["content"], s["lm"] = body.decode("utf-8", "replace"), lm
+    pub, sits = parse(s["content"].encode("utf-8"))
+    seen = s.setdefault("deltas", {})          # numéro (texte) -> XML de la mise à jour
+    time.sleep(PAUSE)
+    files = listing(src)
+    since = (pub or NOW) - timedelta(minutes=2)
+    todo = sorted(n for n, t in files.items() if t >= since and str(n) not in seen)[-MAX_DELTAS:]
+    for n in todo:
+        time.sleep(PAUSE)
+        seen[str(n)] = get(f"{BASE}{src}/{n}.xml", timeout=30).decode("utf-8", "replace")
+    replayed, newest = 0, pub
+    for n in sorted(seen, key=int):
         try:
-            p, s = parse(get(f"{BASE}{src}/{n}.xml", timeout=30))
-        except Exception as e:      # fichier remplacé entre-temps, réponse tronquée… : on passe
-            log(f"  {src}/{n}.xml ignoré : {e}")
+            p, ss = parse(seen[n].encode("utf-8"))
+        except ET.ParseError:
+            del seen[n]
             continue
-        if pub and p and p <= pub:
-            break
-        newer.append((p, s))
-    for p, s in reversed(newer):
-        for sid, el in s.items():
+        if pub and p and p <= pub:              # déjà compris dans content.xml : oublié
+            del seen[n]
+            continue
+        for sid, el in ss.items():
             sits[sid] = el
             replayed += 1
-        if p and (not pub or p > pub):
-            pub = p
+        if p and (not newest or p > newest):
+            newest = p
     for sid in [k for k, el in sits.items() if ended(el)]:
         del sits[sid]
-    log(f"{src} : {len(sits)} situations, {replayed} mises à jour rejouées, publication {pub}")
-    return pub, sits
+    log(f"{src} : {len(sits)} situations, {len(todo)} mises à jour demandées, {replayed} rejouées, "
+        f"content.xml {'inchangé' if body is None else 'relu'}, publication {newest}")
+    return newest, sits
 
 
 # ---------------------------------------------------------------- conversion ---
@@ -387,10 +422,17 @@ def main():
         feats = features(sits, "local")
         src_info.append({"id": "local", "pub": pub.isoformat() if pub else None})
     else:
+        import gzip
+        cpath = os.path.join(a.out, "trafic_cache.json.gz")
+        try:
+            with gzip.open(cpath, "rt", encoding="utf-8") as fh:
+                state = json.load(fh)
+        except (OSError, ValueError):
+            state = {}
         seen = set()
         for src in SOURCES:
             try:
-                pub, sits = load_source(src)
+                pub, sits = load_source(src, state)
             except Exception as e:
                 log(f"::warning::{src} indisponible : {e}")
                 continue
@@ -400,8 +442,11 @@ def main():
                 seen.add(f["properties"]["id"])
                 feats.append(f)
             src_info.append({"id": src, "pub": pub.isoformat() if pub else None})
+        with gzip.open(cpath, "wt", encoding="utf-8") as fh:
+            json.dump(state, fh)
         if not src_info:
-            raise SystemExit("Aucune source Bison Futé joignable : trafic.json inchangé")
+            raise SystemExit("Aucune source Bison Futé joignable : trafic.json inchangé (l'appli masque l'info "
+                             "trafic quand le fichier a plus de 45 min)")
         if not a.no_snap:
             snap(feats, a.out)
 

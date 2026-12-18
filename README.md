@@ -146,7 +146,10 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
 (Directions interdépartementales des routes, publié par Bison Futé en DATEX II, Licence Ouverte 2.0, sans inscription).
 
 - `outils/trafic_build.py` lit les dossiers `RRN`, `DIRIF` et `CD22` de `tipi.bison-fute.gouv.fr` : `content.xml`
-  (état complet) puis les mises à jour `NNNNNN.xml` publiées depuis (environ une par minute). Situations terminées,
+  (état complet) puis les mises à jour `NNNNNN.xml` publiées depuis (environ une par minute). Le serveur est interrogé
+  avec retenue : `content.xml` seulement s'il a changé (If-Modified-Since), seules les mises à jour pas encore lues
+  (≤ 25 par passage, 0,5 s entre deux), le reste gardé dans `trafic_cache.json.gz`. Si `trafic.json` a plus de 45 min
+  (source injoignable), l'appli n'affiche plus d'événements et l'indique dans Sources. Situations terminées,
   annulées, pas encore commencées ou échues écartées. Produit `trafic.json` (GeoJSON) sur la branche `data`, lancé
   dans la boucle de `irve.yml` (toutes les 10 min ; un échec ne bloque pas les bornes).
 - Une entité par situation : catégorie de son enregistrement le plus important (accident > fermeture > bouchon >
