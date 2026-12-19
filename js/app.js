@@ -617,7 +617,7 @@
 
   // gris « none » : pas de statut ; vert « free » : au moins un point libre ; rouge « busy » : aucun libre
   // « Affichage en conduite » (Options du trajet) : limite de vitesse, vitesse GPS, disponibilité des bornes, prix des péages, info trafic
-  const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true, trafic: true, travaux: false }, store.get('drv', {}));
+  const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true, trafic: true, travaux: false, vigil: false }, store.get('drv', {}));
   const drvApply = () => { document.body.classList.toggle('no-lim', !drv.lim); document.body.classList.toggle('no-gps', !drv.gps);
     $$('#drvOpts [data-d]').forEach(b => { b.classList.toggle('on', drv[b.dataset.d]); b.setAttribute('aria-checked', drv[b.dataset.d]); }); };
   function avail(s) { if (!drv.avail) return 'none'; const x = status[s.id]; return !x || !x[1] ? 'none' : x[0] > 0 ? 'free' : 'busy'; }
@@ -1241,7 +1241,7 @@
   $('#soc').addEventListener('input', e => { plan.soc = +e.target.value; renderOpts(); });
   drvApply();
   $('#drvOpts').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return;
-    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); if (b.dataset.d === 'trafic' || b.dataset.d === 'travaux') { traficVis(); loadTrafic(); updateRouteTraffic(true); if (rt?.plan?.vars?.length && !nav) renderPlan({ scroll: false }); } });
+    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); if (b.dataset.d === 'trafic' || b.dataset.d === 'travaux') { traficVis(); loadTrafic(); updateRouteTraffic(true); if (rt?.plan?.vars?.length && !nav) renderPlan({ scroll: false }); } if (b.dataset.d === 'vigil') { loadVigil(); vigilUpdate(true); } });
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
     plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderOpts(); });
   $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); sideSheet === 'options' ? closeSide() : closeAll(); toast('Options enregistrées');
@@ -2230,6 +2230,7 @@
   // tracé en cours : guidage, sinon variante choisie du trajet planifié
   const traficRoute = () => nav?.S?.R || (rt?.plan?.vars?.length && !rt.plan.busy ? vR(curVar()) : null);
   function updateRouteTraffic(force) {
+    vigilUpdate(force);
     const R = drv.trafic ? traficRoute() : null;
     if (!force && R === updateRouteTraffic.R && traficAt === updateRouteTraffic.at) return;
     updateRouteTraffic.R = R; updateRouteTraffic.at = traficAt;
@@ -2306,6 +2307,71 @@
   map.on('mouseleave', 'trafic-pt', () => map.getCanvas().style.cursor = '');
   mapReady.then(loadTrafic);
   setInterval(() => { if (document.visibilityState === 'visible') loadTrafic(); }, TRAFIC_EVERY);
+
+  // ---------- Zones de vigilance (radars fixes, ministère de l'Intérieur) ----------
+  // vigilance.json (outils/vigilance_build.py) : des disques, sans position ni type de radar (le code de la route
+  // interdit de signaler les radars ; les aides à la conduite signalent des zones). Seule la portion du tracé en cours
+  // qui traverse une zone est montrée : liseré orange et pictogramme au début ; en guidage, pastille et annonce.
+  const VG = window.LW2.vigilance;              // js/vigilance.js
+  let vigilZones = null, vigilAt = null;
+  async function loadVigil() {
+    if (!drv.vigil || vigilZones) return;
+    try {
+      const j = await getJSON('vigilance.json');
+      vigilZones = j.zones || []; vigilAt = j.maj || j.t;
+      const el = $('#vigilAge'); if (el) el.textContent = vigilAt ? `Liste du ${new Date(vigilAt).toLocaleDateString('fr-FR')}, ${vigilZones.length} zones` : '';
+      vigilUpdate(true);
+    } catch { /* pas encore construit, ou réseau */ }
+  }
+  const vgAlong = new WeakMap();
+  function vigilAlong(R) {
+    if (!R?.c || !vigilZones?.length) return [];
+    let l = vgAlong.get(R); if (!l) { l = VG.along(R, vigilZones); vgAlong.set(R, l); }
+    return l;
+  }
+  function vigilUpdate(force) {
+    const R = drv.vigil ? traficRoute() : null;
+    if (!force && R === vigilUpdate.R && vigilZones === vigilUpdate.z) return;
+    vigilUpdate.R = R; vigilUpdate.z = vigilZones;
+    const feats = [];
+    for (const z of R ? vigilAlong(R) : []) {
+      const c = VG.slice(R, z.d, z.d + z.len);
+      feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: c }, properties: { v: z.v || 0 } });
+      feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c[0] }, properties: { v: z.v || 0 } });
+    }
+    map.getSource('vigil')?.setData({ type: 'FeatureCollection', features: feats });
+  }
+  map.on('style.load', () => {
+    VG.addImages(map);
+    if (!map.getSource('vigil')) map.addSource('vigil', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    // pointillé orange au milieu du trait bleu du tracé (ajouté après lui, sous les bornes)
+    const before = map.getLayer(CH_LAYERS[0]) ? CH_LAYERS[0] : undefined;
+    if (!map.getLayer('vigil-line')) map.addLayer({ id: 'vigil-line', type: 'line', source: 'vigil', minzoom: 6, filter: ['==', ['geometry-type'], 'LineString'],
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': VG.COL, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.6, 13, 3.2], 'line-dasharray': [1.6, 1.2] } }, before);
+    if (!map.getLayer('vigil-pt')) map.addLayer({ id: 'vigil-pt', type: 'symbol', source: 'vigil', minzoom: 8, filter: ['==', ['geometry-type'], 'Point'],
+      layout: { 'icon-image': 'vigil', 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .55, 13, .85], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
+    vigilUpdate(true);
+  });
+  // guidage : zone en cours ou à moins de 3 km ; annonce une fois, à l'approche de la zone (≈ 300 m)
+  function navVigil(st) {
+    vigilUpdate();
+    const el = $('#nvVigil'); if (!el || !nav) return;
+    const s = st.s || 0, x = drv.vigil && !st.arrived ? vigilAlong(nav.S.R).find(z => z.d + z.len > s && z.d - s < 3000) : null;
+    if (!x) { el.hidden = true; return; }
+    const G = window.LW2.guidage, inside = x.d <= s, lim = x.v ? ` · ${x.v} km/h` : '';
+    el.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><span>Zone de vigilance${lim}${inside ? ` · encore ${G.fmtDist(x.d + x.len - s)}` : ` · dans ${G.fmtDist(x.d - s)}`}</span>`;
+    el.hidden = false;
+    nav.vgSaid ||= new Set();
+    const dd = x.d - s;
+    if (dd < 400 && x.d + x.len - s > 200 && !nav.vgSaid.has(x.d) && !window.speechSynthesis?.speaking) {
+      nav.vgSaid.add(x.d);
+      const t = `Zone de vigilance${x.v ? `, vitesse limitée à ${x.v}` : ''}`;
+      G.voice.say(t, true);
+      navEvent('say', t);
+    }
+  }
+  mapReady.then(loadVigil);
 
   // ----- Marqueurs : départ, étapes, arrivée, points de passage ; étiquette « Tracé estimé » -----
   function mk(cls) { const el = document.createElement('div'); el.className = 'rt-mk ' + cls; return el; }
@@ -3791,7 +3857,7 @@
     if (me) meMarker?.addTo(map);
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).easeTo({ pitch: 0, bearing: 0, duration: 500 });
     if (rt?.legs) { setLines(rt.legs); placePoints(); openSheet('route'); setTimeout(fitRoute, 520); } else openSheet('home');
-    $('#nvTrafic').hidden = true; $('#nvTrPop').hidden = true; updateRouteTraffic();
+    $('#nvTrafic').hidden = true; $('#nvTrPop').hidden = true; $('#nvVigil').hidden = true; updateRouteTraffic();
   }
   // écran allumé pendant le guidage (redemandé au retour dans l'appli)
   async function wake() { try { if (nav) nav.lock = await navigator.wakeLock?.request('screen'); } catch {} }
@@ -4173,6 +4239,7 @@
     }
     if (st.onRoute && nav.joinNo) nav.joinNo = false;
     navTraffic(st);
+    navVigil(st);
     navChgTick();
     if (st.off > 25 && !st.arrived && !nav.at) checkMissed();        // recharges (VE) et arrêts en détour (tous modes)
   }

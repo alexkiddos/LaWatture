@@ -162,5 +162,7 @@ class Api {
     fun dispo(v: String, b: List<Borne>): Boolean { val j = JSONObject(ouvrir(data + "status.json")); if (j.getString("v") != v) return false; Lecture.dispo(j, b); return true }
     /** Info trafic Bison Futé (outils/trafic_build.py). */
     fun trafic(): JSONObject = JSONObject(ouvrir(data + "trafic.json"))
+    /** Zones de vigilance (outils/vigilance_build.py) : le texte brut, envoyé tel quel à la carte de la voiture. */
+    fun vigilance(): String = ouvrir(data + "vigilance.json")
     fun details(v: String, tuile: String, b: List<Borne>) { val j = JSONObject(ouvrir(data + "details/$tuile.json")); if (j.getString("v") == v) Lecture.details(j, b) }
 }

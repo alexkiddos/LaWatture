@@ -20,7 +20,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: [outils/irve_build.py, outils/trafic_build.py, .github/workflows/irve.yml]
+    paths: [outils/irve_build.py, outils/trafic_build.py, outils/vigilance_build.py, .github/workflows/irve.yml]
 
 permissions:
   contents: write     # pousser la branche data
@@ -58,6 +58,8 @@ jobs:
           Données générées automatiquement par `.github/workflows/irve.yml` depuis la
           Base nationale IRVE (data.gouv.fr / transport.data.gouv.fr, Licence Ouverte)
           et événements routiers Bison Futé / DIR (trafic.json, Licence Ouverte 2.0).
+          Zones de vigilance (vigilance.json) : radars fixes du ministère de l'Intérieur
+          (Licence Ouverte 2.0), sans position de radar (disques au centre décalé).
           Ne pas modifier à la main : la branche est réécrite à chaque passage.
           EOF
               git init -q -b data
@@ -66,6 +68,9 @@ jobs:
                 commit -qm "Données IRVE $(date -u +%Y-%m-%dT%H:%MZ)"
               git push -fq "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data )
           }
+          # zones de vigilance : la liste des radars change une fois par an ; vérifiée une fois par exécution,
+          # vigilance.json n'est refait que si la source a changé (échec sans conséquence : fichier précédent conservé)
+          python3 outils/vigilance_build.py --out out || echo "::warning::Zones de vigilance en échec"
           end=$(( $(date +%s) + 330 * 60 ))
           flag=$([ "$STATIC" = true ] && echo --static || true)
           while :; do

@@ -28,7 +28,13 @@
     max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #alerte.on { display: flex; }
   #alerte .i { flex: none; width: 28px; height: 28px; background-size: contain; background-repeat: no-repeat; }
-  .nuit #alerte { background: #24292b; color: #f2f4f4; }
+  .nuit #alerte, .nuit #vigil { background: #24292b; color: #f2f4f4; }
+  /* zone de vigilance en cours ou à venir, sous la pastille de l'info trafic */
+  #vigil { position: absolute; display: none; align-items: center; gap: 10px; height: 46px; padding: 0 16px 0 12px; border-radius: 23px;
+    background: #fff; color: #1b1c1c; font: 600 18px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); border-left: 5px solid #f08c00;
+    max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #vigil.on { display: flex; }
+  #vigil .i { flex: none; width: 28px; height: 28px; background-size: contain; background-repeat: no-repeat; }
   /* durée des variantes sur la carte (choix de l'itinéraire) */
   .duree { padding: 5px 11px; border-radius: 11px; background: #24292b; color: #eef1f2; font: 700 16px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); white-space: nowrap; }
   .duree.choisie { background: #5f9dff; color: #0b1b33; z-index: 2; }
@@ -41,10 +47,12 @@
 <div id="carte"></div>
 <div id="vitesse"><div id="kmh"><span></span><small>km/h</small></div><div id="limite"></div></div>
 <div id="alerte"><span class="i"></span><span class="t"></span></div>
+<div id="vigil"><span class="i"></span><span class="t"></span></div>
 <div id="source">© OpenStreetMap · OpenFreeMap</div>
 <script src="maplibre-gl.js"></script>
 <script src="../js/guidage.js"></script>
 <script src="../js/trafic.js"></script>
+<script src="../js/vigilance.js"></script>
 <script src="carte.js"></script>
 </body>
 </html>

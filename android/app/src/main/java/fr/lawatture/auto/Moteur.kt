@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import fr.lawatture.auto.coeur.*
+import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
@@ -43,6 +44,10 @@ object Moteur {
         fun traficChange() {}
         /** Pastille du guidage : prochain événement sur le tracé (null : aucun). */
         fun alerteTrafic(x: SurTrajet?, texte: String?) {}
+        /** Zones de vigilance : chargées, ou réglage changé. */
+        fun vigilChange() {}
+        /** Pastille de la zone de vigilance en cours ou à venir (null : aucune). */
+        fun alerteVigil(texte: String?) {}
     }
 
     private lateinit var ctx: Context
@@ -75,7 +80,7 @@ object Moteur {
     fun abonner(e: Ecouteur) { ecouteurs += e }
     fun desabonner(e: Ecouteur) { ecouteurs -= e }
     private fun prevenir(f: (Ecouteur) -> Unit) = ecouteurs.toList().forEach(f)
-    private fun traceChange() { prevenir { it.carteChange(); it.traficChange() }; if (fondTrace !== traceFond()) actualiserFond(); alerte = null; guidage?.let(::alerteTrafic) }
+    private fun traceChange() { prevenir { it.carteChange(); it.traficChange() }; if (fondTrace !== traceFond()) actualiserFond(); alerte = null; alerteV = null; guidage?.let(::alerteTrafic); guidage?.let(::alerteVigil) }
 
     /** Travail hors du fil principal ; le résultat revient sur le fil principal. */
     fun <T> fond(travail: () -> T, suite: (Result<T>) -> Unit) { executeur.execute { val r = runCatching(travail); main.post { suite(r) } } }
@@ -86,7 +91,7 @@ object Moteur {
     fun synchroniser(json: String) {
         if (json == prefs.getString(CLE_WEB, null)) return
         val avant = reglages.batterie; val voixAvant = reglages.voix; val themeAvant = reglages.theme; val fondAvant = reglages.fond; val filtreAvant = reglages.filtre
-        val traficAvant = reglages.trafic; val travauxAvant = reglages.travaux
+        val traficAvant = reglages.trafic; val travauxAvant = reglages.travaux; val vigilAvant = reglages.vigil
         val modeAvant = reglages.electrique; val eviterAvant = reglages.options.eviter; val vmaxAvant = reglages.options.vmax
         val vehiculeAvant = reglages.vehiculeId; val tempAvant = reglages.temperature
         prefs.edit().putString(CLE_WEB, json).apply(); reglages = Reglages(json)
@@ -97,13 +102,14 @@ object Moteur {
         if (reglages.voix != voixAvant) { voix.mode = reglages.voix; prefs.edit().remove("voix").apply() }
         if (reglages.trafic != traficAvant) prefs.edit().remove("trafic").apply()
         if (reglages.travaux != travauxAvant) prefs.edit().remove("travaux").apply()
+        if (reglages.vigil != vigilAvant) prefs.edit().remove("vigil").apply()
         if (reglages.electrique != modeAvant) prefs.edit().remove("mode").apply()
         if (reglages.options.eviter != eviterAvant) prefs.edit().remove("eviter").apply()
         if (reglages.options.vmax != vmaxAvant) prefs.edit().remove("vmax").apply()
         if (reglages.vehiculeId != vehiculeAvant) prefs.edit().remove("vehicule").apply()
         if (reglages.temperature != tempAvant) prefs.edit().remove("temp").apply()
         planCle = emptyList()
-        prevenir { it.styleChange(); it.etatChange() }; actualiserFond(); actualiserTrafic(true)
+        prevenir { it.styleChange(); it.etatChange() }; actualiserFond(); actualiserTrafic(true); actualiserVigil(true)
     }
     /** Affichage de la carte : réglé dans la voiture, sinon comme sur le téléphone. Changé sur le téléphone, c'est lui qui l'emporte. */
     var theme: String get() = prefs.getString("theme", null) ?: reglages.theme
@@ -118,6 +124,9 @@ object Moteur {
     /** Travaux et restrictions durables : masqués par défaut, sauf sur le trajet. */
     var travauxAffiches: Boolean get() = if (prefs.contains("travaux")) prefs.getBoolean("travaux", false) else reglages.travaux
         set(v) { prefs.edit().putBoolean("travaux", v).apply(); prevenir { it.traficChange() } }
+    /** Zones de vigilance : masquées par défaut ; réglées dans la voiture, sinon comme sur le téléphone. */
+    var vigilAffichee: Boolean get() = if (prefs.contains("vigil")) prefs.getBoolean("vigil", false) else reglages.vigil
+        set(v) { prefs.edit().putBoolean("vigil", v).apply(); actualiserVigil(true) }
     /*
      * Options du trajet, mode et véhicule : même logique que l'affichage. Réglés dans la voiture, ils y restent ;
      * sinon (ou changés depuis sur le téléphone) ce sont ceux du téléphone. Appliqués au prochain calcul d'itinéraire :
@@ -139,13 +148,13 @@ object Moteur {
         set(v) { prefs.edit().putFloat("temp", v.toFloat()).apply(); optionsChange() }
     val modeleEnergie get() = Energie(vehicule, temperature, options.vmax)
     fun regleVoix(m: String) { voix.mode = m; prefs.edit().putString("voix", m).apply(); prevenir { it.etatChange() } }
-    private val REGLES_VOITURE = listOf("mode", "eviter", "vmax", "vehicule", "temp", "voix", "theme", "fond", "bornes", "filtre", "trafic", "travaux")
+    private val REGLES_VOITURE = listOf("mode", "eviter", "vmax", "vehicule", "temp", "voix", "theme", "fond", "bornes", "filtre", "trafic", "travaux", "vigil")
     /** Vrai si au moins un réglage a été changé dans la voiture. */
     val reglesDansLaVoiture get() = REGLES_VOITURE.any(prefs::contains)
     /** Oublie tout ce qui a été réglé dans la voiture : les réglages du téléphone s'appliquent de nouveau. */
     fun reglagesDuTelephone() {
         prefs.edit().apply { REGLES_VOITURE.forEach(::remove) }.apply(); voix.mode = reglages.voix
-        optionsChange(); actualiserFond(); actualiserTrafic(true); prevenir { it.styleChange() }
+        optionsChange(); actualiserFond(); actualiserTrafic(true); actualiserVigil(true); prevenir { it.styleChange() }
     }
     private fun optionsChange() {
         planCle = emptyList(); guidage?.let { suivre(it, soc) }
@@ -238,8 +247,8 @@ object Moteur {
         if (g != null) etat = g.position(f)
         prevenir { it.position(f) }
         if (fondPerime(f)) actualiserFond()
-        actualiserTrafic()
-        if (g != null) { alerteTrafic(g); prevenir { it.etatChange() } }
+        actualiserTrafic(); actualiserVigil()
+        if (g != null) { alerteTrafic(g); alerteVigil(g); prevenir { it.etatChange() } }
     }
 
     /* ------------------------------- Trajet ------------------------------- */
@@ -304,7 +313,7 @@ object Moteur {
         val s = soc; simulation?.arreter(); simulation = null
         guidage = null; etat = null; energie = null; socRef = s; sRef = 0.0; calcul = false; requete++; apercu = false
         if (!socVoiture) prefs.edit().putFloat("batterie", s.toFloat()).apply()
-        voix.taire(); Trajet.fin(); libererPosition(); dits.clear(); alerte = null; prevenir { it.alerteTrafic(null, null) }
+        voix.taire(); Trajet.fin(); libererPosition(); dits.clear(); alerte = null; alerteV = null; prevenir { it.alerteTrafic(null, null); it.alerteVigil(null) }
         traceChange(); prevenir { it.etatChange() }
     }
     fun basculerApercu() { apercu = !apercu; prevenir { it.carteChange(); it.etatChange() } }
@@ -453,6 +462,42 @@ object Moteur {
         // une fois par événement, sans couper une consigne en cours (réessayé au point suivant)
         val a = x?.let { Trafic.annonce(it, g.s) }
         if (x != null && a != null && x.ev.id !in dits && !voix.parle) { dits += x.ev.id; voix.dire(a, true) }
+    }
+
+    /* ------------------------- Zones de vigilance ------------------------- */
+    // vigilance.json (branche data) : lu une fois, il ne change qu'une fois par an. Ni position ni type de radar :
+    // des disques au centre décalé (voir outils/vigilance_build.py et js/vigilance.js).
+    private var zonesLues: List<ZoneVigilance>? = null
+    /** Texte de vigilance.json, pour la carte de la voiture, qui y cherche elle-même les portions du tracé. */
+    var zonesJson: String? = null; private set
+    private var zonesLe = 0L
+    val zonesVigil: List<ZoneVigilance> get() = if (vigilAffichee) zonesLues.orEmpty() else emptyList()
+    fun actualiserVigil(force: Boolean = false) {
+        if (force) { vigilCle = null; alerteV = null; prevenir { it.vigilChange(); it.alerteVigil(null) }; guidage?.let(::alerteVigil) }
+        if (!vigilAffichee || zonesLues != null) return
+        val now = System.currentTimeMillis(); if (zonesLe != 0L && now - zonesLe < 10 * 60_000) return     // échec : nouvel essai dans 10 min
+        zonesLe = now
+        fond({ val t = api.vigilance(); t to Vigilance.lire(JSONObject(t)) }) { r ->
+            r.onSuccess { (t, l) -> zonesJson = t; zonesLues = l; vigilCle = null; prevenir { it.vigilChange() }; guidage?.let(::alerteVigil) }
+        }
+    }
+    private var vigilCle: List<Any?>? = null
+    private var vigilListe: List<VigilanceSurTrajet> = emptyList()
+    fun vigilSurTrajet(): List<VigilanceSurTrajet> {
+        val g = guidage; val l = zonesVigil
+        val cle = listOf(g?.trace, l)
+        if (cle == vigilCle) return vigilListe
+        vigilCle = cle; vigilListe = g?.trace?.let { Vigilance.leLong(it, l) }.orEmpty()
+        return vigilListe
+    }
+    private var alerteV: String? = null
+    val alerteVigilCourante get() = alerteV
+    private fun alerteVigil(g: Guidage) {
+        val x = if (g.arrive) null else Vigilance.prochaine(vigilSurTrajet(), g.s)
+        val t = x?.let { Vigilance.pastille(it, g.s) }
+        if (t != alerteV) { alerteV = t; prevenir { it.alerteVigil(t) } }
+        val a = x?.let { Vigilance.annonce(it, g.s) }; val id = x?.let { "vigil:" + Phrases.rond(it.d) }
+        if (a != null && id != null && id !in dits && !voix.parle) { dits += id; voix.dire(a, true) }
     }
 
     /* ----------------------------- Simulation ----------------------------- */

@@ -184,6 +184,28 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   Flux urbains ouverts repérés pour plus tard : Rennes (état du trafic toutes les 3 min, ODbL), Nantes (fluidité
   des axes, ODbL) ; Bordeaux demande une clé ; Paris ne publie que des comptages horaires de la veille.
 
+## Zones de vigilance (radars fixes)
+
+Source : [Liste des radars fixes en France](https://www.data.gouv.fr/datasets/liste-des-radars-fixes-en-france/)
+(ministère de l'Intérieur, Licence Ouverte 2.0, mise à jour annuelle, ≈ 3 300 radars).
+
+- **Cadre légal** : depuis le décret du 4 janvier 2012, un appareil ou une appli ne peut pas indiquer l'emplacement
+  des radars ; les aides à la conduite signalent des **zones de danger** d'au moins 4 km sur autoroute, 2 km hors
+  agglomération et 300 m en agglomération. LaWatture ne publie donc **aucune position ni aucun type de radar**.
+- `outils/vigilance_build.py` (bibliothèque standard) transforme chaque radar en disque de rayon r = 0,6 × L
+  (L = 4 km si la limitation est ≥ 110, 500 m en ville : ≤ 50 ou feu rouge, 2 km sinon), au centre décalé au hasard
+  de 10 à 50 % du rayon : le radar est dans le disque, jamais au centre, et une route qui y passe le traverse sur au
+  moins L (corde la plus courte à r/2 du centre : 1,73 r). Ordre mélangé ; seule la limitation est gardée (rappel).
+  Le tirage n'est refait que si la source change (`src`), une fois par an, pour qu'on ne puisse pas retrouver les
+  centres en comparant des tirages successifs. `vigilance.json` (≈ 120 ko) sur la branche `data`, vérifié une fois
+  par exécution de `irve.yml`.
+- Appli (`js/vigilance.js`, partagé avec Android Auto) : seule la portion du **tracé en cours** qui traverse une zone
+  est montrée (zones qui se touchent fusionnées, portions de moins de 250 m ignorées) : pointillé orange sur le trait
+  du tracé, pictogramme (œil) au début. En guidage, pastille « Zone de vigilance · 80 km/h · dans 1,2 km » (« encore »
+  dedans) et annonce une fois à l'approche : « Zone de vigilance, vitesse limitée à 80 ». Interrupteur « Zones de
+  vigilance » dans Options du trajet → Affichage en conduite (`drv.vigil`, **désactivé par défaut**).
+- Non couvert : radars mobiles, voitures radars et contrôles (pas de données ouvertes, signalement encadré).
+
 ## Itinéraire (aperçu, étapes, points de passage)
 
 Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js` (issu de LaWatture_beta, il évolue
@@ -482,6 +504,7 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | `js/routage.js` | recherche et calcul d'itinéraires GraphHopper |
 | `js/guidage.js` | guidage : projection GPS sur le tracé, consignes, annonces vocales, recalcul, simulation |
 | `js/trafic.js` | info trafic partagée par le site et la carte d'Android Auto : catégories, couleurs, panneaux dessinés |
+| `js/vigilance.js` | zones de vigilance partagées par le site et la carte d'Android Auto : portions du tracé, pictogramme |
 | `styles/day.json` / `styles/night.json` | styles jour / nuit |
 | `styles/day-carto.json` / `styles/night-carto.json` | variante : tracé coloré des routes d'[openstreetmap-carto-de](https://github.com/giggls/openstreetmap-carto-de) (autoroutes orange à bande centrale jaune, voies rapides roses à bande blanche, nationales roses, D pêche/jaune, rues blanches, chemins colorés) |
 | `styles/shields*.json/png` | sprite des cartouches de routes (rouge A/N, jaune D, vert E) |
