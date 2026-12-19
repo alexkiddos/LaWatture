@@ -138,7 +138,11 @@
   const mq = matchMedia('(prefers-color-scheme: dark)');
   let themePref = store.get('theme', 'auto');
   let variant = store.get('variant', '');
-  const mode = () => themePref === 'auto' ? (mq.matches ? 'night' : 'day') : themePref;
+  // appli Android : le téléphone dit lui-même s'il est en mode sombre (MainActivity.nuitSysteme), la WebView ne
+  // mettant pas toujours prefers-color-scheme à jour sans recréer la page
+  let nuitSysteme = null;
+  window.lwNuitSysteme = v => { if (nuitSysteme === !!v) return; nuitSysteme = !!v; if (themePref === 'auto') applyTheme(); };
+  const mode = () => themePref === 'auto' ? ((nuitSysteme ?? mq.matches) ? 'night' : 'day') : themePref;
   // « Liberty » : style officiel d'OpenFreeMap, une seule version (claire), quel que soit le thème
   const styleUrl = () => variant === 'liberty' ? 'https://tiles.openfreemap.org/styles/liberty' : `styles/${mode()}${variant}.json`;
 

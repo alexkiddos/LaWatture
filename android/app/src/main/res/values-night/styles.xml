@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Thème sombre la nuit : la WebView en déduit prefers-color-scheme: dark (mode « Auto » du site). -->
+    <style name="Theme.LaWatture" parent="android:Theme.Material.NoActionBar" />
+</resources>

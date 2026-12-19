@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.webkit.GeolocationPermissions
@@ -35,7 +36,7 @@ class MainActivity : ComponentActivity() {
         page = WebView(this).apply {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mediaPlaybackRequiresUserGesture = false
             webViewClient = object : Pages.Client(this@MainActivity) {
-                override fun onPageFinished(v: WebView, url: String) { copierReglages(); chargee = true; chercher(intent) }
+                override fun onPageFinished(v: WebView, url: String) { copierReglages(); nuitSysteme(); chargee = true; chercher(intent) }
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     if (r.url.toString().startsWith(Pages.SITE)) return false
                     try { startActivity(Intent(Intent.ACTION_VIEW, r.url)) } catch (_: ActivityNotFoundException) {}
@@ -67,6 +68,17 @@ class MainActivity : ComponentActivity() {
     }
     override fun onPause() { copierReglages(); super.onPause() }
     override fun onDestroy() { page.destroy(); super.onDestroy() }
+
+    /*
+     * Mode jour / nuit « Auto » du site : il suit prefers-color-scheme, que la WebView lit dans le thème de l'appli
+     * (values-night/styles.xml). L'activité n'est pas recréée au changement (configChanges="uiMode", pour ne pas
+     * recharger la page en plein guidage), d'où l'état du téléphone envoyé aussi à la page, à chaque changement.
+     */
+    private fun nuitSysteme() {
+        val nuit = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        page.evaluateJavascript("window.lwNuitSysteme&&lwNuitSysteme($nuit)", null)
+    }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); if (::page.isInitialized) nuitSysteme() }
 
     /** Recopie les réglages « ve:* » du site pour la voiture. evaluateJavascript rend une chaîne JSON, d'où la double lecture. */
     private fun copierReglages() = page.evaluateJavascript("JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith('ve:'))))") { r ->
