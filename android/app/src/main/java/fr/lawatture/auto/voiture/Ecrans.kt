@@ -215,7 +215,8 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         // en mode déplacement (4 boutons au plus), zoom + et − à la place de la voix et de la vue du trajet
         if (carContext.carAppApiLevel >= 2) b.setMapActionStrip(if (deplacement) boutonsCarte() else ActionStrip.Builder().addAction(Action.PAN)
             .addAction(bouton(when (Moteur.voix.mode) { "tout" -> R.drawable.ic_son; "alertes" -> R.drawable.ic_son_alertes; else -> R.drawable.ic_muet }) {
-                message(when (Moteur.voixSuivante()) { "tout" -> "Toutes les annonces"; "alertes" -> "Alertes seulement"; else -> "Voix coupée" }) })
+                val m = Moteur.voixSuivante(); val t = when (m) { "tout" -> "Toutes les annonces"; "alertes" -> "Alertes seulement"; else -> "Voix coupée" }
+                message(if (m == "muet") t else Moteur.voix.essayer(t) ?: t) })
             .addAction(bouton(if (Moteur.apercu) R.drawable.ic_fleche else R.drawable.ic_trajet) { Moteur.basculerApercu() })
             .addAction(bouton(R.drawable.ic_centrer) { carte.js("LW.recentrer()") }).build())
             .setPanModeListener { deplacement = it; if (!it) carte.js("LW.recentrer()"); invalidate() }
@@ -360,7 +361,10 @@ class ReglagesEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) 
         choix("Mode", listOf("nav" to "Guidage", "ev" to "Électrique"), if (Moteur.electrique) "ev" else "nav") { Moteur.electrique = it == "ev" }
         sous("Options du trajet", OptionsEcran.resume()) { OptionsEcran(carContext, carte) }
         if (Moteur.electrique) sous("Véhicule", "${Moteur.vehicule.nom} · ${Phrases.rond(Moteur.temperature)} °C") { VehiculeEcran(carContext, carte) }
-        choix("Voix", listOf("tout" to "Toutes les annonces", "alertes" to "Alertes seulement", "muet" to "Coupée"), Moteur.voix.mode) { Moteur.regleVoix(it) }
+        // changer la voix la fait entendre : on vérifie tout de suite que les annonces sortent dans la voiture
+        choix("Voix", listOf("tout" to "Toutes les annonces", "alertes" to "Alertes seulement", "muet" to "Coupée"), Moteur.voix.mode) {
+            Moteur.regleVoix(it)
+            if (it != "muet") Moteur.voix.essayer(if (it == "tout") "Toutes les annonces" else "Alertes seulement")?.let(::message) }
         sous("Affichage", "Carte, info trafic, vigilance${if (Moteur.electrique) ", bornes" else ""}") { AffichageEcran(carContext, carte) }
         if (Moteur.reglesDansLaVoiture) l.addItem(Row.Builder().setTitle("Reprendre les réglages du téléphone").addText("Oublie ce qui a été changé dans la voiture")
             .setOnClickListener { Moteur.reglagesDuTelephone(); invalidate() }.build())

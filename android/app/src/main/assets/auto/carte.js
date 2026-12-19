@@ -272,7 +272,7 @@
       const ancien = S; S = new GD.Session({ path, stops: t.arrets });
       S.sFix = s; S.disp.s = s; const P = GD.pointAt(S.R, s); S.disp.ll = P.ll; S.disp.brg = S.disp.cam = P.brg;
       if (ancien?.lastFix) S.fix(ancien.lastFix);
-      S.update(); variantes = null; trait = preparerTrait(S.R); trait.max = s; placerReperes(t.arrets);
+      S.update(); variantes = null; placerDurees(); trait = preparerTrait(S.R); trait.max = s; placerReperes(t.arrets);
       vue = 'suivi'; libre = 0; donnees(); recadrer();
     },
     fix(lon, lat, acc, speed, heading, t) {
