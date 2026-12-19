@@ -31,6 +31,8 @@ class Reglages(json: String?) {
     private val drv = obj("drv")
     val trafic = drv?.optBoolean("trafic", true) ?: true
     val travaux = drv?.optBoolean("travaux", false) ?: false
+    /** Interrupteur « Zones de vigilance » (masquées par défaut). */
+    val vigil = drv?.optBoolean("vigil", false) ?: false
     val batterie = nombre("navSoc", 100.0)
     val temperature = nombre("temp", 15.0)
     val options = obj("plan").let { p -> OptionsTrajet(

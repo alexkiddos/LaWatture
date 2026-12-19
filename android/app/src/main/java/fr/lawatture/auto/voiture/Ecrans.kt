@@ -361,7 +361,7 @@ class ReglagesEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) 
         sous("Options du trajet", OptionsEcran.resume()) { OptionsEcran(carContext, carte) }
         if (Moteur.electrique) sous("Véhicule", "${Moteur.vehicule.nom} · ${Phrases.rond(Moteur.temperature)} °C") { VehiculeEcran(carContext, carte) }
         choix("Voix", listOf("tout" to "Toutes les annonces", "alertes" to "Alertes seulement", "muet" to "Coupée"), Moteur.voix.mode) { Moteur.regleVoix(it) }
-        sous("Affichage", "Carte, info trafic${if (Moteur.electrique) ", bornes" else ""}") { AffichageEcran(carContext, carte) }
+        sous("Affichage", "Carte, info trafic, vigilance${if (Moteur.electrique) ", bornes" else ""}") { AffichageEcran(carContext, carte) }
         if (Moteur.reglesDansLaVoiture) l.addItem(Row.Builder().setTitle("Reprendre les réglages du téléphone").addText("Oublie ce qui a été changé dans la voiture")
             .setOnClickListener { Moteur.reglagesDuTelephone(); invalidate() }.build())
         return liste("Réglages", true, null, l.build())
@@ -411,6 +411,7 @@ class AffichageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte)
         choix("Fond de carte", listOf("" to "Standard", "-carto" to "Carto", "liberty" to "Liberty"), Moteur.fondCarte) { Moteur.fondCarte = it }
         choix("Mode", listOf("auto" to "Auto", "day" to "Jour", "night" to "Nuit"), Moteur.theme) { Moteur.theme = it }
         choix("Info trafic", listOf("oui" to "Affichée", "non" to "Masquée"), if (Moteur.traficAffiche) "oui" else "non") { Moteur.traficAffiche = it == "oui" }
+        choix("Zones de vigilance", listOf("oui" to "Affichées", "non" to "Masquées"), if (Moteur.vigilAffichee) "oui" else "non") { Moteur.vigilAffichee = it == "oui" }
         if (Moteur.traficAffiche) choix("Travaux et restrictions", listOf("non" to "Masqués hors trajet", "oui" to "Affichés"), if (Moteur.travauxAffiches) "oui" else "non") { Moteur.travauxAffiches = it == "oui" }
         if (Moteur.electrique) choix("Bornes sur la carte", listOf("oui" to "Affichées", "non" to "Masquées"), if (Moteur.bornesSurCarte) "oui" else "non") { Moteur.bornesSurCarte = it == "oui" }
         if (Moteur.electrique) l.addItem(Row.Builder().setTitle("Filtres des bornes").addText(Moteur.filtre.texte).setBrowsable(true).setOnClickListener { screenManager.push(FiltresEcran(carContext, carte)) }.build())

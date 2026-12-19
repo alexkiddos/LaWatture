@@ -81,7 +81,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
 
     /* ----- application → page ----- */
     fun js(code: String) { if (pret) page?.evaluateJavascript("$code;", null) }
-    private fun toutEnvoyer() { theme(); zone(); carteChange(); bornesChange(); traficChange(); Moteur.alerteCourante.let { (x, t) -> alerteTrafic(x, t) }; Moteur.derniere?.let(::position) }
+    private fun toutEnvoyer() { theme(); zone(); carteChange(); bornesChange(); traficChange(); Moteur.alerteCourante.let { (x, t) -> alerteTrafic(x, t) }; vigilChange(); alerteVigil(Moteur.alerteVigilCourante); Moteur.derniere?.let(::position) }
     fun theme() {
         val nuit = when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
         js("LW.theme($nuit,${JSONObject.quote(Moteur.fondCarte)})")
@@ -99,6 +99,13 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     override fun alerteTrafic(x: SurTrajet?, texte: String?) {
         if (!combine) js("LW.alerte(${x?.ev?.k?.let { JSONObject.quote(it) } ?: "null"},${texte?.let { JSONObject.quote(it) } ?: "null"})")
     }
+    /** Zones de vigilance : écran central seulement ; la page cherche elle-même les portions du tracé (js/vigilance.js). */
+    override fun vigilChange() {
+        if (combine || !pret) return
+        val t = if (Moteur.vigilAffichee) Moteur.zonesJson else null
+        js("LW.vigil(${t ?: "null"})")
+    }
+    override fun alerteVigil(texte: String?) { if (!combine) js("LW.alerteVigil(${texte?.let { JSONObject.quote(it) } ?: "null"})") }
     private fun bornes(l: List<fr.lawatture.auto.coeur.Borne>) = JSONArray(l.map { JSONObject().put("lon", it.lon).put("lat", it.lat).put("e", it.etat) })
     private fun zone() { val c = surface ?: return; val r = visible ?: return
         if (!r.isEmpty) js("LW.zone(${r.left},${r.top},${c.width - r.right},${c.height - r.bottom})") }
