@@ -2344,10 +2344,11 @@
   map.on('style.load', () => {
     VG.addImages(map);
     if (!map.getSource('vigil')) map.addSource('vigil', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    const before = map.getLayer('trafic-casing') ? 'trafic-casing' : undefined;
+    // pointillé orange au milieu du trait bleu du tracé (ajouté après lui, sous les bornes)
+    const before = map.getLayer(CH_LAYERS[0]) ? CH_LAYERS[0] : undefined;
     if (!map.getLayer('vigil-line')) map.addLayer({ id: 'vigil-line', type: 'line', source: 'vigil', minzoom: 6, filter: ['==', ['geometry-type'], 'LineString'],
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': VG.COL, 'line-opacity': .85, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2, 12, 4, 16, 7], 'line-dasharray': [2, 1.2] } }, before);
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': VG.COL, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.6, 13, 3.2], 'line-dasharray': [1.6, 1.2] } }, before);
     if (!map.getLayer('vigil-pt')) map.addLayer({ id: 'vigil-pt', type: 'symbol', source: 'vigil', minzoom: 8, filter: ['==', ['geometry-type'], 'Point'],
       layout: { 'icon-image': 'vigil', 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .55, 13, .85], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
     vigilUpdate(true);
