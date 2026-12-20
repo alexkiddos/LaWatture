@@ -74,7 +74,7 @@ conduite) ; changés sur le téléphone, ce sont eux qui l'emportent. Logique da
 
 Même fichier et mêmes règles que le site (`vigilance.json`, voir le README principal) : des zones, jamais l'emplacement
 d'un radar. Lu une fois (`Moteur.actualiserVigil`). Sur l'écran central, la page (`assets/auto/carte.js`, avec
-`js/vigilance.js`) dessine la portion du tracé suivi ou de la variante choisie qui traverse une zone ; rien au combiné.
+`js/vigilance.js`) pose un pictogramme (panneau de limitation, ou rond « ! ») au début de chaque zone du tracé suivi ou de la variante choisie ; rien au combiné.
 En guidage, pastille sous celle de l'info trafic et annonce une fois à l'approche. « Affichage » : **Zones de
 vigilance** (Affichées / Masquées), sinon le réglage du téléphone. Logique dans `coeur/Vigilance.kt`, testée par
 `VigilanceTest`.

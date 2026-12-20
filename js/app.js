@@ -2311,7 +2311,7 @@
   // ---------- Zones de vigilance (radars fixes, ministère de l'Intérieur) ----------
   // vigilance.json (outils/vigilance_build.py) : des disques, sans position ni type de radar (le code de la route
   // interdit de signaler les radars ; les aides à la conduite signalent des zones). Seule la portion du tracé en cours
-  // qui traverse une zone est montrée : liseré orange et pictogramme au début ; en guidage, pastille et annonce.
+  // qui traverse une zone est signalée, par un pictogramme au début ; en guidage, pastille et annonce.
   const VG = window.LW2.vigilance;              // js/vigilance.js
   let vigilZones = null, vigilAt = null;
   async function loadVigil() {
@@ -2335,22 +2335,16 @@
     vigilUpdate.R = R; vigilUpdate.z = vigilZones;
     const feats = [];
     for (const z of R ? vigilAlong(R) : []) {
-      const c = VG.slice(R, z.d, z.d + z.len);
-      feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: c }, properties: { v: z.v || 0 } });
-      feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c[0] }, properties: { v: z.v || 0 } });
+      // pictogramme seul, au début de la zone (le tronçon n'est pas dessiné : carte moins chargée)
+      feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: VG.slice(R, z.d, z.d + 1)[0] }, properties: { img: VG.nom(z.v) } });
     }
     map.getSource('vigil')?.setData({ type: 'FeatureCollection', features: feats });
   }
   map.on('style.load', () => {
     VG.addImages(map);
     if (!map.getSource('vigil')) map.addSource('vigil', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    // pointillé orange au milieu du trait bleu du tracé (ajouté après lui, sous les bornes)
-    const before = map.getLayer(CH_LAYERS[0]) ? CH_LAYERS[0] : undefined;
-    if (!map.getLayer('vigil-line')) map.addLayer({ id: 'vigil-line', type: 'line', source: 'vigil', minzoom: 6, filter: ['==', ['geometry-type'], 'LineString'],
-      layout: { 'line-join': 'round' },
-      paint: { 'line-color': VG.COL, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.6, 13, 3.2], 'line-dasharray': [1.6, 1.2] } }, before);
     if (!map.getLayer('vigil-pt')) map.addLayer({ id: 'vigil-pt', type: 'symbol', source: 'vigil', minzoom: 8, filter: ['==', ['geometry-type'], 'Point'],
-      layout: { 'icon-image': 'vigil', 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .55, 13, .85], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
+      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
     vigilUpdate(true);
   });
   // guidage : zone en cours ou à moins de 3 km ; annonce une fois, à l'approche de la zone (≈ 300 m)
@@ -2360,7 +2354,7 @@
     const s = st.s || 0, x = drv.vigil && !st.arrived ? vigilAlong(nav.S.R).find(z => z.d + z.len > s && z.d - s < 3000) : null;
     if (!x) { el.hidden = true; return; }
     const G = window.LW2.guidage, inside = x.d <= s, lim = x.v ? ` · ${x.v} km/h` : '';
-    el.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><span>Zone de vigilance${lim}${inside ? ` · encore ${G.fmtDist(x.d + x.len - s)}` : ` · dans ${G.fmtDist(x.d - s)}`}</span>`;
+    el.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 6.5v7" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.5" fill="#fff"/></svg><span>Zone de vigilance${lim}${inside ? ` · encore ${G.fmtDist(x.d + x.len - s)}` : ` · dans ${G.fmtDist(x.d - s)}`}</span>`;
     el.hidden = false;
     nav.vgSaid ||= new Set();
     const dd = x.d - s;

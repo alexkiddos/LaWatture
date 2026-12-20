@@ -199,9 +199,9 @@ Source : [Liste des radars fixes en France](https://www.data.gouv.fr/datasets/li
   Le tirage n'est refait que si la source change (`src`), une fois par an, pour qu'on ne puisse pas retrouver les
   centres en comparant des tirages successifs. `vigilance.json` (≈ 120 ko) sur la branche `data`, vérifié une fois
   par exécution de `irve.yml`.
-- Appli (`js/vigilance.js`, partagé avec Android Auto) : seule la portion du **tracé en cours** qui traverse une zone
-  est montrée (zones qui se touchent fusionnées, portions de moins de 250 m ignorées) : pointillé orange sur le trait
-  du tracé, pictogramme (œil) au début. En guidage, pastille « Zone de vigilance · 80 km/h · dans 1,2 km » (« encore »
+- Appli (`js/vigilance.js`, partagé avec Android Auto) : seules les zones traversées par le **tracé en cours** sont
+  signalées (zones qui se touchent fusionnées, portions de moins de 250 m ignorées), par un pictogramme au début de la
+  zone (panneau de limitation avec pastille orange « ! », rond orange « ! » si la limitation est inconnue) (le tronçon n'est pas dessiné, pour ne pas charger la carte). En guidage, pastille « Zone de vigilance · 80 km/h · dans 1,2 km » (« encore »
   dedans) et annonce une fois à l'approche : « Zone de vigilance, vitesse limitée à 80 ». Interrupteur « Zones de
   vigilance » dans Options du trajet → Affichage en conduite (`drv.vigil`, **désactivé par défaut**).
 - Non couvert : radars mobiles, voitures radars et contrôles (pas de données ouvertes, signalement encadré).
