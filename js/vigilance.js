@@ -59,21 +59,42 @@
     return out;
   }
 
-  // pictogramme : carré arrondi orange, œil (vigilance), liseré blanc ; deux fois la taille affichée
-  function icon() {
-    const s = 56, cv = document.createElement('canvas'); cv.width = cv.height = s;
-    const g = cv.getContext('2d'), r = 12, m = 4;
-    g.beginPath(); g.roundRect ? g.roundRect(m, m, s - 2 * m, s - 2 * m, r) : g.rect(m, m, s - 2 * m, s - 2 * m);
-    g.lineWidth = 6; g.strokeStyle = '#ffffff'; g.stroke(); g.fillStyle = COL; g.fill();
-    const cx = s / 2, cy = s / 2;
-    g.beginPath(); g.moveTo(cx - 16, cy); g.quadraticCurveTo(cx, cy - 15, cx + 16, cy); g.quadraticCurveTo(cx, cy + 15, cx - 16, cy); g.closePath();
-    g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#1c1c1c'; g.stroke();
-    g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fillStyle = '#1c1c1c'; g.fill();
-    g.beginPath(); g.arc(cx + 2, cy - 2, 1.8, 0, 7); g.fillStyle = '#ffffff'; g.fill();
+  // pictogrammes (deux fois la taille affichée) : panneau de limitation avec pastille orange « ! » quand la vitesse
+  // est connue (v), sinon rond orange « ! » à liseré blanc
+  const LIMITES = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130];
+  function point(g, x, y, r, trait) {                      // « ! » blanc centré en (x, y), hauteur ≈ 2r
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.roundRect ? g.roundRect(x - trait / 2, y - r, trait, r * 1.25, trait / 2) : g.rect(x - trait / 2, y - r, trait, r * 1.25); g.fill();
+    g.beginPath(); g.arc(x, y + r * .72, trait * .62, 0, 7); g.fill();
+  }
+  function icon(v) {
+    const s = 64, cv = document.createElement('canvas'); cv.width = cv.height = s;
+    const g = cv.getContext('2d');
+    if (!v) {
+      const c = s / 2;
+      g.beginPath(); g.arc(c, c, 25, 0, 7); g.fillStyle = '#ffffff'; g.fill();
+      g.beginPath(); g.arc(c, c, 21, 0, 7); g.fillStyle = COL; g.fill();
+      point(g, c, c - 2, 12, 6.5);
+      return g.getImageData(0, 0, s, s);
+    }
+    const cx = 29, cy = 35;
+    g.beginPath(); g.arc(cx, cy, 26, 0, 7); g.fillStyle = '#ffffff'; g.fill();               // liseré blanc
+    g.beginPath(); g.arc(cx, cy, 23, 0, 7); g.fillStyle = '#d62d20'; g.fill();
+    g.beginPath(); g.arc(cx, cy, 16.5, 0, 7); g.fillStyle = '#ffffff'; g.fill();
+    g.fillStyle = '#1c1c1c'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `bold ${v >= 100 ? 15 : 19}px Inter, "Noto Sans", Arial, sans-serif`;
+    g.fillText(String(v), cx, cy + 1);
+    g.beginPath(); g.arc(50, 13, 11.5, 0, 7); g.fillStyle = '#ffffff'; g.fill();              // pastille orange « ! »
+    g.beginPath(); g.arc(50, 13, 9, 0, 7); g.fillStyle = COL; g.fill();
+    point(g, 50, 11.5, 5.5, 3.4);
     return g.getImageData(0, 0, s, s);
   }
-  function addImages(map) { if (map.hasImage('vigil')) map.removeImage('vigil'); map.addImage('vigil', icon(), { pixelRatio: 2 }); }
+  // 'vigil-0' (vitesse inconnue) et 'vigil-80'… ; une limitation hors liste prend le rond « ! »
+  const nom = v => 'vigil-' + (LIMITES.includes(v) ? v : 0);
+  function addImages(map) {
+    for (const v of [0, ...LIMITES]) { const n = 'vigil-' + v; if (map.hasImage(n)) map.removeImage(n); map.addImage(n, icon(v), { pixelRatio: 2 }); }
+  }
 
   global.LW2 = global.LW2 || {};
-  global.LW2.vigilance = { COL, along, slice, icon, addImages };
+  global.LW2.vigilance = { COL, along, slice, icon, nom, addImages };
 })(window);

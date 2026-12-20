@@ -109,15 +109,12 @@
     map.getSource('trafic').setData(FC(f));
     for (const [id, g] of [['trafic-b', 'LineString'], ['trafic-l', 'LineString'], ['trafic-p', 'Point']]) map.setFilter(id, filtreTrafic(g));
   }
-  /* --- zones de vigilance (écran central) : portion du tracé dans une zone, pointillé orange et pictogramme (js/vigilance.js) --- */
+  /* --- zones de vigilance (écran central) : pictogramme au début de chaque zone du tracé (js/vigilance.js) --- */
   function calquesVigil() {
     VG.addImages(map);
-    const noms = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
     map.addSource('vigil', { type: 'geojson', data: FC([]) });
-    map.addLayer({ id: 'vigil-l', type: 'line', source: 'vigil', minzoom: 6, filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round' },
-      paint: { 'line-color': VG.COL, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 13, 3.6], 'line-dasharray': [1.6, 1.2] } }, noms);
     map.addLayer({ id: 'vigil-p', type: 'symbol', source: 'vigil', minzoom: 8, filter: ['==', ['geometry-type'], 'Point'],
-      layout: { 'icon-image': 'vigil', 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .6, 13, .95], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
+      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .6, 13, .95], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
   }
   // tracé suivi, sinon variante choisie (distances cumulées calculées ici)
   function traceVigil() {
@@ -134,9 +131,7 @@
     if (R !== vigilR) { vigilR = R; vigilL = R ? VG.along(R, zonesVigil) : []; }
     const f = [];
     for (const z of vigilL) {
-      const c = VG.slice(R, z.d, z.d + z.len);
-      f.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: c }, properties: {} });
-      f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c[0] }, properties: {} });
+      f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: VG.slice(R, z.d, z.d + 1)[0] }, properties: { img: VG.nom(z.v) } });   // pictogramme seul
     }
     map.getSource('vigil').setData(FC(f));
   }
@@ -297,7 +292,7 @@
     vigil(j) { zonesVigil = combine || !j ? null : j.zones || []; vigilR = undefined; donneesVigil(); },
     alerteVigil(texte) {
       const g = $('#vigil'); g.classList.toggle('on', !combine && !!texte); if (combine || !texte) return;
-      if (!imageVigil) { const d = VG.icon(), c = document.createElement('canvas'); c.width = d.width; c.height = d.height; c.getContext('2d').putImageData(d, 0, 0); imageVigil = c.toDataURL(); }
+      if (!imageVigil) { const d = VG.icon(0), c = document.createElement('canvas'); c.width = d.width; c.height = d.height; c.getContext('2d').putImageData(d, 0, 0); imageVigil = c.toDataURL(); }
       g.querySelector('.i').style.backgroundImage = `url(${imageVigil})`; g.querySelector('.t').textContent = texte; placerVigil();
     },
     fin() { S = null; trait = null; variantes = null; placerReperes([]); placerDurees(); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
