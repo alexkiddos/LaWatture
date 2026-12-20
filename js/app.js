@@ -4202,10 +4202,11 @@
   function socBars() {
     const p = Math.round(socNow());
     $$('.nv-soc').forEach(t => { t.querySelector('i').style.width = p + '%'; t.querySelector('b').textContent = p + ' %'; t.setAttribute('aria-valuenow', p); });
-    $$('[data-soc="5"]').forEach(b => { b.disabled = p >= 100; }); $$('[data-soc="-5"]').forEach(b => { b.disabled = p <= 0; });
+    $$('[data-soc="1"]').forEach(b => { b.disabled = p >= 100; }); $$('[data-soc="-1"]').forEach(b => { b.disabled = p <= 0; });
   }
   $('#btnNavBatX').addEventListener('click', closeOv);
-  document.addEventListener('click', e => { const b = e.target.closest('[data-soc]'); if (b) setSoc(socNow() + +b.dataset.soc); });
+  // + / − : au pour cent près, à partir de la valeur affichée (arrondie)
+  document.addEventListener('click', e => { const b = e.target.closest('[data-soc]'); if (b) setSoc(Math.round(socNow()) + +b.dataset.soc); });
   // barre : toucher ou glisser pour régler le niveau
   {
     let tr = null;
