@@ -2344,7 +2344,7 @@
     VG.addImages(map);
     if (!map.getSource('vigil')) map.addSource('vigil', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     if (!map.getLayer('vigil-pt')) map.addLayer({ id: 'vigil-pt', type: 'symbol', source: 'vigil', minzoom: 8, filter: ['==', ['geometry-type'], 'Point'],
-      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .55, 13, .85], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
+      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
     vigilUpdate(true);
   });
   // guidage : zone en cours ou à moins de 3 km ; annonce une fois, à l'approche de la zone (≈ 300 m)

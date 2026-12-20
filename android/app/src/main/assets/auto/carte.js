@@ -114,7 +114,7 @@
     VG.addImages(map);
     map.addSource('vigil', { type: 'geojson', data: FC([]) });
     map.addLayer({ id: 'vigil-p', type: 'symbol', source: 'vigil', minzoom: 8, filter: ['==', ['geometry-type'], 'Point'],
-      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .6, 13, .95], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
+      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .75, 13, 1.05], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
   }
   // tracé suivi, sinon variante choisie (distances cumulées calculées ici)
   function traceVigil() {
