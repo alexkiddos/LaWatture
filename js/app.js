@@ -3892,6 +3892,15 @@
       if (moving) nav.k = tk > nav.k ? Math.min(1, nav.k + dt * 2) : Math.max(0, nav.k - dt * 2);
       const k = smooth(nav.k), cam = ((D.cam % 360) + 540) % 360 - 180;
       const cm = { center: D.ll, bearing: cam * k, pitch: 52 * k, zoom: nav.zoom - .3 * (1 - k) };     // caméra 3D : vise 100-250 m devant
+      // 2D nord en haut : la route part dans n'importe quel sens, la caméra vise un point devant la voiture (quart de la
+      // zone libre, sens de la marche) ; la voiture glisse vers le bord opposé (en haut en roulant vers le sud). Comme
+      // dans la voiture (android/…/carte.js) ; s'efface en douceur au passage en 3D.
+      if (k < 1 && D.ll) {
+        const el = map.getContainer(), W = el.clientWidth - (nav.padL || 0), Hz = el.clientHeight - nav.padT2 - nav.padB;
+        const lat = D.ll[1] * Math.PI / 180, a = D.cam * Math.PI / 180;
+        const m = (1 - k) * .25 * Math.max(0, Math.min(W, Hz)) * 40075016.686 * Math.cos(lat) / (512 * 2 ** cm.zoom);
+        cm.center = [D.ll[0] + m * Math.sin(a) / (111320 * Math.cos(lat)), D.ll[1] + m * Math.cos(a) / 110540];
+      }
       if (moving || nav.padT3 == null) { if (nav.padT3 == null) navPad(); cm.padding = navFollowPad(); }
       map.jumpTo(cm);
     }
