@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Boussole (suivi 3D, cap en haut) : aiguille inclinée ; toucher passe en 2D nord en haut. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12,2.5 A9.5,9.5 0 1,0 12,21.5 A9.5,9.5 0 1,0 12,2.5 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" />
+    <path android:pathData="M15.5,8.5 L13.2,13.2 L8.5,15.5 L10.8,10.8 Z" android:fillColor="#FFFFFFFF" />
+</vector>

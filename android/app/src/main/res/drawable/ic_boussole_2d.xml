@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Boussole (suivi 2D, nord en haut) : aiguille droite et N ; toucher repasse en 3D cap en haut. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12,2.5 A9.5,9.5 0 1,0 12,21.5 A9.5,9.5 0 1,0 12,2.5 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" />
+    <path android:pathData="M12,6 L14.6,12 L9.4,12 Z" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M12,18 L14.6,12 L9.4,12 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.4" android:strokeLineJoin="round" />
+</vector>

@@ -84,7 +84,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     private fun toutEnvoyer() { theme(); zone(); carteChange(); bornesChange(); traficChange(); Moteur.alerteCourante.let { (x, t) -> alerteTrafic(x, t) }; vigilChange(); alerteVigil(Moteur.alerteVigilCourante); Moteur.derniere?.let(::position) }
     fun theme() {
         val nuit = when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
-        js("LW.theme($nuit,${JSONObject.quote(Moteur.fondCarte)})")
+        js("LW.theme($nuit,${JSONObject.quote(Moteur.fondCarte)})"); js("LW.orient('${Moteur.orient}')")
     }
     override fun styleChange() = theme()
     override fun bornesChange() { if (!combine) js("LW.semis(${bornes(Moteur.bornesFond)})") }

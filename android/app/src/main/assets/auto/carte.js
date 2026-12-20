@@ -30,6 +30,7 @@
   let trafic = [], travaux = false;                  // info trafic (écran central), envoyée par l'application
   let zonesVigil = null, vigilR = null, vigilL = [];  // zones de vigilance (vigilance.json), envoyées par l'application
   let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null, durees = [];
+  let orient = '3d';                                  // suivi : '3d' cap en haut, '2d' nord en haut (boussole)
   let vue = 'suivi', zoomPlus = 0, libre = 0, zoomSuivi = 16, dernier = 0, image = 0, reperes = [], pret = false;
 
   // combiné : toujours le style de nuit, comme le demande Google pour les cartes derrière le volant
@@ -247,7 +248,8 @@
     if (pres) z = Math.max(z, 16.8);
     if (combine) z -= .4;                                  // écran plus petit : un peu plus de recul
     zoomSuivi += (z - zoomSuivi) * Math.min(1, dt * .8);
-    map.jumpTo({ center: D.ll, bearing: ((D.cam % 360) + 540) % 360 - 180, pitch: 52, zoom: zoomSuivi + zoomPlus, padding: marges() });
+    const d3 = orient !== '2d';                          // 2D : nord en haut, à plat, un peu plus de recul (comme le site)
+    map.jumpTo({ center: D.ll, bearing: d3 ? ((D.cam % 360) + 540) % 360 - 180 : 0, pitch: d3 ? 52 : 0, zoom: zoomSuivi + zoomPlus - (d3 ? 0 : .3), padding: marges() });
   }
   const toucher = () => { vue = 'libre'; libre = performance.now() + 10000; };
 
@@ -257,7 +259,7 @@
     theme(n, f = '') { nuit = !!n; fond = f; document.body.classList.toggle('nuit', estNuit()); const u = style(); if (u !== styleCourant) { styleCourant = u; pret = false; map.setStyle(u, { diff: false }); } },
     zone(l, h, d, b) {                                     // marges en pixels de l'écran
       const k = devicePixelRatio || 1; zone = { left: l / k, top: h / k, right: d / k, bottom: b / k };
-      const v = $('#vitesse'); v.style.left = zone.left + 16 + 'px'; v.style.bottom = zone.bottom + 16 + 'px';
+      const v = $('#vitesse'); v.style.left = zone.left + 12 + 'px'; v.style.bottom = zone.bottom + 12 + 'px';   // cercle de 74 px, même centre qu'à 66 px
       const a = $('#alerte'); a.style.left = zone.left + 16 + 'px'; a.style.top = zone.top + 16 + 'px';
       const g = $('#vigil'); g.style.left = zone.left + 16 + 'px'; g.style.top = zone.top + 16 + 'px'; placerVigil(); recadrer();
     },
@@ -301,6 +303,7 @@
     glisser(dx, dy) { if (S) toucher(); else vue = 'libre'; const k = devicePixelRatio || 1; map.panBy([dx / k, dy / k], { duration: 0 }); },
     echelle(x, y, f) { if (S) toucher(); else vue = 'libre'; const k = devicePixelRatio || 1, z = map.getZoom() + Math.log2(Math.max(.2, f));
       map.easeTo({ zoom: z, ...(x >= 0 && y >= 0 ? { around: map.unproject([x / k, y / k]) } : {}), duration: 0 }); },
+    orient(o) { orient = o === '2d' ? '2d' : '3d'; },
     recentrer() { vue = 'suivi'; libre = 0; zoomPlus = 0; recadrer(); },
     etat: () => ({ role: ROLE, vue, zone, pret, s: S ? S.sFix : null, semis: semis.length, trafic: trafic.length, vigil: vigilL.length, alerteVigil: $('#vigil').classList.contains('on') ? $('#vigil').textContent : null, alerte: $('#alerte').classList.contains('on') ? $('#alerte').textContent : null, style: styleCourant, i: S ? S.mi : null, zoom: map.getZoom(), centre: map.getCenter().toArray(), nuit: estNuit() }),
   };

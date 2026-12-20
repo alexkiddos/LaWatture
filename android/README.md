@@ -47,7 +47,9 @@ limites des modèles d'Android Auto, qui placent eux-mêmes listes et bandeaux :
   récents ; seul bouton en haut : Réglages ;
 - choix de l'itinéraire : durée de chaque variante en bulle sur son tracé (carte.js, `placerDurees`) ;
 - guidage : en haut à droite, Arrêts et Fin (Revenir, Recalculer, Fin hors du tracé) ; colonne de droite (4 boutons
-  au plus) : déplacer, voix, vue du trajet, recentrer ; en mode déplacement : déplacer, zoom +, zoom −, recentrer.
+  au plus) : déplacer, voix, vue du trajet, boussole (suivi 3D cap en haut ou 2D nord en haut, réglage partagé avec la
+  boussole du site) ; en mode déplacement : déplacer, zoom +, zoom −, recentrer. Bulle de vitesse aux mêmes dimensions que
+  le site (cercle de 74 px, panneau de 40 px).
 
 ## Réglages dans la voiture
 
