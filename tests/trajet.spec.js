@@ -85,8 +85,8 @@ test('tiroir batterie : niveau et prochaine borne, puis toute la fiche', async (
   await expect(titre).toBeHidden();
   await page.waitForTimeout(400);
   expect((await cadre(page, '#sheetNavBat .nv-socrow')).y).toBeLessThan((await cadre(page, '#nvUpList .nv-upr')).y);      // batterie au-dessus de la borne
-  await reglage.locator('[data-soc="-5"]').click();
-  await expect(reglage.locator('b')).toHaveText('95 %');
+  await reglage.locator('[data-soc="-1"]').click();                // au pour cent près
+  await expect(reglage.locator('b')).toHaveText('99 %');
   await glisser(page, '#sheetNavBat .nv-soc', -120);         // la barre règle le niveau, elle ne déplace pas le tiroir
   await expect(lignes).toHaveCount(1);
 
@@ -182,7 +182,7 @@ test('trajet modifié en route : mêmes prévisions partout', async ({ page }) =
   expect(ajout.cible).toBeTruthy();
 
   // niveau actuel baissé : tout suit
-  await page.evaluate(() => { for (let i = 0; i < 8; i++) document.querySelector('#sheetNavBat [data-soc="-5"]').click(); });
+  await page.evaluate(() => { for (let i = 0; i < 40; i++) document.querySelector('#sheetNavBat [data-soc="-1"]').click(); });
   const baisse = await comparer(true);
   expect(baisse.niveau).not.toBe(ajout.niveau);
   expect(baisse.suivant).not.toBe(ajout.suivant);
@@ -249,7 +249,7 @@ test('trajet modifié en route : mêmes prévisions partout', async ({ page }) =
     return suivant;
   };
   const s1 = await aLaBorne();
-  await page.locator('#sheetNavBat [data-soc="5"]').click();
+  await page.evaluate(() => { for (let i = 0; i < 5; i++) document.querySelector('#sheetNavBat [data-soc="1"]').click(); });
   expect(await aLaBorne()).not.toBe(s1);
   await page.evaluate(() => window.__nav.S.reroute());
   await aLaBorne();
