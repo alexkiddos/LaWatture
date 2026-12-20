@@ -93,7 +93,7 @@ object Moteur {
         val avant = reglages.batterie; val voixAvant = reglages.voix; val themeAvant = reglages.theme; val fondAvant = reglages.fond; val filtreAvant = reglages.filtre
         val traficAvant = reglages.trafic; val travauxAvant = reglages.travaux; val vigilAvant = reglages.vigil
         val modeAvant = reglages.electrique; val eviterAvant = reglages.options.eviter; val vmaxAvant = reglages.options.vmax
-        val vehiculeAvant = reglages.vehiculeId; val tempAvant = reglages.temperature
+        val vehiculeAvant = reglages.vehiculeId; val tempAvant = reglages.temperature; val orientAvant = reglages.orient
         prefs.edit().putString(CLE_WEB, json).apply(); reglages = Reglages(json)
         if (reglages.batterie != avant) prefs.edit().remove("batterie").apply()      // réglée sur le téléphone : elle l'emporte
         if (reglages.filtre != filtreAvant) prefs.edit().remove("filtre").apply()
@@ -102,6 +102,7 @@ object Moteur {
         if (reglages.voix != voixAvant) { voix.mode = reglages.voix; prefs.edit().remove("voix").apply() }
         if (reglages.trafic != traficAvant) prefs.edit().remove("trafic").apply()
         if (reglages.travaux != travauxAvant) prefs.edit().remove("travaux").apply()
+        if (reglages.orient != orientAvant) prefs.edit().remove("orient").apply()
         if (reglages.vigil != vigilAvant) prefs.edit().remove("vigil").apply()
         if (reglages.electrique != modeAvant) prefs.edit().remove("mode").apply()
         if (reglages.options.eviter != eviterAvant) prefs.edit().remove("eviter").apply()
@@ -114,6 +115,9 @@ object Moteur {
     /** Affichage de la carte : réglé dans la voiture, sinon comme sur le téléphone. Changé sur le téléphone, c'est lui qui l'emporte. */
     var theme: String get() = prefs.getString("theme", null) ?: reglages.theme
         set(v) { prefs.edit().putString("theme", v).apply(); prevenir { it.styleChange() } }
+    /** Suivi en guidage : « 3d » (cap en haut, vue inclinée) ou « 2d » (nord en haut, à plat), comme la boussole du site. */
+    var orient: String get() = prefs.getString("orient", null) ?: reglages.orient
+        set(v) { prefs.edit().putString("orient", v).apply(); prevenir { it.styleChange() } }
     var fondCarte: String get() = prefs.getString("fond", null) ?: reglages.fond
         set(v) { prefs.edit().putString("fond", v).apply(); prevenir { it.styleChange() } }
     var bornesSurCarte: Boolean get() = prefs.getBoolean("bornes", true)
@@ -148,7 +152,7 @@ object Moteur {
         set(v) { prefs.edit().putFloat("temp", v.toFloat()).apply(); optionsChange() }
     val modeleEnergie get() = Energie(vehicule, temperature, options.vmax)
     fun regleVoix(m: String) { voix.mode = m; prefs.edit().putString("voix", m).apply(); prevenir { it.etatChange() } }
-    private val REGLES_VOITURE = listOf("mode", "eviter", "vmax", "vehicule", "temp", "voix", "theme", "fond", "bornes", "filtre", "trafic", "travaux", "vigil")
+    private val REGLES_VOITURE = listOf("mode", "eviter", "vmax", "vehicule", "temp", "voix", "theme", "fond", "bornes", "filtre", "trafic", "travaux", "vigil", "orient")
     /** Vrai si au moins un réglage a été changé dans la voiture. */
     val reglesDansLaVoiture get() = REGLES_VOITURE.any(prefs::contains)
     /** Oublie tout ce qui a été réglé dans la voiture : les réglages du téléphone s'appliquent de nouveau. */

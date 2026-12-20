@@ -211,14 +211,18 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
             .addAction(Action.Builder().setTitle("Recalculer").setOnClickListener { Moteur.recalculer(::reponse) }.build())
         else if (Moteur.electrique || (Moteur.guidage?.arretsRestants?.size ?: 0) > 1) haut.addAction(bouton(R.drawable.ic_arrets) { screenManager.push(ArretsEcran(carContext, carte)) })
         b.setActionStrip(haut.addAction(fin).build())
-        // colonne de droite, comme les grandes applis de navigation : déplacer, voix, vue du trajet, recentrer ;
-        // en mode déplacement (4 boutons au plus), zoom + et − à la place de la voix et de la vue du trajet
+        // colonne de droite, comme les grandes applis de navigation : déplacer, voix, vue du trajet, boussole (suivi 3D cap
+        // en haut / 2D nord en haut, comme sur le site) ; en mode déplacement (4 boutons au plus), zoom + et −, recentrer.
+        // Recentrer n'est pas dans la colonne du guidage : la vue revient seule au suivi 10 s après un geste, ou à la sortie
+        // du déplacement, et le bouton de la vue du trajet ramène au suivi.
         if (carContext.carAppApiLevel >= 2) b.setMapActionStrip(if (deplacement) boutonsCarte() else ActionStrip.Builder().addAction(Action.PAN)
             .addAction(bouton(when (Moteur.voix.mode) { "tout" -> R.drawable.ic_son; "alertes" -> R.drawable.ic_son_alertes; else -> R.drawable.ic_muet }) {
                 val m = Moteur.voixSuivante(); val t = when (m) { "tout" -> "Toutes les annonces"; "alertes" -> "Alertes seulement"; else -> "Voix coupée" }
                 message(if (m == "muet") t else Moteur.voix.essayer(t) ?: t) })
             .addAction(bouton(if (Moteur.apercu) R.drawable.ic_fleche else R.drawable.ic_trajet) { Moteur.basculerApercu() })
-            .addAction(bouton(R.drawable.ic_centrer) { carte.js("LW.recentrer()") }).build())
+            .addAction(bouton(if (Moteur.orient == "2d") R.drawable.ic_boussole_2d else R.drawable.ic_boussole) {
+                Moteur.orient = if (Moteur.orient == "2d") "3d" else "2d"; carte.js("LW.recentrer()")
+                message(if (Moteur.orient == "2d") "Suivi 2D : nord en haut" else "Suivi 3D : cap en haut"); invalidate() }.build())
             .setPanModeListener { deplacement = it; if (!it) carte.js("LW.recentrer()"); invalidate() }
         infos(e)?.let { b.setNavigationInfo(it) }
         if (e != null && !e.arrive) b.setDestinationTravelEstimate(Modeles.arrivee(e, carContext.carAppApiLevel))

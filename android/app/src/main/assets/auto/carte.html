@@ -14,12 +14,13 @@
   .repere { width: 30px; height: 38px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
   #vitesse { position: absolute; display: none; font-family: Inter, sans-serif; }
   #vitesse.on { display: block; }
-  #kmh { width: 66px; height: 66px; border-radius: 50%; background: #fff; color: #1b1c1c; display: flex; flex-direction: column;
+  /* comme le site (styles/app.css .nv-speed / .nv-lim) : cercle de 74 px, panneau de 40 px en coin */
+  #kmh { width: 74px; height: 74px; border-radius: 50%; background: #fff; color: #1b1c1c; display: flex; flex-direction: column;
     align-items: center; justify-content: center; font-weight: 700; font-size: 26px; line-height: 1; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
-  #kmh small { font-weight: 500; font-size: 11px; opacity: .65; margin-top: 3px; }
+  #kmh small { font-weight: 500; font-size: 11px; opacity: .65; margin-top: 2px; }
   .nuit #kmh { background: #24292b; color: #f2f4f4; }
   #vitesse.trop #kmh { background: #d93036; color: #fff; }
-  #limite { position: absolute; left: 47px; top: -15px; width: 38px; height: 38px; box-sizing: border-box; border-radius: 50%; border: 5px solid #e5484d;
+  #limite { position: absolute; left: 56px; top: -16px; width: 40px; height: 40px; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); box-sizing: border-box; border-radius: 50%; border: 5px solid #e5484d;
     background: #fff; color: #1b1c1c; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; }
   #limite:empty { display: none; }
   /* info trafic : prochain événement sur le tracé (écran central, pendant le guidage) */

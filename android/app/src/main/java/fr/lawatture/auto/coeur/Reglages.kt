@@ -27,6 +27,8 @@ class Reglages(json: String?) {
     val theme = texte("theme", "auto")
     val fond = texte("variant", "")
     val voix = texte("navVoice", "tout")
+    /** Suivi en guidage : « 3d » cap en haut, « 2d » nord en haut (boussole du site). */
+    val orient = if (texte("navOrient", "3d") == "2d") "2d" else "3d"
     /** Interrupteurs « Info trafic » et « Travaux et restrictions durables » (Options du trajet → Affichage en conduite). */
     private val drv = obj("drv")
     val trafic = drv?.optBoolean("trafic", true) ?: true
