@@ -222,7 +222,7 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
             .addAction(bouton(if (Moteur.apercu) R.drawable.ic_fleche else R.drawable.ic_trajet) { Moteur.basculerApercu() })
             .addAction(bouton(if (Moteur.orient == "2d") R.drawable.ic_boussole_2d else R.drawable.ic_boussole) {
                 Moteur.orient = if (Moteur.orient == "2d") "3d" else "2d"; carte.js("LW.recentrer()")
-                message(if (Moteur.orient == "2d") "Suivi 2D : nord en haut" else "Suivi 3D : cap en haut"); invalidate() }.build())
+                message(if (Moteur.orient == "2d") "Suivi 2D : nord en haut" else "Suivi 3D : cap en haut"); invalidate() }).build())
             .setPanModeListener { deplacement = it; if (!it) carte.js("LW.recentrer()"); invalidate() }
         infos(e)?.let { b.setNavigationInfo(it) }
         if (e != null && !e.arrive) b.setDestinationTravelEstimate(Modeles.arrivee(e, carContext.carAppApiLevel))
