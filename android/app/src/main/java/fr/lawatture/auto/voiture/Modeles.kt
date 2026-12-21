@@ -1,5 +1,6 @@
 package fr.lawatture.auto.voiture
 
+import androidx.car.app.CarContext
 import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.CarText
@@ -11,6 +12,7 @@ import androidx.car.app.navigation.model.TravelEstimate
 import androidx.car.app.navigation.model.Trip
 import androidx.core.graphics.drawable.IconCompat
 import fr.lawatture.auto.Moteur
+import fr.lawatture.auto.R
 import fr.lawatture.auto.coeur.Consigne
 import fr.lawatture.auto.coeur.Etat
 import fr.lawatture.auto.coeur.Phrases
@@ -64,14 +66,24 @@ object Modeles {
     }
     private fun estime(m: Double, s: Double) = TravelEstimate.Builder(distance(m), ZonedDateTime.now().plusSeconds(s.toLong())).setRemainingTime(Duration.ofSeconds(s.toLong()))
 
-    /** Arrivée, temps de charge compris ; batterie prévue en mode Électrique (hôtes de niveau 5 et plus). */
-    fun arrivee(e: Etat, niveau: Int): TravelEstimate {
-        val b = estime(e.arriveeD, e.arriveeT + Moteur.chargeRestante())
+    /**
+     * Tuile du bas : la prochaine étape seulement (recharge, étape ou arrivée), lisible en conduite. Heure, temps et
+     * distance jusqu'à elle ; en mode Électrique (hôtes de niveau 5 et plus), son nom et la batterie prévue, et pour une
+     * recharge la disponibilité de ses points rapides (« 2/6 ») avec un éclair coloré si la voiture l'affiche. La voiture
+     * prend une version plus courte si la place manque. Le détail jusqu'à l'arrivée est dans l'écran « Arrêts ».
+     */
+    fun arrivee(e: Etat, niveau: Int, ctx: CarContext? = null): TravelEstimate {
+        val a = e.prochain
+        val b = estime(e.prochainD, e.prochainT)
         if (Moteur.electrique && niveau >= 5) {
-            val p = Moteur.socA(e.s + e.arriveeD)
-            // prochaine recharge d'abord ; la voiture prend la version courte si la place manque
-            val borne = Moteur.plan?.etapes?.firstOrNull { it.arret.recharge }; val court = pct(p) + " à l'arrivée"
-            b.setTripText(if (borne == null) CarText.create(court) else CarText.Builder("${pct(borne.soc)} à la borne · $court").addVariant(court).build())
+            val p = Moteur.socA(e.s + e.prochainD); val nom = a.nom.ifBlank { if (a.final) "Arrivée" else "Étape" }
+            val d = if (a.recharge) Moteur.borneDe(a)?.dispo(3..4)?.takeIf { it.total > 0 } else null
+            val court = pct(p); val moyen = if (d != null) "$court · ${d.texte}" else court
+            b.setTripText(CarText.Builder("$nom · $moyen").addVariant(moyen).addVariant(court).build())
+            if (d != null && ctx != null) runCatching {
+                b.setTripIcon(CarIcon.Builder(IconCompat.createWithResource(ctx, R.drawable.ic_eclair))
+                    .setTint(when (d.etat) { "free" -> CarColor.GREEN; "busy" -> CarColor.RED; else -> CarColor.DEFAULT }).build())
+            }
             if (p < 5) b.setRemainingDistanceColor(CarColor.RED)
         }
         return b.build()

@@ -8,13 +8,15 @@ Licence Ouverte. Deux ressources CSV :
   - dynamique (schéma etalab/schema-irve-dynamique)  : état / occupation de chaque PDC
 
 Fichiers produits dans --out :
-  stations.json   stations pour la carte : position, puissance, points, réseaux (lu au démarrage)
+  stations.json   stations pour la carte : position, puissance, points, réseaux, points par classe de puissance
+                  (colonne « pc » : [<22 kW, 22-49, 50-149, 150 et plus]) (lu au démarrage)
   details/X_Y.json  nom du lieu, adresse, prises (type, points, kW), 24 h/24, carte bancaire, par tuile de 0,5°
                   (X = floor(lon × 2), Y = floor(lat × 2)) ; colonne « i » = indice de la station dans stations.json.
                   L'appli ne lit que les tuiles des bornes affichées.
   details.json    les mêmes détails pour toutes les stations, dans l'ordre (repli, et anciennes versions de l'appli)
-  status.json     disponibilité par indice de station (relue toutes les 2 min par l'appli)
-  pdc.json.gz     correspondance PDC -> station (sert au calcul de status.json)
+  status.json     disponibilité par indice de station (relue toutes les 2 min par l'appli) ; 5e élément de chaque
+                  ligne : [[classe, libres, renseignés], …] par classe de puissance (1 à 4, voir kw_class)
+  pdc.json.gz     correspondance PDC -> [station, classe de puissance] (sert au calcul de status.json)
   meta.json       dates de génération, compteurs, URL sources
 
 Usage :
@@ -113,6 +115,12 @@ PLUGS = ["ccs", "t2", "chademo", "ef"]
 
 def truthy(v):
     return (v or "").strip().lower() in ("true", "1", "vrai", "oui", "yes", "t")
+
+
+def kw_class(kw):
+    """Classe de puissance d'un point de charge, mêmes seuils que speedClass() de l'appli :
+    1 = moins de 22 kW, 2 = 22 à 49, 3 = 50 à 149, 4 = 150 et plus (0 = inconnue, comptée en 1)."""
+    return 4 if kw >= 150 else 3 if kw >= 50 else 2 if kw >= 22 else 1
 
 
 def kw_of(v):
@@ -317,6 +325,7 @@ def resolve_networks(stations):
             segs.pop(0)
         site = " - ".join(segs)
         bad = (not re.search(r"[A-Za-zÀ-ÿ]{3}", site) or re.match(r"^FR[\*\s]?[A-Z0-9]{3}", site.upper())
+               or CODE_SITE.fullmatch(site.strip())
                or norm(site) == norm(s["net"]) or norm(site) in norm(s["addr"]))
         s["site"] = "" if bad else site[:60]
         for k in ("_ens", "_op", "_am", "_name", "_code"):
@@ -327,6 +336,10 @@ def resolve_networks(stations):
     log(f"réseaux : {len(nets)} noms distincts ; origine {stats}")
     log("réseaux les plus fréquents : " + ", ".join(f"{k} ({v})" for k, v in sorted(nets.items(), key=lambda kv: -kv[1])[:40]))
     log("IZIVIA : " + ", ".join(f"{k} ({v})" for k, v in nets.items() if "iziv" in k.lower()))
+
+
+# nom de station qui n'est qu'un code interne (« LFR3746EVCP02 », « FR*ABC*P12345 ») : pas un nom de lieu
+CODE_SITE = re.compile(r"(?i)(?=.*\d)[A-Z]{0,3}\*?FR[\*\s]?[A-Z0-9]{3,}[\*\s]?[A-Z0-9]*")
 
 
 def clean(s, n=80):
@@ -375,16 +388,17 @@ def build_static(src):
         s = stations.get(sid)
         if s is None:
             g = lambda k: clean(row.get(f[k]) if f[k] else "", 120)
-            s = stations[sid] = {"lon": xy[0], "lat": xy[1], "kw": 0.0, "n": 0, "plugs": {}, "h24": False, "cb": False,
+            s = stations[sid] = {"lon": xy[0], "lat": xy[1], "kw": 0.0, "n": 0, "pc": [0, 0, 0, 0], "plugs": {}, "h24": False, "cb": False,
                                  "addr": clean(address(g("addr"))),
                                  "_ens": g("ens"), "_op": g("op"), "_am": g("am"), "_name": g("name"),
                                  "_code": op_code(sid, pdc)}
-        s["kw"] = max(s["kw"], kw_of(row.get(f["kw"])))
+        kw = kw_of(row.get(f["kw"]))
+        s["kw"] = max(s["kw"], kw)
         key = (sid, pdc or n_rows)
         if key not in seen:          # le consolidé peut contenir des doublons de PDC
             seen.add(key)
             s["n"] += 1
-            kw = kw_of(row.get(f["kw"]))
+            s["pc"][kw_class(kw) - 1] += 1
             for t in PLUGS:
                 if f["p_" + t] and truthy(row.get(f["p_" + t])):
                     n, m = s["plugs"].get(t, (0, 0))
@@ -394,7 +408,7 @@ def build_static(src):
         if f["cb"] and truthy(row.get(f["cb"])):
             s["cb"] = True
         if pdc:
-            pdc_map[pdc] = sid
+            pdc_map[pdc] = (sid, kw_class(kw))
 
     n_ids = len(stations)
     resolve_networks(stations)
@@ -412,8 +426,10 @@ def build_static(src):
     out = {
         "v": version, "t": NOW.isoformat(timespec="seconds"), "f": 2, "nets": net_names,
         # pas d'identifiant : la position dans la liste sert de clé (status.json, details.json)
-        "cols": ["lon", "lat", "kw", "n", "nets"],
-        "rows": [[s["lon"], s["lat"], round(s["kw"]), s["n"], [net_idx[n] for n in s["nets"]]]
+        # pc : points par classe de puissance [<22, 22-49, 50-149, 150+] (colonne ajoutée en fin : les anciennes
+        # versions de l'appli lisent les cinq premières et ignorent celle-ci)
+        "cols": ["lon", "lat", "kw", "n", "nets", "pc"],
+        "rows": [[s["lon"], s["lat"], round(s["kw"]), s["n"], [net_idx[n] for n in s["nets"]], s["pc"]]
                  for i in ids for s in [stations[i]]],
     }
     # plugs : [[type, nombre de points, kW max], …] ; h24 : ouvert 24 h/24 ; cb : paiement par carte bancaire
@@ -421,7 +437,7 @@ def build_static(src):
                "rows": [[S["site"], S["addr"], [[t, n, round(m)] for t, (n, m) in sorted(S["plugs"].items(), key=lambda x: PLUGS.index(x[0]))],
                          int(S["h24"]), int(S["cb"])] for i in ids for S in [stations[i]]]}
     pos = {i: k for k, i in enumerate(ids)}
-    return out, details, {p: pos[sid] for p, sid in pdc_map.items()}
+    return out, details, {p: [pos[sid], c] for p, (sid, c) in pdc_map.items()}
 
 
 def merge_nearby(stations, pdc_map):
@@ -448,13 +464,14 @@ def merge_nearby(stations, pdc_map):
                     if d <= best_d:
                         best, best_d = a, d
         if best is None:
-            anchors[sid] = dict(s, nets=[s["net"]], plugs=dict(s.get("plugs", {})))
+            anchors[sid] = dict(s, nets=[s["net"]], plugs=dict(s.get("plugs", {})), pc=list(s["pc"]))
             grid.setdefault((cx, cy), []).append(sid)
             remap[sid] = sid
         else:
             A = anchors[best]
             A["kw"] = max(A["kw"], s["kw"])
             A["n"] += s["n"]
+            A["pc"] = [a + b for a, b in zip(A["pc"], s["pc"])]
             if s["net"] not in A["nets"]:
                 A["nets"].append(s["net"])
             for t, (n, m) in s.get("plugs", {}).items():
@@ -467,7 +484,7 @@ def merge_nearby(stations, pdc_map):
             remap[sid] = best
     for A in anchors.values():
         A.pop("net", None)
-    return anchors, {p: remap[s] for p, s in pdc_map.items()}
+    return anchors, {p: (remap[s], c) for p, (s, c) in pdc_map.items()}
 
 
 # ------------------------------------------------------------ dynamique ----
@@ -518,16 +535,21 @@ def build_dynamic(src, pdc_map, version):
 
     st = {}
     for pdc, (ts, free) in latest.items():
-        s = st.setdefault(pdc_map[pdc], [0, 0, 0])
+        k, c = pdc_map[pdc]
+        s = st.setdefault(k, [0, 0, 0, {}])
         s[0] += free
         s[1] += 1
         s[2] = max(s[2], int(ts.timestamp() // 60))   # minutes epoch, compact
+        x = s[3].setdefault(c, [0, 0])
+        x[0] += free
+        x[1] += 1
     log(f"dynamique : {n_rows} lignes, {n_unknown_pdc} PDC absents du statique, "
         f"{len(latest)} PDC avec statut valable, {len(st)} stations")
-    # [indice de la station dans stations.json, libres, renseignés, âge du statut en minutes]
+    # [indice de la station dans stations.json, libres, renseignés, âge du statut en minutes,
+    #  [[classe de puissance, libres, renseignés], …]] ; le 5e élément est ignoré des anciennes versions de l'appli
     now_min = int(NOW.timestamp() // 60)
     return {"v": version, "t": NOW.isoformat(timespec="seconds"), "f": 2,
-            "s": [[k, a, b, max(0, now_min - ts)] for k in sorted(st) for a, b, ts in [st[k]]]}
+            "s": [[k, a, b, max(0, now_min - ts), [[c, *cl[c]] for c in sorted(cl)]] for k in sorted(st) for a, b, ts, cl in [st[k]]]}
 
 
 # ------------------------------------------------------------------ main ---
@@ -581,7 +603,7 @@ def main():
     pm_ok = False
     if os.path.exists(P("pdc.json.gz")):
         with gzip.open(P("pdc.json.gz")) as fh:
-            pm_ok = json.load(fh).get("f") == 2       # format courant (indices de stations)
+            pm_ok = json.load(fh).get("f") == 3       # format courant ([indice de station, classe de puissance])
     redo = (a.static or a.static_csv or not pm_ok or not os.path.exists(P("details.json")) or not os.path.isdir(P("details"))
             or not os.path.exists(P("stations.json")) or not last or NOW - last > STATIC_MAX_AGE)
     if redo:
@@ -591,7 +613,7 @@ def main():
         write_json(P("stations.json"), stations)
         write_json(P("details.json"), details)
         write_detail_tiles(a.out, stations, details)
-        write_json(P("pdc.json.gz"), {"v": stations["v"], "f": 2, "m": pdc_map}, gz=True)
+        write_json(P("pdc.json.gz"), {"v": stations["v"], "f": 3, "m": pdc_map}, gz=True)
         meta.update(static_at=NOW.isoformat(timespec="seconds"), static_src=static_src,
                     stations=len(stations["rows"]), pdc=len(pdc_map), version=stations["v"])
     with gzip.open(P("pdc.json.gz")) as fh:

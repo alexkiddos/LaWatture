@@ -42,18 +42,30 @@ object Lecture {
             .put("snapped_waypoints", JSONObject().put("coordinates", t.optJSONArray("snapped_waypoints") ?: JSONArray()))
         return chemin(p)
     }
-    /** stations.json : { v, nets, rows: [[lon, lat, kw, points, [réseaux]], …] } ; le rang sert d'identifiant. */
+    /**
+     * stations.json : { v, nets, rows: [[lon, lat, kw, points, [réseaux], [points par classe de puissance]], …] } ;
+     * le rang sert d'identifiant. La 6e colonne manque dans les anciennes données.
+     */
     fun bornes(j: JSONObject): List<Borne> {
         val nets = j.getJSONArray("nets"); val rows = j.getJSONArray("rows")
         return List(rows.length()) { i -> val r = rows.getJSONArray(i); val k = r.getJSONArray(4)
-            Borne(i, r.getDouble(0), r.getDouble(1), r.optDouble(2, 0.0), r.optInt(3, 0), List(k.length()) { nets.getString(k.getInt(it)) }) }
+            val pc = r.optJSONArray(5)?.takeIf { it.length() == 4 }?.let { a -> IntArray(4) { a.optInt(it, 0) } }
+            Borne(i, r.getDouble(0), r.getDouble(1), r.optDouble(2, 0.0), r.optInt(3, 0), List(k.length()) { nets.getString(k.getInt(it)) }, pc) }
     }
-    /** status.json : [rang, libres, renseignés, âge en minutes] ; plus de 7 jours = sans donnée, comme sur le site. */
+    /**
+     * status.json : [rang, libres, renseignés, âge en minutes, [[classe, libres, renseignés], …]] ; plus de 7 jours = sans
+     * donnée, comme sur le site. Le 5e élément (détail par classe de puissance) manque dans les anciennes données.
+     */
     fun dispo(j: JSONObject, b: List<Borne>) {
-        b.forEach { it.libres = null; it.suivis = 0 }
+        b.forEach { it.libres = null; it.suivis = 0; it.parClasse = null; it.age = 0 }
         val s = j.getJSONArray("s")
         for (i in 0 until s.length()) { val r = s.getJSONArray(i); val x = b.getOrNull(r.getInt(0)) ?: continue
-            if (r.getInt(2) > 0 && r.optInt(3, 0) <= 7 * 1440) { x.libres = r.getInt(1); x.suivis = r.getInt(2) } }
+            if (r.getInt(2) > 0 && r.optInt(3, 0) <= 7 * 1440) {
+                x.libres = r.getInt(1); x.suivis = r.getInt(2); x.age = r.optInt(3, 0)
+                r.optJSONArray(4)?.let { c -> x.parClasse = Array(4) { IntArray(2) }.also { o ->
+                    for (k in 0 until c.length()) { val e = c.optJSONArray(k) ?: continue; val n = e.optInt(0, 0)
+                        if (n in 1..4) o[n - 1] = intArrayOf(e.optInt(1, 0), e.optInt(2, 0)) } } }
+            } }
     }
     fun details(j: JSONObject, b: List<Borne>) {
         val cols = j.getJSONArray("cols"); val ix = (0 until cols.length()).associateBy { cols.getString(it) }; val rows = j.getJSONArray("rows")

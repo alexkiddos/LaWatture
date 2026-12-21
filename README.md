@@ -91,13 +91,34 @@ publiée par le Point d'accès national (transport.data.gouv.fr), Licence Ouvert
   `python3 outils/irve_build.py --out out`. `?data=` n'accepte que le même site ou les branches de
   `alexkiddos/LaWatture` sur raw.githubusercontent.com (toute autre source est ignorée).
 
+### Disponibilité par puissance
+
+Chaque point de charge est rangé dans une classe de puissance (mêmes seuils que le filtre : moins de 22 kW, 22 à 49,
+50 à 149, 150 kW et plus). `stations.json` donne le nombre de points par classe (colonne `pc`) et chaque ligne de
+`status.json` se termine par `[[classe, libres, renseignés], …]` (les anciennes versions de l'appli lisent les quatre
+premiers éléments et ignorent le reste ; `pdc.json.gz` passe au format 3 : `[station, classe]` par point de charge).
+
+Seuls comptent les points de la **puissance demandée** : celle du filtre de puissance, sinon les rapides (50 kW et plus)
+d'une station rapide, ou tous les points d'une station lente (`wantCls` / `availOf` dans `js/app.js`, `Borne.dispo` côté
+Android). Une station de 120 kW dont seuls les 22 kW sont libres est donc rouge. Affichage : pictogramme coloré (éclair
+pour les rapides, prise pour l'AC) suivi de libres / total (« 0/2 », « ?/12 » sans statut) ; la fiche d'une borne a
+une ligne par puissance avec un point par point de charge (barre continue au-delà de 12), celles hors de la puissance
+demandée atténuées. En guidage, la tuile de la prochaine recharge montre l'éclair, libres / total et les points (l'heure
+du statut s'il a plus d'une heure) ; une recharge avec une pause (repas…) montre aussi les points lents. Le planificateur
+ne compte que les points rapides.
+
+**Rapides occupés en route** : à chaque relève (2 min) et au départ, si tous les points rapides de la prochaine recharge
+sont occupés (statut de moins d'une heure), annonce vocale et question dans la zone de manœuvre : « Y aller » la remplace
+par la borne rapide libre la plus proche d'elle sur le trajet (atteignable avec 10 % de réserve), « Garder » la laisse.
+Une seule alerte par borne tant qu'elle ne redevient pas libre.
+
 Sur la carte :
 
 | Couleur | Signification |
 |---|---|
-| gris | pas de donnée de disponibilité (station absente du flux dynamique, statut inconnu ou de plus de 7 jours) |
-| vert | au moins un point de charge libre et en service |
-| rouge | aucun point libre (tous occupés, réservés ou hors service) |
+| gris | pas de donnée de disponibilité à la puissance demandée (station absente du flux dynamique, statut inconnu ou de plus de 7 jours) |
+| vert | au moins un point libre et en service à la puissance demandée |
+| rouge | aucun point libre à la puissance demandée (tous occupés, réservés ou hors service) |
 
 | Puissance max de la station | Icône |
 |---|---|

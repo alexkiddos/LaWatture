@@ -198,6 +198,10 @@ object Phrases {
         return "${if (d >= 200) rond(d / 50) * 50 else max(10, rond(d / 10) * 10)} mètres"
     }
     fun majuscule(t: String) = t.replaceFirstChar { it.uppercase() }
+    /** Âge d'un statut de borne, comme ago() du site : « il y a 5 min », « il y a 2 h ». */
+    fun ilYa(min: Int): String = if (min < 1) "à l'instant" else if (min < 60) "il y a $min min" else if (min < 48 * 60) "il y a ${rond(min / 60.0)} h" else "il y a ${rond(min / 1440.0)} j"
+    /** Distance écrite courte : « 850 m », « 4,2 km », « 31 km ». */
+    fun km(m: Double): String = if (m < 1000) "${rond(m / 50) * 50} m" else if (m < 10000) (rond(m / 100) / 10.0).toString().replace('.', ',') + " km" else "${rond(m / 1000)} km"
     /** Math.round de JavaScript (0,5 vers le haut). */
     fun rond(v: Double) = floor(v + 0.5).toInt()
 }

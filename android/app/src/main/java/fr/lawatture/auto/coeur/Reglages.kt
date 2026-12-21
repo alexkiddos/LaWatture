@@ -5,7 +5,12 @@ import org.json.JSONObject
 
 class Favori(val genre: String, val lieu: Lieu)
 /** Trajet enregistré ; [trace] : tracé figé (voir Fige), absent des trajets enregistrés avant lui. */
-class TrajetEnregistre(val titre: String, val points: List<Triple<Lieu, Boolean, Boolean>>, val recharges: List<Triple<Double, Double, Int>>, val trace: JSONObject? = null)
+/**
+ * Recharge d'un trajet enregistré : position, niveau visé ; [rang] : indice dans les points du trajet de l'étape avant
+ * laquelle elle se trouve, [d] : distance depuis le départ (m). Ces deux-là manquent dans les trajets enregistrés avant.
+ */
+class RechargeEnregistree(val lon: Double, val lat: Double, val soc: Int, val rang: Int? = null, val d: Double? = null)
+class TrajetEnregistre(val titre: String, val points: List<Triple<Lieu, Boolean, Boolean>>, val recharges: List<RechargeEnregistree>, val trace: JSONObject? = null)
 
 /** Réglages de l'appli web (clés localStorage « ve:* »), recopiés par MainActivity. Une clé illisible est ignorée. */
 class Reglages(json: String?) {
@@ -46,7 +51,8 @@ class Reglages(json: String?) {
         val a = x.optJSONArray("pts") ?: return@mapNotNull null
         val p = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { q -> lieu(q)?.let { Triple(it, truthy(q, "via"), q.optString("kind") == "me") } } }
         val c = x.optJSONArray("ch") ?: JSONArray()
-        if (p.size < 2) null else TrajetEnregistre(x.optString("title", "Trajet"), p, (0 until c.length()).map { i -> c.getJSONArray(i).let { Triple(it.getDouble(0), it.getDouble(1), it.optInt(2, 80)) } }, x.optJSONObject("trace"))
+        if (p.size < 2) null else TrajetEnregistre(x.optString("title", "Trajet"), p, (0 until c.length()).map { i -> c.getJSONArray(i).let {
+            RechargeEnregistree(it.getDouble(0), it.getDouble(1), it.optInt(2, 80), if (it.length() > 3) it.optInt(3) else null, if (it.length() > 4) it.optDouble(4) else null) } }, x.optJSONObject("trace"))
     }
     private val voitures: List<JSONObject> = obj("cars")?.optJSONArray("list")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
     private val active = obj("cars")?.optString("active").orEmpty()

@@ -2,14 +2,32 @@ package fr.lawatture.auto.coeur
 
 import kotlin.math.*
 
-class Borne(val id: Int, val lon: Double, val lat: Double, val kw: Double, val points: Int, val reseaux: List<String>) {
+/** Disponibilité des points d'une plage de classes de puissance : « free », « busy » ou « none » ; [total] : au moins [suivis]. */
+class Dispo(val etat: String, val libres: Int, val suivis: Int, val total: Int, val ancien: Boolean) {
+    /** « 2/6 », ou « ?/6 » sans donnée ; vide sans point de cette puissance. */
+    val texte get() = if (total == 0) "" else "${if (etat == "none") "?" else libres}/$total"
+}
+
+class Borne(val id: Int, val lon: Double, val lat: Double, val kw: Double, val points: Int, val reseaux: List<String>, val parPuissance: IntArray? = null) {
     var lieu = ""; var adresse = ""
     /** Points libres et points renseignés ; null = pas de donnée en direct. */
     var libres: Int? = null; var suivis = 0
+    /** Par classe de puissance (1 : < 22 kW, 2 : 22-49, 3 : 50-149, 4 : 150 et plus, comme FiltreBornes.classe) : [libres, renseignés] ; null avec les anciennes données. Âge du statut en minutes. */
+    var parClasse: Array<IntArray>? = null; var age = 0
     val ll get() = LL(lon, lat)
     val rapide get() = kw >= 50
-    /** Même règle que le site : sans donnée, libre (au moins un point) ou occupée. */
-    val etat get() = if (libres == null) "none" else if (libres!! > 0) "free" else "busy"
+    /** Classes qui comptent : les rapides d'une station rapide, tous les points d'une station lente ; [vitesse] : filtre (2 à 4). */
+    fun classes(vitesse: Int = 0) = if (vitesse >= 2) vitesse..4 else if (rapide) 3..4 else 1..4
+    /** Comme availOf() du site : seuls les points des classes demandées comptent (anciennes données : tous les points). */
+    fun dispo(c: IntRange = classes()): Dispo {
+        val n = parPuissance?.let { p -> c.sumOf { p[it - 1] } } ?: points
+        val l = libres ?: return Dispo("none", 0, 0, n, false)
+        var f = l; var r = suivis
+        parClasse?.let { p -> f = c.sumOf { p[it - 1][0] }; r = c.sumOf { p[it - 1][1] } }
+        return Dispo(if (r == 0) "none" else if (f > 0) "free" else "busy", f, r, max(n, r), age > 60)
+    }
+    /** Même règle que le site : sans donnée, libre (au moins un point de la puissance voulue) ou occupée. */
+    val etat get() = dispo().etat
     /** Même clé que le site pour les bornes écartées. */
     val cle get() = String.format(java.util.Locale.ROOT, "%.4f,%.4f", lon, lat)
     val titre get() = lieu.ifEmpty { reseaux.joinToString(" · ") }.ifEmpty { "Borne" }
@@ -31,7 +49,7 @@ object Bornes {
     /** Une borne par portion du trajet, la plus intéressante : puissance, disponibilité, peu de détour, et d'abord les réseaux préférés. */
     fun choisir(l: List<BorneTrajet>, d0: Double, total: Double, max: Int): List<BorneTrajet> {
         val bloc = max(5000.0, (total - d0) / max)
-        return l.groupBy { ((it.d - d0) / bloc).toInt() }.values.map { q -> q.maxBy { b -> min(b.borne.kw, 200.0) + (if (b.borne.etat == "free") 60 else 0) + (if (b.preferee) 200 else 0) - b.hors / 30 } }
+        return l.groupBy { ((it.d - d0) / bloc).toInt() }.values.map { q -> q.maxBy { b -> min(b.borne.kw, 200.0) + (if (b.borne.dispo(3..4).etat == "free") 60 else 0) + (if (b.preferee) 200 else 0) - b.hors / 30 } }
             .sortedBy { it.d }.take(max)
     }
     /** Bornes voulues ([garder], rapides par défaut) à moins de [couloir] mètres du tracé, entre d0 et d1, dans l'ordre du trajet. */
