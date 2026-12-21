@@ -51,7 +51,7 @@ async function donnees(page) {
     ev('t1', 'travaux', 'ConstructionWorks/constructionWork', { type: 'Point', coordinates: P(.6) }),
     ev('a1', 'accident', 'Accident/accident', { type: 'Point', coordinates: [4.8357, 45.764] }),       // Lyon : hors trajet
   ] } };
-  const vigil = { t: new Date().toISOString(), zones: [{ c: P(.02), r: 1500, v: 80 }] };
+  const vigil = { t: new Date().toISOString(), zones: [{ c: P(process.env.VG_DANS ? .006 : .02), r: 1500, v: 80 }] };
   const json = (r, j) => r.fulfill({ json: j, headers: { 'access-control-allow-origin': '*' } });
   await page.route(/\/data\/trafic\.json/, (r) => json(r, trafic));
   await page.route(/\/data\/vigilance\.json/, (r) => json(r, vigil));
@@ -70,9 +70,10 @@ test('info trafic : seulement le long du tracé, icônes rondes, pilules à côt
   await expect(page.locator('#nvTrafic small')).toHaveText(/file 3/);
   const ordre = await page.evaluate(() => [...document.querySelectorAll('.nv-pills > :not([hidden])')].map((e) => e.id).filter((id) => id !== 'nvSimTag'));     // étiquette de la simulation
   expect(ordre.slice(0, 3)).toEqual(['nvBat', 'nvTrafic', 'nvTrafic2']);
-  // zone de vigilance à moins de 3 km : anneau du compteur et étiquette, plus de pilule à part
+  // zone de vigilance à moins de 3 km : anneau du compteur, panneau 80 cerclé d'orange et distance, plus de pilule à part
   await expect(page.locator('#nvSpeed')).toHaveClass(/\bvg\b/);
-  await expect(page.locator('#nvVigil')).toContainText('Vigilance');
+  await expect(page.locator('#nvVigil')).toContainText(/vigilance dans|encore/);
+  await expect(page.locator('#nvVgLim')).toHaveText('80');
   await page.screenshot({ path: 'test-results/trafic-pilules.png' });
   // toucher une pilule : la bulle de l'événement, avec son icône
   await page.locator('#nvTrafic').click();

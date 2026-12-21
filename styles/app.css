@@ -1195,14 +1195,20 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
 .nv-trafic small { color: var(--text-2); font-size: 12px; font-weight: 500; }
 .trafic-pop .tr-h, .nv-trpop .tr-h { display: inline-flex; gap: 8px; align-items: center; vertical-align: top; }
 .tr-h img { flex: none; }
-/* zone de vigilance : anneau orange autour du compteur (léger à l'approche, plein dans la zone), distance à droite */
-.nv-speed.vg { box-shadow: 0 0 0 3px rgba(240, 140, 0, .55), var(--map-shadow); }
-.nv-speed.vg-in { box-shadow: 0 0 0 6px #f08c00, var(--map-shadow); }
+/* zone de vigilance : anneau orange autour du compteur, qui se vide jusqu'à la fin de la zone (atténué et plein à
+   l'approche) ; limite de la zone dans un panneau cerclé d'orange (à la place du panneau habituel) ; distance à droite */
+.nv-speed::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; display: none; pointer-events: none;
+  background: conic-gradient(#f08c00 calc(var(--vgp, 1) * 360deg), rgba(60, 40, 10, .55) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5.5px)); }
+.nv-speed.vg::before { display: block; opacity: .5; }
+.nv-speed.vg-in::before { opacity: 1; }
+.nv-speed.vgv .nv-lim:not(.nv-vglim) { display: none; }
+.nv-vglim { border-color: #f08c00; z-index: 1; }
 body.no-gps.no-lim .nv-speed.vg { display: flex; }
-.nv-vgl { position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); white-space: nowrap; background: var(--map-btn);
-  color: var(--text); box-shadow: var(--map-shadow); border-radius: 12px; padding: 5px 10px; font-size: 15px; font-weight: 600; line-height: 1.15;
-  display: flex; flex-direction: column; border-left: 4px solid #f08c00; }
-.nv-vgl small { margin: 0; font-size: 11px; font-weight: 500; color: var(--text-2); }
+body.no-lim .nv-speed.vgv .nv-vglim:not([hidden]) { display: grid !important; }
+.nv-vgl { position: absolute; left: calc(100% + 14px); bottom: 2px; white-space: nowrap; background: #1d1f1f; color: #fff;
+  box-shadow: var(--map-shadow); border-radius: 9px; padding: 6px 11px; font-size: 14px; font-weight: 600; line-height: 1.1; }
 .nv-vgl[hidden] { display: none; }
 .nv-trpop { position: fixed; z-index: 30; left: 12px; right: 12px; top: calc(150px + env(safe-area-inset-top)); max-width: 380px;
   background: var(--sheet); color: var(--text); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.35;

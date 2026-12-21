@@ -99,7 +99,7 @@
     VG.addImages(map);
     map.addSource('vigil', { type: 'geojson', data: FC([]) });
     map.addLayer({ id: 'vigil-p', type: 'symbol', source: 'vigil', minzoom: 8, filter: ['==', ['geometry-type'], 'Point'],
-      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .75, 13, 1.05], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
+      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .75, 13, 1.05], 'icon-anchor': 'center', 'icon-allow-overlap': true } });
   }
   // tracé suivi, sinon variante choisie (distances cumulées calculées ici)
   function traceVigil() {
@@ -278,12 +278,17 @@
     },
     // zones de vigilance : contenu de vigilance.json, ou null (masquées)
     vigil(j) { zonesVigil = combine || !j ? null : j.zones || []; vigilR = undefined; donneesVigil(); },
-    // zone de vigilance en cours ou à venir : anneau orange autour du compteur (plein dans la zone), texte à côté
+    // zone de vigilance en cours ou à venir (texte de l'application) : anneau orange autour du compteur, qui se vide
+    // jusqu'à la fin de la zone (zone retrouvée ici sur le tracé), limite dans un panneau cerclé d'orange, distance à côté
     alerteVigil(texte) {
       const on = !combine && !!texte, dans = on && /encore/.test(texte), v = $('#vitesse');
-      v.classList.toggle('vg', on); v.classList.toggle('vg-in', dans);
+      const s = S ? S.sFix : 0, z = on ? vigilL.find(x => x.d + x.len > s - 50 && x.d - s < 3100) : null;
+      v.classList.toggle('vg', on); v.classList.toggle('vg-in', dans); v.classList.toggle('vgv', !!z?.v);
+      $('#vglim').textContent = z?.v || '';
+      v.style.setProperty('--vgp', dans && z ? Math.max(0, Math.min(1, (z.d + z.len - s) / z.len)).toFixed(3) : 1);
       const g = $('#vigil'); g.classList.toggle('on', on); if (!on) return;
-      g.querySelector('.t').textContent = texte.replace(/^Zone de vigilance( · )?/, '').replace(/ km\/h/, '') || 'Vigilance';
+      const m = texte.match(/(encore|dans) (.+)$/);
+      g.textContent = m ? (m[1] === 'encore' ? 'encore ' + m[2] : 'vigilance dans ' + m[2]) : 'Zone de vigilance';
     },
     fin() { S = null; trait = null; variantes = null; placerReperes([]); placerDurees(); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
     vue(v) { vue = v; libre = 0; if (S && v === 'trajet') recadrer(); },
