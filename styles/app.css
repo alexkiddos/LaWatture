@@ -966,14 +966,14 @@ body.trace-off .rt-label, body.trace-off .rt-alt-tag, body.trace-off .rt-toll-ta
 .nv-mini svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 #nvBatHint { color: var(--text-2); font-size: 14.5px; margin: 0 2px 12px; }
 /* bornes à venir (feuille de la pastille batterie) */
-.nv-uplbl { color: var(--text-2); font-size: 14px; margin: 0 2px -6px; }
+.nv-uplbl { color: var(--text-2); font-size: 14px; margin: 0 2px 2px; }
 .nv-up { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; min-height: 0; }
 .nv-up[hidden] { display: none; }
 .nv-uph { display: flex; justify-content: space-between; padding: 0 4px; font-size: 12.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
 .nv-upl { display: flex; flex-direction: column; gap: 8px; }
 .nv-upr { width: 100%; min-height: 64px; box-sizing: border-box; background: var(--card); color: var(--text); border-radius: 16px; padding: 10px 12px 10px 14px; display: flex; align-items: center; gap: 12px; text-align: left; }
 .nv-upr.plan { box-shadow: inset 0 0 0 2px var(--green); }
-.nv-upr .km { flex: none; width: 54px; text-align: right; line-height: 1.15; }
+.nv-upr .km { flex: none; min-width: 34px; text-align: center; line-height: 1.15; }
 .nv-upr .km b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .nv-upr .km small { display: block; font-size: 12px; color: var(--text-2); }
 .nv-upr .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -1214,6 +1214,7 @@ body.land .nv-trpop { left: calc(var(--pl) + 12px); }
 .nv-av + .nv-av { margin-left: 8px; }
 .avd { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 96px; }
 .avd i { width: 8px; height: 8px; border-radius: 50%; background: var(--grey-dot); }
+.avd.grid { display: inline-grid; max-width: none; justify-content: center; }
 .avd i.f { background: var(--free); } .avd i.b { background: var(--busy); }
 .avbar { display: flex; width: 70px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--grey-dot); }
 .avbar i { display: block; height: 100%; background: var(--grey-dot); }
