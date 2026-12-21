@@ -190,7 +190,8 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   brouillard, vent fort, inondation), gris (voie réduite, règle de circulation). Le cas vient de la catégorie et du
   sous-type DATEX (`ty`), voir `iconKey` dans `js/trafic.js`. Événement durable (travaux, fermeture longue…) atténué.
   Bulle au toucher : description du gestionnaire telle quelle, source et heure de mise à jour (licence). Relu toutes
-  les 5 min. Interrupteur « Info trafic » dans Options du trajet → Affichage en conduite (`drv.trafic`).
+  les 5 min. Un seul interrupteur pour toute l'info Bison Futé : « Info trafic » dans Options du trajet → Affichage en
+  conduite (`drv.trafic`).
 - Les cartes du trajet résument « 1 bouchon · 2 zones de travaux ». En guidage, les **deux prochains événements** à
   moins de 30 km (restrictions exclues) en pilules à droite de la pilule batterie : icône et distance (« 12 km »,
   « encore 2 km » dedans, file d'un bouchon en petit) ; toucher = détail. Annonce vocale une fois vers 2 km (« Attention,

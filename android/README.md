@@ -76,8 +76,7 @@ variante choisie), une icône ronde par cas (`assets/trafic/`, choisie par `js/t
 portion de route colorée ; rien sans tracé ; le combiné n'en montre aucun (règle NF-9).
 Les variantes du trajet résument « ⚠ 1 bouchon · 2 zones de travaux ». En guidage, pastille du prochain événement à
 moins de 30 km en haut à gauche de la carte (icône du cas et texte), annonce « Attention, bouchon dans 2 kilomètres » une fois, sans couper une
-consigne en cours. « Affichage » : **Info trafic** (Affichée / Masquée) et **Travaux et restrictions** (Masqués hors
-trajet / Affichés). Sans réglage dans la voiture, ceux du téléphone s'appliquent (Options du trajet → Affichage en
+consigne en cours. « Affichage » : **Info trafic** (Affichée / Masquée), seul réglage pour toute l'info Bison Futé. Sans réglage dans la voiture, ceux du téléphone s'appliquent (Options du trajet → Affichage en
 conduite) ; changés sur le téléphone, ce sont eux qui l'emportent. Logique dans `coeur/Trafic.kt`, testée par
 `TraficTest`.
 

@@ -92,7 +92,7 @@ object Moteur {
     fun synchroniser(json: String) {
         if (json == prefs.getString(CLE_WEB, null)) return
         val avant = reglages.batterie; val voixAvant = reglages.voix; val themeAvant = reglages.theme; val fondAvant = reglages.fond; val filtreAvant = reglages.filtre
-        val traficAvant = reglages.trafic; val travauxAvant = reglages.travaux; val vigilAvant = reglages.vigil
+        val traficAvant = reglages.trafic; val vigilAvant = reglages.vigil
         val modeAvant = reglages.electrique; val eviterAvant = reglages.options.eviter; val vmaxAvant = reglages.options.vmax
         val vehiculeAvant = reglages.vehiculeId; val tempAvant = reglages.temperature; val orientAvant = reglages.orient
         prefs.edit().putString(CLE_WEB, json).apply(); reglages = Reglages(json)
@@ -102,7 +102,6 @@ object Moteur {
         if (reglages.fond != fondAvant) prefs.edit().remove("fond").apply()
         if (reglages.voix != voixAvant) { voix.mode = reglages.voix; prefs.edit().remove("voix").apply() }
         if (reglages.trafic != traficAvant) prefs.edit().remove("trafic").apply()
-        if (reglages.travaux != travauxAvant) prefs.edit().remove("travaux").apply()
         if (reglages.orient != orientAvant) prefs.edit().remove("orient").apply()
         if (reglages.vigil != vigilAvant) prefs.edit().remove("vigil").apply()
         if (reglages.electrique != modeAvant) prefs.edit().remove("mode").apply()
@@ -127,8 +126,6 @@ object Moteur {
     var traficAffiche: Boolean get() = if (prefs.contains("trafic")) prefs.getBoolean("trafic", true) else reglages.trafic
         set(v) { prefs.edit().putBoolean("trafic", v).apply(); actualiserTrafic(true) }
     /** Travaux et restrictions durables : masqués par défaut, sauf sur le trajet. */
-    var travauxAffiches: Boolean get() = if (prefs.contains("travaux")) prefs.getBoolean("travaux", false) else reglages.travaux
-        set(v) { prefs.edit().putBoolean("travaux", v).apply(); prevenir { it.traficChange() } }
     /** Zones de vigilance : masquées par défaut ; réglées dans la voiture, sinon comme sur le téléphone. */
     var vigilAffichee: Boolean get() = if (prefs.contains("vigil")) prefs.getBoolean("vigil", false) else reglages.vigil
         set(v) { prefs.edit().putBoolean("vigil", v).apply(); actualiserVigil(true) }
@@ -153,7 +150,7 @@ object Moteur {
         set(v) { prefs.edit().putFloat("temp", v.toFloat()).apply(); optionsChange() }
     val modeleEnergie get() = Energie(vehicule, temperature, options.vmax)
     fun regleVoix(m: String) { voix.mode = m; prefs.edit().putString("voix", m).apply(); prevenir { it.etatChange() } }
-    private val REGLES_VOITURE = listOf("mode", "eviter", "vmax", "vehicule", "temp", "voix", "theme", "fond", "bornes", "filtre", "trafic", "travaux", "vigil", "orient")
+    private val REGLES_VOITURE = listOf("mode", "eviter", "vmax", "vehicule", "temp", "voix", "theme", "fond", "bornes", "filtre", "trafic", "vigil", "orient")
     /** Vrai si au moins un réglage a été changé dans la voiture. */
     val reglesDansLaVoiture get() = REGLES_VOITURE.any(prefs::contains)
     /** Oublie tout ce qui a été réglé dans la voiture : les réglages du téléphone s'appliquent de nouveau. */

@@ -460,7 +460,6 @@ class AffichageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte)
         choix("Mode", listOf("auto" to "Auto", "day" to "Jour", "night" to "Nuit"), Moteur.theme) { Moteur.theme = it }
         choix("Info trafic", listOf("oui" to "Affichée", "non" to "Masquée"), if (Moteur.traficAffiche) "oui" else "non") { Moteur.traficAffiche = it == "oui" }
         choix("Zones de vigilance", listOf("oui" to "Affichées", "non" to "Masquées"), if (Moteur.vigilAffichee) "oui" else "non") { Moteur.vigilAffichee = it == "oui" }
-        if (Moteur.traficAffiche) choix("Travaux et restrictions", listOf("non" to "Masqués hors trajet", "oui" to "Affichés"), if (Moteur.travauxAffiches) "oui" else "non") { Moteur.travauxAffiches = it == "oui" }
         if (Moteur.electrique) choix("Bornes sur la carte", listOf("oui" to "Affichées", "non" to "Masquées"), if (Moteur.bornesSurCarte) "oui" else "non") { Moteur.bornesSurCarte = it == "oui" }
         if (Moteur.electrique) l.addItem(Row.Builder().setTitle("Filtres des bornes").addText(Moteur.filtre.texte).setBrowsable(true).setOnClickListener { screenManager.push(FiltresEcran(carContext, carte)) }.build())
         return liste("Affichage", true, null, l.build())
