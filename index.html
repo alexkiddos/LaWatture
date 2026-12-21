@@ -665,6 +665,18 @@
     <button class="nav-btn nv-end" id="nvEnd">Fin</button>
   </div></div>
 </section>
+<!-- guidage : fiche d'une étape ou de l'arrivée (heure, batterie prévue, distance et temps) -->
+<section class="sheet hidden ov-sheet" id="sheetNavStop">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><span></span>
+    <button class="sq-btn" id="btnNavStopX" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="ov-t"><svg class="i" id="nsIc"><use href="#i-pin"/></svg><span id="nsT"></span></div>
+  <div class="ov-s" id="nsS"></div>
+  <div class="chg-box" id="nsBox"></div>
+  <button class="wide-btn near" id="btnNsLook"><svg class="i"><use href="#i-route"/></svg>Voir le trajet jusqu'ici</button>
+  <button class="wide-btn near" id="btnNsNear"><svg class="i"><use href="#i-bolt"/></svg>Bornes à proximité</button>
+  <button class="link-btn danger" id="btnNsDel">Retirer l'étape</button>
+</section>
 <section class="sheet hidden ov-sheet" id="sheetNavStops">
   <div class="handle-zone"><div class="handle"></div></div>
   <div class="sheet-head"><span></span><h2>Arrêts</h2>
