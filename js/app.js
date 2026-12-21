@@ -639,22 +639,26 @@
     if (lo == null) [lo, hi] = wantCls(s);
     const x = status[s.id], pc = s.pc;
     let n = 0; if (pc) for (let c = lo; c <= hi; c++) n += pc[c - 1]; else n = s.stalls;
-    if (!drv.avail || !x) return { a: 'none', f: 0, r: 0, n, t: 0, lo, hi };
+    const fast = s.kw >= 50;
+    if (!drv.avail || !x) return { a: 'none', f: 0, r: 0, n, t: 0, lo, hi, fast };
     let f = x[0], r = x[1];
     if (x[3]) { f = r = 0; for (let c = lo; c <= hi; c++) { f += x[3][c - 1][0]; r += x[3][c - 1][1]; } }
-    return { a: !r ? 'none' : f > 0 ? 'free' : 'busy', f, r, n: Math.max(n, r), t: x[2], lo, hi };
+    return { a: !r ? 'none' : f > 0 ? 'free' : 'busy', f, r, n: Math.max(n, r), t: x[2], lo, hi, fast };
   }
   function avail(s) { return availOf(s).a; }
   // pictogramme de la classe : éclair pour les rapides (50 kW et plus), prise pour l'AC
   const AV_BOLT = '<svg class="avi" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
   const AV_PLUG = '<svg class="avi plug" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></svg>';
   const avIcon = lo => lo >= 3 ? AV_BOLT : AV_PLUG;
+  // pictogramme d'un décompte : éclair pour une station rapide dès que ses rapides comptent (filtre « 22 kW et plus »
+  // compris), prise pour une station lente ou pour les seuls points lents
+  const avIc = A => A.lo >= 3 || (A.fast && A.hi >= 3) ? AV_BOLT : AV_PLUG;
   const AV_CLS = { 4: '150 kW et plus', 3: '50 à 149 kW', 2: '22 à 49 kW', 1: 'moins de 22 kW' };
   // « ⚡ 2/6 » : pictogramme coloré (vert libre, rouge occupé, gris inconnu), libres / total ; « ?/6 » sans statut
   function avHtml(A, { stale = false } = {}) {
     if (!A.n) return '';
     const t = A.a === 'none' ? 'Disponibilité inconnue' : `${A.f} libre${A.f > 1 ? 's' : ''} sur ${A.n} (${AV_CLS[A.hi] && A.lo === A.hi ? AV_CLS[A.lo] : A.lo >= 3 ? 'points rapides' : A.hi <= 2 ? 'points lents' : 'tous les points'})`;
-    return `<span class="avx ${A.a}${stale ? ' stale' : ''}" title="${t}">${avIcon(A.lo)}<b>${A.a === 'none' ? '?' : A.f}</b><span class="tot">/${A.n}</span></span>`;
+    return `<span class="avx ${A.a}${stale ? ' stale' : ''}" title="${t}">${avIc(A)}<b>${A.a === 'none' ? '?' : A.f}</b><span class="tot">/${A.n}</span></span>`;
   }
   // un point par point de charge : vert libre, rouge occupé, gris sans statut ; au-delà de 12, une barre continue
   // cols : nombre de points par ligne (tuile du guidage : deux lignes équilibrées au-delà de 7 points)
@@ -4231,7 +4235,7 @@
     nav.marks = nav.S.remainingStops().map(q => {
       if (q.charge) return chargeMarker([q.lon, q.lat], () => openNavCharge(q.sid));
       const el = document.createElement('div'); el.className = 'rt-stop rt-end'; el.innerHTML = q.final ? END_SVG : STOP_SVG;
-      el.addEventListener('click', e => { e.stopPropagation(); renderNavStops(); openOv('sheetNavStops'); });     // étape : liste des arrêts
+      el.addEventListener('click', e => { e.stopPropagation(); const r = nav?.st?.stops.find(x => x.lon === q.lon && x.lat === q.lat && !x.charge); if (r) openNavStop(r); });     // étape : sa fiche
       return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([q.lon, q.lat]).addTo(map);
     });
   }
@@ -4338,6 +4342,7 @@
     const key = nav.st.stops.map(q => q.sid ?? q.name).join('|'), now = Date.now();
     if (key !== nav.shKey) { nav.shKey = key; force = true; }
     if (ovOn('sheetNavBat')) { socBars(); chkHint(); }
+    if (nsCur && ovOn('sheetNavStop')) navStopFill();
     if (ovOn('sheetCharge') && chEd?.nav) navChargeFill();
     if (!force && now - (nav.shAt || 0) < 4000) return;
     nav.shAt = now;
@@ -4452,7 +4457,7 @@
     const s = byId.get(sid); if (!s || !drv.avail) return null;
     const A = availOf(s, ...navCls(s)); if (!A.n) return null;
     const stale = avStale(A, 1), L = long && s.kw >= 50 && slowN(s) ? availOf(s, 1, 2) : null;
-    const big = `<b>${avIcon(A.lo)}${A.a === 'none' ? '?' : A.f}<span class="tot">/${A.n}</span></b>`;
+    const big = `<b>${avIc(A)}${A.a === 'none' ? '?' : A.f}<span class="tot">/${A.n}</span></b>`;
     const sub = A.a === 'none' ? '<small>pas de données</small>' : stale ? `<small>${ago(A.t)}</small>` : avDots(A, A.n > 7 ? Math.ceil(A.n / 2) : A.n);
     return { cls: A.a + (stale ? ' stale' : ''), h: big + sub + (L ? `<small class="slow">${avHtml(L)}</small>` : '') };
   }
@@ -4543,9 +4548,40 @@
     const b = e.target.closest('[data-nv-del]'); if (b) { closeOv(); return navSkip(+b.dataset.nvDel); }
     // ligne d'une recharge : sa fiche (comme son repère sur la carte) ; d'une étape ou de l'arrivée : aperçu jusqu'à elle
     const o = e.target.closest('[data-nv-open]'); if (o) return openNavCharge(+o.dataset.nvOpen || o.dataset.nvOpen);
-    const l = e.target.closest('[data-nv-look]'); if (l) { const q = nav?.st?.stops[+l.dataset.nvLook]; closeOv(); if (q) navLookAt(q); }
+    const l = e.target.closest('[data-nv-look]'); if (l) { const q = nav?.st?.stops[+l.dataset.nvLook]; if (q) openNavStop(q); }
   });
   $('#nvStops').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-nv-open], [data-nv-look]')) { e.preventDefault(); e.target.click(); } });
+  // ----- Fiche d'une étape pendant le guidage : arrivée prévue, batterie, distance et temps, aperçu, bornes autour, retrait -----
+  let nsCur = null;
+  function openNavStop(q) {
+    if (!nav?.st) return;
+    nsCur = { lon: q.lon, lat: q.lat, name: q.name };
+    navStopFill(); openOv('sheetNavStop');
+  }
+  // contenu refait à chaque état du guidage tant que la fiche est ouverte ; étape dépassée ou retirée : fiche fermée
+  function navStopFill() {
+    const st = nav?.st, k = st ? st.stops.findIndex(x => x.lon === nsCur?.lon && x.lat === nsCur?.lat && !x.charge) : -1;
+    if (k < 0) { nsCur = null; if (ovOn('sheetNavStop')) closeOv(); return; }
+    const q = st.stops[k], now = Date.now(), at = hhmm(now + q.inT * 1000 + navChargeMs(st.stops, k));
+    $('#nsIc').innerHTML = `<use href="#i-${q.final ? 'flag' : 'pin'}"/>`;
+    $('#nsT').textContent = q.name || (q.final ? 'Arrivée' : 'Étape');
+    const sub = [q.label && q.label !== q.name ? q.label : '', q.final ? 'Arrivée' : `Étape ${nav.S.reached + 1 + k}`].filter(Boolean).join(' · ');
+    $('#nsS').textContent = sub;
+    setHtml($('#nsBox'), `<div><b>${at}</b><small>arrivée prévue</small></div>`
+      + (isEV() ? `<div><b>${pct(navSocAt(st.stops, k))}</b><small>batterie à l'arrivée</small></div>` : '')
+      + `<div><b>${GD.fmtDist(q.inD)}</b><small>${fmtDur((q.inT * 1000) + navChargeMs(st.stops, k))}</small></div>`);
+    $('#btnNsDel').hidden = !!q.final;
+    $('#btnNsDel').dataset.k = k;
+  }
+  $('#btnNavStopX').addEventListener('click', () => { nsCur = null; closeOv(); });
+  $('#btnNsLook').addEventListener('click', () => {
+    const q = nav?.st?.stops.find(x => x.lon === nsCur?.lon && x.lat === nsCur?.lat); nsCur = null; closeOv(); if (q) navLookAt(q);
+  });
+  $('#btnNsNear').addEventListener('click', () => {
+    const p = nsCur; nsCur = null; if (!p) return; closeOv();
+    chMode = { near: { lat: p.lat, lng: p.lon, name: p.name || 'l\'étape' } }; openSheet('chargers');
+  });
+  $('#btnNsDel').addEventListener('click', () => { const k = +$('#btnNsDel').dataset.k; nsCur = null; closeOv(); navSkip(k); });
   // aperçu du tracé jusqu'à une étape (ou l'arrivée), comme « Aperçu » vers le prochain arrêt
   function navLookAt(q) { if (!nav?.st) return; q.final ? navOverview('trip') : navOverview('next', nav.st.s + q.inD); }
 
