@@ -1228,3 +1228,8 @@ body.land .nv-trpop { left: calc(var(--pl) + 12px); }
 .nv-busyic { display: inline-flex; width: 34px; height: 34px; color: #fff; }
 .nv-busyic .avi { width: 34px; height: 34px; }
 .nv-ban .avx { margin-left: 8px; color: #fff; } .nv-ban .avx b, .nv-ban .avx .tot { color: #fff; } .nv-ban .avx .avi { color: #a6f0a8; }
+
+/* liste du trajet : « Bornes suivantes » en bas ; lignes du tableau et des arrêts : ouvrent la fiche */
+#cards .more-btn { margin: 4px 0 12px; }
+#rttTab tbody tr[data-chg], #rttTab tbody tr[data-stop], .nv-stop[data-nv-open], .nv-stop[data-nv-look] { cursor: pointer; }
+#rttTab tbody tr:hover td { background: var(--btn-hover); }

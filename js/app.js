@@ -737,6 +737,8 @@
       </article>`).join('') : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres dans cette zone.' : 'Aucune borne chargée.'}</div>`;
   }
   $('#cards').addEventListener('click', e => {
+    // « Bornes suivantes » en bas d'une liste du trajet limitée : la suite, jusqu'au bout du trajet si on continue
+    if (e.target.closest('[data-more]') && chMode?.route) { chMode.more = (chMode.more || 0) + MORE_N; renderCards(); return; }
     const add = e.target.closest('[data-add]');
     if (add) { const s = byId.get(+add.dataset.add); if (s) addChargerStop(s); return; }
     const b = e.target.closest('[data-go]'); if (!b) return;
@@ -2473,6 +2475,8 @@
         el.dataset.rtType = 'stop'; el.dataset.rtI = i;        // glissé géré par le contrôleur plus bas (souris / appui long)
         const m = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(xy(p)).addTo(map);
         el._marker = m;
+        // toucher sans glisser (trajet planifié) : fiche de l'étape, comme dans la frise
+        el.addEventListener('click', e => { e.stopPropagation(); if (Date.now() < noClickUntil || !rt?.plan?.vars.length) return; openStop(i); });
         el.addEventListener('mouseenter', e => { if (!rtDrag) showTip('Glisser pour déplacer l\'étape', e.clientX, e.clientY); });
         el.addEventListener('mouseleave', hideTip);
         rtMk.pts.push(m);
@@ -3440,18 +3444,23 @@
     const rows = [];
     let d0 = dOf(s[0].i), t0 = s[0].dep;
     const seg = (d, arr) => { const r = [fmtKm(d - d0), fmtLong(arr - t0)], e = tollEur(v, d0, d); r.push(e >= .5 ? `<span class="toll">≈ ${eurUp(e)}</span>` : '–'); return r; };
-    rows.push([esc(s[0].p.name || s[0].p.label), hhmm(s[0].dep) + ' <small>départ</small>', ...(ev ? ['–', pct(socStart), '–'] : []), '–', '–', '–']);
+    rows.push([`data-stop="${s[0].i}"`, esc(s[0].p.name || s[0].p.label), hhmm(s[0].dep) + ' <small>départ</small>', ...(ev ? ['–', pct(socStart), '–'] : []), '–', '–', '–']);
     s.slice(1).forEach((x, j) => {
       for (const c of s.ch.filter(c => c.leg === j + 1)) {
-        rows.push([`<span class="chg">⚡</span> ${esc(c.c.s.net)}${c.c.s.site ? ' · ' + esc(c.c.s.site) : ''}`, hhmm(c.arr), pct(c.socA), c.socB + ' %', fmtLong(c.min * 60000), ...seg(c.c.d, c.arr)]);
+        rows.push([`data-chg="${c.c.s.id}"`, `<span class="chg">⚡</span> ${esc(c.c.s.net)}${c.c.s.site ? ' · ' + esc(c.c.s.site) : ''}`, hhmm(c.arr), pct(c.socA), c.socB + ' %', fmtLong(c.min * 60000), ...seg(c.c.d, c.arr)]);
         d0 = c.c.d; t0 = c.dep;
       }
       const end = j === s.length - 2, d = dOf(x.i);
-      rows.push([(end ? '⚑ ' : '') + esc(x.p.name || x.p.label), hhmm(x.arr), ...(ev ? [x.soc != null ? pct(x.soc) : '–', end || x.soc == null ? '–' : pct(x.soc), '–'] : []), ...seg(d, x.arr)]);
+      rows.push([`data-stop="${x.i}"`, (end ? '⚑ ' : '') + esc(x.p.name || x.p.label), hhmm(x.arr), ...(ev ? [x.soc != null ? pct(x.soc) : '–', end || x.soc == null ? '–' : pct(x.soc), '–'] : []), ...seg(d, x.arr)]);
       d0 = d; t0 = x.dep;
     });
-    $('#rttTab').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    $('#rttTab').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(([a, ...r]) => `<tr ${a}>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>`;
   }
+  // ligne du tableau : fiche de la recharge ou de l'étape, comme sur la carte
+  $('#rttTab').addEventListener('click', e => {
+    const c = e.target.closest('[data-chg]'); if (c) { const x = (curVar().ch || []).find(q => String(q.s.id) === c.dataset.chg); if (x) openCharge(x); return; }
+    const b = e.target.closest('[data-stop]'); if (b) openStop(+b.dataset.stop);
+  });
   function showTable(on) { $('#rtTable').classList.toggle('hidden', !on); $('#btnPlTable').classList.toggle('on', on); if (on) renderTable(); }
   $('#btnPlTable').addEventListener('click', () => showTable($('#rtTable').classList.contains('hidden')));
   $('#btnRttX').addEventListener('click', () => showTable(false));
@@ -3531,7 +3540,7 @@
     const sorts = { distance: (a, b) => a.km - b.km || a.off - b.off, power: (a, b) => b.s.kw - a.s.kw || a.km - b.km, stalls: (a, b) => b.s.stalls - a.s.stalls || a.km - b.km };
     const rep = chMode?.replace;
     list.sort(rep ? sorts.distance : sorts[filters.sort] || sorts.distance);      // remplacement : toujours dans l'ordre du trajet
-    const W = rep ? repWindow(list, rep, x => x.km, 60) : null;
+    const W = rep ? repWindow(list, rep, x => x.km, 60, chMode.more || 0) : null;
     const V = curVar(), chs = isEV() ? V.ch || [] : [];
     const isStop = s => rt.pts.some(p => !p.via && hav(xy(p), [s.lon, s.lat]) < 80) || chs.some(c => c.s.id === s.id);
     const card = ({ s, km, off }) => {
@@ -3547,7 +3556,7 @@
     };
     const head = rep ? repHead(rep) : `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span><b>${list.length} station${list.length > 1 ? 's' : ''}${filters.speed ? '' : ' rapides'}</b>${filters.speed ? '' : ' (≥ 50 kW)'} à moins de ${CORRIDOR / 1000} km du tracé</span></div>`;
     let html = head;
-    if (rep) html += W.list.map(card).join('');
+    if (rep) html += W.list.map(card).join('') + moreBtn(W.rest);
     else for (let k = 0; k < si.length - 1; k++) {
       const g = list.filter(x => x.seg === k); if (!g.length) continue;     // toutes les bornes du tronçon (pas de plafond)
       const a = rt.pts[si[k]], b = rt.pts[si[k + 1]];
@@ -3559,12 +3568,16 @@
     if (W) repScroll(rep, W.focus);
   }
   // remplacement : bornes dans l'ordre du trajet, fenêtre de n bornes autour de la recharge prévue
-  function repWindow(list, rep, at, n) {
+  // extra : bornes en plus après la fenêtre (« Bornes suivantes ») ; rest : bornes qui restent après la dernière montrée
+  function repWindow(list, rep, at, n, extra = 0) {
     let i = list.findIndex(x => x.s.id === rep.id);
     if (i < 0) list.forEach((x, k) => { if (i < 0 || Math.abs(at(x) - rep.d) < Math.abs(at(list[i]) - rep.d)) i = k; });
-    const a = Math.max(0, Math.min(i - (n >> 1), list.length - n));
-    return { list: list.slice(a, a + n), focus: list[i]?.s.id };
+    const a = Math.max(0, Math.min(i - (n >> 1), list.length - n)), b = Math.min(list.length, a + n + extra);
+    return { list: list.slice(a, b), focus: list[i]?.s.id, rest: list.length - b };
   }
+  // bouton en bas de liste : charge les bornes suivantes du trajet (MORE_N de plus à chaque fois)
+  const MORE_N = 60;
+  const moreBtn = rest => rest > 0 ? `<button class="wide-btn near more-btn" data-more><svg class="i"><use href="#i-down"/></svg>Bornes suivantes · encore ${rest}</button>` : '';
   // la liste s'ouvre sur la borne prévue (une seule fois : pas de saut à chaque mise à jour des dispos)
   function repScroll(rep, id) {
     $(`#cards [data-go="${rep.id}"]`)?.classList.add('rep-cur');      // la recharge prévue, si elle passe les filtres
@@ -4020,14 +4033,14 @@
   const OV_IDLE = 15000, OV_TURN = 500;
   const navHasMid = () => !!nav?.st && !nav.st.arrived && nav.st.stops.some(q => !q.final);
   function armOv() { clearTimeout(nav.ovT); nav.ovT = setTimeout(() => { if (nav && nav.view !== 'follow') navFollow(); }, OV_IDLE); }
-  function navOverview(kind) {
+  function navOverview(kind, dTo = null) {
     if (!nav) return;
     if (kind === 'next' && !navHasMid()) kind = 'trip';
     nav.view = kind; nav.follow = false; clearTimeout(nav.freeT);
     $('#nvRecenter').classList.add('hidden');
     navPad();
     const R = nav.S.R, st = nav.st, i0 = GD.pointAt(R, nav.S.sFix).i;
-    const i1 = kind === 'next' ? Math.max(i0 + 1, GD.pointAt(R, st.next.d).i) : R.c.length - 1;
+    const i1 = kind === 'next' ? Math.max(i0 + 1, GD.pointAt(R, dTo ?? st.next.d).i) : R.c.length - 1;
     const c = R.c.slice(i0, i1 + 1), car = nav.car.getLngLat();
     const b = new maplibregl.LngLatBounds(car, car); c.forEach(p => b.extend(p));
     const top = land() ? 30 : Math.round(nvBan.getBoundingClientRect().bottom) + 30;
@@ -4218,6 +4231,7 @@
     nav.marks = nav.S.remainingStops().map(q => {
       if (q.charge) return chargeMarker([q.lon, q.lat], () => openNavCharge(q.sid));
       const el = document.createElement('div'); el.className = 'rt-stop rt-end'; el.innerHTML = q.final ? END_SVG : STOP_SVG;
+      el.addEventListener('click', e => { e.stopPropagation(); renderNavStops(); openOv('sheetNavStops'); });     // étape : liste des arrêts
       return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([q.lon, q.lat]).addTo(map);
     });
   }
@@ -4488,7 +4502,7 @@
       const p = st.stops[k - 1], leg = k ? `<div class="nv-leg">${fmtDur((q.inT - p.inT) * 1000)} · ${GD.fmtDist(q.inD - p.inD)}</div>` : '';
       const soc = navSocAt(st.stops, k), ch = q.charge && isEV(), C = ch && navChg(soc, q.charge);
       const what = q.final ? 'Arrivée' : ch ? `Recharge jusqu'à ${C.b} % · ~${C.min} min` : 'Étape ' + (num0 + k);
-      return leg + `<div class="nv-stop"><div class="t"><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${q.final ? 'flag' : ch ? 'bolt' : 'pin'}"/></svg><span>${esc(q.name)}</span><b>${hhmm(now + q.inT * 1000 + navChargeMs(st.stops, k))}</b></div>
+      return leg + `<div class="nv-stop" ${ch ? `data-nv-open="${q.sid}"` : `data-nv-look="${k}"`} role="button" tabindex="0"><div class="t"><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${q.final ? 'flag' : ch ? 'bolt' : 'pin'}"/></svg><span>${esc(q.name)}</span><b>${hhmm(now + q.inT * 1000 + navChargeMs(st.stops, k))}</b></div>
         <small>${what} · dans ${GD.fmtDist(q.inD)}</small>
         <small>${batHtml(soc)}${ch ? navAvail(q.sid, q.charge.pause > 0) : ''}</small>
         ${q.final ? '' : ch ? `<button class="x" data-nv-chdel="${q.sid}">Retirer la recharge</button>` : `<button class="x" data-nv-del="${k}">Retirer l'étape</button>`}</div>`;
@@ -4526,8 +4540,14 @@
   $('#btnNavStopsX').addEventListener('click', closeOv);
   $('#nvStops').addEventListener('click', e => {
     const c = e.target.closest('[data-nv-chdel]'); if (c) { closeOv(); return navRemoveCharge(+c.dataset.nvChdel); }
-    const b = e.target.closest('[data-nv-del]'); if (b) { closeOv(); navSkip(+b.dataset.nvDel); }
+    const b = e.target.closest('[data-nv-del]'); if (b) { closeOv(); return navSkip(+b.dataset.nvDel); }
+    // ligne d'une recharge : sa fiche (comme son repère sur la carte) ; d'une étape ou de l'arrivée : aperçu jusqu'à elle
+    const o = e.target.closest('[data-nv-open]'); if (o) return openNavCharge(+o.dataset.nvOpen || o.dataset.nvOpen);
+    const l = e.target.closest('[data-nv-look]'); if (l) { const q = nav?.st?.stops[+l.dataset.nvLook]; closeOv(); if (q) navLookAt(q); }
   });
+  $('#nvStops').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-nv-open], [data-nv-look]')) { e.preventDefault(); e.target.click(); } });
+  // aperçu du tracé jusqu'à une étape (ou l'arrivée), comme « Aperçu » vers le prochain arrêt
+  function navLookAt(q) { if (!nav?.st) return; q.final ? navOverview('trip') : navOverview('next', nav.st.s + q.inD); }
 
   // ----- Étapes pendant le guidage : passer, retirer, ajouter (recalcul depuis la position) -----
   function navSkip(k) {
@@ -5623,7 +5643,8 @@
     const sorts = { distance: (a, b) => a.d - b.d, power: (a, b) => b.s.kw - a.s.kw || a.d - b.d, stalls: (a, b) => b.s.stalls - a.s.stalls || a.d - b.d };
     const rep = chMode?.replace;
     list.sort(rep ? sorts.distance : sorts[filters.sort] || sorts.distance);      // remplacement : toujours dans l'ordre du trajet
-    const W = rep ? repWindow(list, rep, x => x.d, 80) : { list: list.slice(0, 80) };
+    const lim = 80 + (chMode?.more || 0);
+    const W = rep ? repWindow(list, rep, x => x.d, 80, chMode?.more || 0) : { list: list.slice(0, lim), rest: Math.max(0, list.length - lim) };
     const ids = new Set(nav.S.remainingStops().map(q => q.sid));
     navCards = new Map(W.list.map(x => [String(x.s.id), x]));
     const html = W.list.map(x => {
@@ -5638,7 +5659,7 @@
     }).join('');
     const head = rep ? repHead(rep) : `<div class="route-sum"><svg class="i"><use href="#i-bolt"/></svg><span><b>${list.length} station${list.length > 1 ? 's' : ''}${filters.speed ? '' : ' rapides'}</b> sur le trajet restant${isEV() ? ' · batterie prévue à l\'arrivée' : ''}</span></div>`;
     needDetails(W.list.map(x => x.s), () => { if (current === 'chargers' && chMode?.route && nav) renderCards(); });
-    $('#cards').innerHTML = list.length ? head + html : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres sur le trajet restant.' : 'Aucune borne chargée.'}</div>`;
+    $('#cards').innerHTML = list.length ? head + html + moreBtn(W.rest) : `<div class="empty">${stations.length ? 'Aucune borne ne correspond aux filtres sur le trajet restant.' : 'Aucune borne chargée.'}</div>`;
     if (rep) repScroll(rep, W.focus);
   }
 
