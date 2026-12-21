@@ -72,50 +72,34 @@
     donnees();
   });
 
-  /* --- info trafic (écran central) : mêmes panneaux et mêmes règles que le site (js/trafic.js, js/app.js) --- */
-  // « en cours » toujours ; « durable » seulement si travaux ; sur le trajet (on = 1) toujours, agrandi, le reste atténué ;
-  // fermetures longues grisées dès le zoom 9 ; sous le zoom 8, bouchons, accidents et fermetures en cours seulement.
-  // La ligne de l'événement passe sur le tracé, sous les noms de routes.
-  function filtreTrafic(geom) {
-    const live = ['==', ['get', 'lv'], 1], onRt = ['==', ['get', 'on'], 1];
-    const shown = ['any', live, onRt, travaux, ['all', ['==', ['get', 'k'], 'fermeture'], ['>=', ['zoom'], 9]]];
-    const far = ['any', onRt, ['>=', ['zoom'], 8], ['all', live, ['in', ['get', 'k'], ['literal', ['bouchon', 'accident', 'fermeture']]]]];
-    return ['all', ['==', ['geometry-type'], geom], shown, far];
-  }
+  /* --- info trafic (écran central) : mêmes icônes et mêmes règles que le site (js/trafic.js, js/app.js) --- */
+  // seulement les événements du tracé (on = 1, calculé par l'application), une icône ronde par événement, sans portion
+  // de route colorée ; rien sans tracé. Événement durable un peu atténué.
+  const filtreTrafic = () => ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'on'], 1]];
   function calquesTrafic() {
-    TF.addImages(map);
-    const noms = map.getStyle().layers.find(l => l.type === 'symbol')?.id, w = (a, b) => ['interpolate', ['linear'], ['zoom'], 7, a, 14, b];
-    const couleur = ['match', ['get', 'k'], ...Object.entries(TF.COL).flat(), '#7d8487'], hors = v => ['case', ['==', ['get', 'on'], 0], v, 1];
+    TF.addImages(map, '../');
     map.addSource('trafic', { type: 'geojson', data: FC([]) });
-    map.addLayer({ id: 'trafic-b', type: 'line', source: 'trafic', minzoom: 7, filter: filtreTrafic('LineString'), layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': estNuit() ? '#1d2c40' : '#ffffff', 'line-width': w(4, 9), 'line-opacity': ['*', hors(.35), .85] } }, noms);
-    map.addLayer({ id: 'trafic-l', type: 'line', source: 'trafic', minzoom: 7, filter: filtreTrafic('LineString'), layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': couleur, 'line-width': w(2.4, 5.5), 'line-opacity': ['*', hors(.35), ['case', ['==', ['get', 'lv'], 1], .95, .6]],
-        'line-dasharray': ['case', ['==', ['get', 'k'], 'fermeture'], ['literal', [1.2, 1]], ['literal', [1, 0]]] } }, noms);
-    map.addLayer({ id: 'trafic-p', type: 'symbol', source: 'trafic', filter: filtreTrafic('Point'),
-      layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-offset': [0, -2], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rk'],
-        'icon-size': ['interpolate', ['linear'], ['zoom'],
-          5, ['*', ['case', ['==', ['get', 'on'], 1], 1.3, 1], ['case', ['==', ['get', 'lv'], 1], .8, .65]],
-          12, ['*', ['case', ['==', ['get', 'on'], 1], 1.3, 1], ['case', ['==', ['get', 'lv'], 1], 1.1, .9]]] },
-      paint: { 'icon-opacity': hors(.4) } });
+    map.addLayer({ id: 'trafic-p', type: 'symbol', source: 'trafic', filter: filtreTrafic(),
+      layout: { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rk'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 5, .55, 10, .72, 14, .82] },
+      paint: { 'icon-opacity': ['case', ['==', ['get', 'lv'], 1], 1, .75] } });
   }
   function donneesTrafic() {
     if (!pret || combine || !map.getSource('trafic')) return;
     const f = [];
     for (const x of trafic) {
+      if (x.properties.on !== 1) continue;
       const p = TF.prep(x.properties), c = x.geometry.coordinates;
-      f.push({ type: 'Feature', geometry: x.geometry, properties: p });
-      if (x.geometry.type === 'LineString') f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: TF.midAlong(c) }, properties: p });
+      f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: x.geometry.type === 'LineString' ? TF.midAlong(c) : c }, properties: p });
     }
     map.getSource('trafic').setData(FC(f));
-    for (const [id, g] of [['trafic-b', 'LineString'], ['trafic-l', 'LineString'], ['trafic-p', 'Point']]) map.setFilter(id, filtreTrafic(g));
   }
   /* --- zones de vigilance (écran central) : pictogramme au début de chaque zone du tracé (js/vigilance.js) --- */
   function calquesVigil() {
     VG.addImages(map);
     map.addSource('vigil', { type: 'geojson', data: FC([]) });
     map.addLayer({ id: 'vigil-p', type: 'symbol', source: 'vigil', minzoom: 8, filter: ['==', ['geometry-type'], 'Point'],
-      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .75, 13, 1.05], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
+      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .75, 13, 1.05], 'icon-anchor': 'center', 'icon-allow-overlap': true } });
   }
   // tracé suivi, sinon variante choisie (distances cumulées calculées ici)
   function traceVigil() {
@@ -135,15 +119,6 @@
       f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: VG.slice(R, z.d, z.d + 1)[0] }, properties: { img: VG.nom(z.v) } });   // pictogramme seul
     }
     map.getSource('vigil').setData(FC(f));
-  }
-  let imageVigil = null;
-  // sous la pastille de l'info trafic quand elle est affichée
-  function placerVigil() { $('#vigil').style.top = zone.top + 16 + ($('#alerte').classList.contains('on') ? 56 : 0) + 'px'; }
-  // pastille du prochain événement, dans le coin haut gauche de la zone libre ; panneau dessiné par js/trafic.js
-  const imagesTrafic = {};
-  function imageTrafic(k) {
-    if (!imagesTrafic[k]) { const d = TF.icon(k), c = document.createElement('canvas'); c.width = d.width; c.height = d.height; c.getContext('2d').putImageData(d, 0, 0); imagesTrafic[k] = c.toDataURL(); }
-    return imagesTrafic[k];
   }
   // contexte graphique repris par le système : on reconstruit le style
   map.on('webglcontextrestored', () => { pret = false; map.setStyle(styleCourant, { diff: false }); });
@@ -271,7 +246,7 @@
       const k = devicePixelRatio || 1; zone = { left: l / k, top: h / k, right: d / k, bottom: b / k };
       const v = $('#vitesse'); v.style.left = zone.left + 12 + 'px'; v.style.bottom = zone.bottom + 12 + 'px';   // cercle de 74 px, même centre qu'à 66 px
       const a = $('#alerte'); a.style.left = zone.left + 16 + 'px'; a.style.top = zone.top + 16 + 'px';
-      const g = $('#vigil'); g.style.left = zone.left + 16 + 'px'; g.style.top = zone.top + 16 + 'px'; placerVigil(); recadrer();
+      recadrer();
     },
     // tracé suivi : { coords, consignes, arrets, details } ; s = distance déjà parcourue
     trajet(t, s = 0) {
@@ -296,16 +271,24 @@
     semis(l) { semis = l || []; donnees(); },                // bornes du fond de carte : le cadrage ne bouge pas
     // info trafic : entités de trafic.json, properties.on ajouté par l'application ; t = travaux durables affichés
     trafic(l, t = false) { trafic = combine ? [] : l || []; travaux = !!t; donneesTrafic(); },
-    alerte(k, texte) {
-      const a = $('#alerte'); a.classList.toggle('on', !combine && !!texte); placerVigil(); if (combine || !texte) return;
-      a.style.setProperty('--c', TF.COL[k] || '#7d8487'); a.querySelector('.i').style.backgroundImage = `url(${imageTrafic(k)})`; a.querySelector('.t').textContent = texte;
+    // pastille du prochain événement (coin haut gauche de la zone libre) : icône ronde du cas (k, ty) et texte
+    alerte(k, texte, ty) {
+      const a = $('#alerte'); a.classList.toggle('on', !combine && !!texte); if (combine || !texte) return;
+      a.querySelector('.i').style.backgroundImage = `url(${TF.iconUrl(TF.iconKey(k, ty), '../')})`; a.querySelector('.t').textContent = texte;
     },
     // zones de vigilance : contenu de vigilance.json, ou null (masquées)
     vigil(j) { zonesVigil = combine || !j ? null : j.zones || []; vigilR = undefined; donneesVigil(); },
+    // zone de vigilance en cours ou à venir (texte de l'application) : anneau orange autour du compteur, qui se vide
+    // jusqu'à la fin de la zone (zone retrouvée ici sur le tracé), limite dans un panneau cerclé d'orange, distance à côté
     alerteVigil(texte) {
-      const g = $('#vigil'); g.classList.toggle('on', !combine && !!texte); if (combine || !texte) return;
-      if (!imageVigil) { const d = VG.icon(0), c = document.createElement('canvas'); c.width = d.width; c.height = d.height; c.getContext('2d').putImageData(d, 0, 0); imageVigil = c.toDataURL(); }
-      g.querySelector('.i').style.backgroundImage = `url(${imageVigil})`; g.querySelector('.t').textContent = texte; placerVigil();
+      const on = !combine && !!texte, dans = on && /encore/.test(texte), v = $('#vitesse');
+      const s = S ? S.sFix : 0, z = on ? vigilL.find(x => x.d + x.len > s - 50 && x.d - s < 3100) : null;
+      v.classList.toggle('vg', on); v.classList.toggle('vg-in', dans); v.classList.toggle('vgv', !!z?.v);
+      $('#vglim').textContent = z?.v || '';
+      v.style.setProperty('--vgp', dans && z ? Math.max(0, Math.min(1, (z.d + z.len - s) / z.len)).toFixed(3) : 1);
+      const g = $('#vigil'); g.classList.toggle('on', on); if (!on) return;
+      const m = texte.match(/(encore|dans) (.+)$/);
+      g.textContent = m ? (m[1] === 'encore' ? 'encore ' + m[2] : 'vigilance dans ' + m[2]) : 'Zone de vigilance';
     },
     fin() { S = null; trait = null; variantes = null; placerReperes([]); placerDurees(); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
     vue(v) { vue = v; libre = 0; if (S && v === 'trajet') recadrer(); },

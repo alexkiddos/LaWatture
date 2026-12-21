@@ -22,7 +22,8 @@ const APP_TIMEOUT = 2500, DATA_TIMEOUT = 4000;
 
 const SHELL = ['./', 'index.html', 'styles/app.css', 'js/app.js', 'js/trafic.js', 'js/vigilance.js', 'js/routage.js', 'js/guidage.js', 'js/transfert.js', 'manifest.webmanifest', 'synthese_par_route.csv',
   'styles/day.json', 'styles/night.json', 'styles/shields.json', 'styles/shields.png', 'styles/shields@2x.json', 'styles/shields@2x.png',
-  'assets/icon-192.png', 'assets/fonts/inter-latin-wght-normal.woff2', 'assets/fonts/inter-latin-ext-wght-normal.woff2', 'assets/splash-logo.png', 'assets/search-logo.png', 'assets/logo-compact-32.png', 'assets/logo-compact-64.png', 'assets/logo-compact-192.png'];
+  'assets/icon-192.png', 'assets/fonts/inter-latin-wght-normal.woff2', 'assets/fonts/inter-latin-ext-wght-normal.woff2', 'assets/splash-logo.png', 'assets/search-logo.png', 'assets/logo-compact-32.png', 'assets/logo-compact-64.png', 'assets/logo-compact-192.png',
+  ...['accident', 'panne', 'feu', 'objet', 'animal', 'eboulement', 'fermee', 'sortie', 'bouchon', 'travaux', 'manif', 'neige', 'brouillard', 'vent', 'inondation', 'voie', 'regle'].map(k => `assets/trafic/${k}.png`)];
 const LIBS = ['https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js',
   'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css'];
 

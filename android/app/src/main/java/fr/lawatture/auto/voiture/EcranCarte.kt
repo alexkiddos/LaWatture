@@ -97,7 +97,8 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         js("LW.trafic($l,${Moteur.travauxAffiches})")
     }
     override fun alerteTrafic(x: SurTrajet?, texte: String?) {
-        if (!combine) js("LW.alerte(${x?.ev?.k?.let { JSONObject.quote(it) } ?: "null"},${texte?.let { JSONObject.quote(it) } ?: "null"})")
+        val ty = x?.ev?.json?.optJSONObject("properties")?.optString("ty") ?: ""
+        if (!combine) js("LW.alerte(${x?.ev?.k?.let { JSONObject.quote(it) } ?: "null"},${texte?.let { JSONObject.quote(it) } ?: "null"},${JSONObject.quote(ty)})")
     }
     /** Zones de vigilance : écran central seulement ; la page cherche elle-même les portions du tracé (js/vigilance.js). */
     override fun vigilChange() {

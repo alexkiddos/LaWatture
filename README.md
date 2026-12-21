@@ -181,24 +181,21 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   coupé entre son dernier passage à moins de 90 m du début et son premier passage à moins de 90 m de la fin, puis le
   plus court est gardé s'il fait au plus 1,4 × le vol d'oiseau + 300 m ; sinon la section devient un point (pas de
   segment droit à travers champs). Cache `trafic_routes.json` (≤ 120 nouvelles demandes par passage, clés `v2:`).
-- Appli : panneaux routiers dessinés en canvas (triangle de danger : bouchon, accident, obstacle, météo ; triangle jaune :
-  travaux ; sens interdit : fermeture ; rond de prescription : vitesse limitée ou restriction), route soulignée de la
-  couleur de l'événement (pointillés pour une fermeture) ; panneau posé au-dessus du point, pointe en bas, pour ne
-  pas masquer la route. **En cours** (bouchon, accident, obstacle, météo, fermeture
-  de moins de 48 h) toujours affiché ; **durable** (travaux, restrictions) seulement avec « Travaux et restrictions
-  durables » (`drv.travaux`, désactivé par défaut) ; fermetures longues (cols l'hiver) grisées, dès le zoom 9.
-  Sous le zoom 8 : bouchons, accidents et fermetures en cours seulement. Bulle au toucher : description du gestionnaire
-  telle quelle, source et heure de mise à jour (licence). Relu toutes les 5 min. Interrupteur « Info trafic » dans
-  Options du trajet → Affichage en conduite (`drv.trafic`).
-- **Sur le trajet** (trajet planifié ou guidage) : un événement est « sur le trajet » si ses points passent à moins de
-  35 m du tracé (40 m pour un point), parallèles au tracé (une route qui le croise n'en fait pas partie) et, pour une
-  section de chaussées séparées (`dir` = 1 dans `trafic.json`, orientée dans le sens de circulation concerné), dans le
-  même sens que nous. Ces panneaux sont agrandis et affichés à tous les zooms (travaux compris), les autres atténués ;
-  les cartes du trajet résument « 1 bouchon · 2 zones de travaux ». En guidage, pastille sous le bandeau pour le
-  prochain événement à moins de 30 km (« Bouchon 4 km · dans 12 km », « encore 2 km » dedans ; toucher = détail) et
-  annonce vocale une fois vers 2 km (« Attention, bouchon dans 2 kilomètres ») pour les événements en cours et les
-  fermetures, même en mode « alertes seulement ».
-- Code partagé avec la carte d'Android Auto : `js/trafic.js` (catégories, couleurs, libellés, panneaux dessinés,
+- **Carte : seulement le long du tracé calculé** (trajet planifié ou guidage) ; rien sans tracé. Un événement est
+  « sur le trajet » si ses points passent à moins de 35 m du tracé (40 m pour un point), parallèles au tracé (une route
+  qui le croise n'en fait pas partie) et, pour une section de chaussées séparées (`dir` = 1 dans `trafic.json`, orientée
+  dans le sens de circulation concerné), dans le même sens que nous. Une **icône ronde par cas**
+  (`assets/trafic/<cas>.png`, 96 px), sans portion de route colorée : rouge (accident, panne, feu, objet, animal,
+  éboulement), bordeaux (route fermée, sortie fermée), orange (bouchon, travaux, manifestation), bleu (neige ou verglas,
+  brouillard, vent fort, inondation), gris (voie réduite, règle de circulation). Le cas vient de la catégorie et du
+  sous-type DATEX (`ty`), voir `iconKey` dans `js/trafic.js`. Événement durable (travaux, fermeture longue…) atténué.
+  Bulle au toucher : description du gestionnaire telle quelle, source et heure de mise à jour (licence). Relu toutes
+  les 5 min. Interrupteur « Info trafic » dans Options du trajet → Affichage en conduite (`drv.trafic`).
+- Les cartes du trajet résument « 1 bouchon · 2 zones de travaux ». En guidage, les **deux prochains événements** à
+  moins de 30 km (restrictions exclues) en pilules à droite de la pilule batterie : icône et distance (« 12 km »,
+  « encore 2 km » dedans, file d'un bouchon en petit) ; toucher = détail. Annonce vocale une fois vers 2 km (« Attention,
+  brouillard dans 2 kilomètres ») pour les événements en cours et les fermetures, même en mode « alertes seulement ».
+- Code partagé avec la carte d'Android Auto : `js/trafic.js` (catégories, couleurs, libellés, icônes,
   préparation des entités). Android Auto : voir `android/README.md`, « Info trafic ».
 - **Non couvert** : autoroutes concédées (APRR, Vinci, Sanef… : flux « Action b » sur inscription par courriel à
   diffusion-numerique@info-routiere.gouv.fr et licence propre), voiries des villes et des départements (sauf CD22).
@@ -222,8 +219,8 @@ Source : [Liste des radars fixes en France](https://www.data.gouv.fr/datasets/li
   par exécution de `irve.yml`.
 - Appli (`js/vigilance.js`, partagé avec Android Auto) : seules les zones traversées par le **tracé en cours** sont
   signalées (zones qui se touchent fusionnées, portions de moins de 250 m ignorées), par un pictogramme au début de la
-  zone (panneau de limitation avec pastille orange « ! », rond orange « ! » si la limitation est inconnue) (le tronçon n'est pas dessiné, pour ne pas charger la carte). En guidage, pastille « Zone de vigilance · 80 km/h · dans 1,2 km » (« encore »
-  dedans) et annonce une fois à l'approche : « Zone de vigilance, vitesse limitée à 80 ». Interrupteur « Zones de
+  zone (panneau de vitesse cerclé d'orange, « ! » orange si la limitation est inconnue) (le tronçon n'est pas dessiné, pour ne pas charger la carte). En guidage, **anneau orange autour du compteur de vitesse** (atténué à moins de 3 km ; dans la zone, il se vide jusqu'à sa fin),
+  limite de la zone dans un panneau cerclé d'orange à la place du panneau habituel, et étiquette à côté (« vigilance dans 1,2 km », « encore 2 km » dedans) et annonce une fois à l'approche : « Zone de vigilance, vitesse limitée à 80 ». Interrupteur « Zones de
   vigilance » dans Options du trajet → Affichage en conduite (`drv.vigil`, **désactivé par défaut**).
 - Non couvert : radars mobiles, voitures radars et contrôles (pas de données ouvertes, signalement encadré).
 
@@ -524,7 +521,7 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | `index.html` | page d'accueil (carte + feuilles « Options du trajet », « Trouver des bornes », « Filtres », « Destinations ») |
 | `js/routage.js` | recherche et calcul d'itinéraires GraphHopper |
 | `js/guidage.js` | guidage : projection GPS sur le tracé, consignes, annonces vocales, recalcul, simulation |
-| `js/trafic.js` | info trafic partagée par le site et la carte d'Android Auto : catégories, couleurs, panneaux dessinés |
+| `js/trafic.js` | info trafic partagée par le site et la carte d'Android Auto : catégories, couleurs, icônes (`assets/trafic/`) |
 | `js/vigilance.js` | zones de vigilance partagées par le site et la carte d'Android Auto : portions du tracé, pictogramme |
 | `styles/day.json` / `styles/night.json` | styles jour / nuit |
 | `styles/day-carto.json` / `styles/night-carto.json` | variante : tracé coloré des routes d'[openstreetmap-carto-de](https://github.com/giggls/openstreetmap-carto-de) (autoroutes orange à bande centrale jaune, voies rapides roses à bande blanche, nationales roses, D pêche/jaune, rues blanches, chemins colorés) |

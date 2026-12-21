@@ -71,10 +71,11 @@ prochain calcul : l'aperçu en cours est recalculé, un guidage en cours garde s
 ## Info trafic
 
 Mêmes données et mêmes règles que le site : `trafic.json` (Bison Futé, branche `data`), relu toutes les 5 min au plus
-au fil des positions, ignoré s'il a plus de 45 min. Sur l'écran central, panneaux routiers dessinés par `js/trafic.js`
-(partagé avec le site), panneaux du trajet agrandis et les autres atténués ; le combiné n'en montre aucun (règle NF-9).
+au fil des positions, ignoré s'il a plus de 45 min. Sur l'écran central, seulement les événements du tracé (suivi ou
+variante choisie), une icône ronde par cas (`assets/trafic/`, choisie par `js/trafic.js`, partagé avec le site), sans
+portion de route colorée ; rien sans tracé ; le combiné n'en montre aucun (règle NF-9).
 Les variantes du trajet résument « ⚠ 1 bouchon · 2 zones de travaux ». En guidage, pastille du prochain événement à
-moins de 30 km en haut à gauche de la carte, annonce « Attention, bouchon dans 2 kilomètres » une fois, sans couper une
+moins de 30 km en haut à gauche de la carte (icône du cas et texte), annonce « Attention, bouchon dans 2 kilomètres » une fois, sans couper une
 consigne en cours. « Affichage » : **Info trafic** (Affichée / Masquée) et **Travaux et restrictions** (Masqués hors
 trajet / Affichés). Sans réglage dans la voiture, ceux du téléphone s'appliquent (Options du trajet → Affichage en
 conduite) ; changés sur le téléphone, ce sont eux qui l'emportent. Logique dans `coeur/Trafic.kt`, testée par
@@ -84,8 +85,8 @@ conduite) ; changés sur le téléphone, ce sont eux qui l'emportent. Logique da
 
 Même fichier et mêmes règles que le site (`vigilance.json`, voir le README principal) : des zones, jamais l'emplacement
 d'un radar. Lu une fois (`Moteur.actualiserVigil`). Sur l'écran central, la page (`assets/auto/carte.js`, avec
-`js/vigilance.js`) pose un pictogramme (panneau de limitation, ou rond « ! ») au début de chaque zone du tracé suivi ou de la variante choisie ; rien au combiné.
-En guidage, pastille sous celle de l'info trafic et annonce une fois à l'approche. « Affichage » : **Zones de
+`js/vigilance.js`) pose un pictogramme (panneau de vitesse cerclé d'orange, ou « ! » orange) au début de chaque zone du tracé suivi ou de la variante choisie ; rien au combiné.
+En guidage, anneau orange autour du compteur de vitesse (qui se vide jusqu'à la fin de la zone), limite dans un panneau cerclé d'orange, distance à côté, et annonce une fois à l'approche. « Affichage » : **Zones de
 vigilance** (Affichées / Masquées), sinon le réglage du téléphone. Logique dans `coeur/Vigilance.kt`, testée par
 `VigilanceTest`.
 

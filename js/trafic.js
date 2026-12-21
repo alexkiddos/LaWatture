@@ -1,6 +1,6 @@
 /* ============================================================================
    trafic.js : ce que le site (js/app.js) et la carte de la voiture (android/…/assets/auto/carte.js) partagent
-   pour l'info trafic Bison Futé : catégories, couleurs, libellés, panneaux dessinés, préparation de trafic.json.
+   pour l'info trafic Bison Futé : catégories, couleurs, libellés, icônes, préparation de trafic.json.
    La lecture, le choix de ce qui est affiché et la mise en avant du trajet restent dans chaque appli.
    ========================================================================== */
 (global => {
@@ -29,64 +29,44 @@
   const WORDS = { accident: ['accident', 'accidents'], fermeture: ['route fermée', 'routes fermées'], bouchon: ['bouchon', 'bouchons'],
     obstacle: ['obstacle', 'obstacles'], meteo: ['alerte météo', 'alertes météo'], travaux: ['zone de travaux', 'zones de travaux'] };
 
-  // ----- pictogrammes : panneaux routiers dessinés une fois, deux fois la taille affichée -----
-  function trCanvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; }
-  function trTriangle(g, s, fill, border) {     // panneau de danger : triangle pointe en haut, bord rouge
-    g.beginPath(); g.moveTo(s / 2, 3); g.lineTo(s - 3, s - 6); g.lineTo(3, s - 6); g.closePath();
-    g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#ffffff'; g.stroke();   // liseré blanc pour détacher du fond
-    g.fillStyle = fill; g.fill(); g.lineWidth = 4.5; g.strokeStyle = border; g.stroke();
-  }
-  function trCar(g, x, y, w) {                   // voiture de profil, x/y = coin bas gauche
-    const h = w * .42;
-    g.beginPath(); g.moveTo(x, y - h * .35); g.lineTo(x + w * .2, y - h * .45); g.lineTo(x + w * .32, y - h); g.lineTo(x + w * .72, y - h);
-    g.lineTo(x + w * .86, y - h * .45); g.lineTo(x + w, y - h * .35); g.lineTo(x + w, y - h * .05); g.lineTo(x, y - h * .05); g.closePath(); g.fill();
-    g.beginPath(); g.arc(x + w * .24, y, w * .1, 0, 7); g.arc(x + w * .76, y, w * .1, 0, 7); g.fill();
-  }
-  function trafficIcon(k, v) {
-    const s = 56, [, g] = trCanvas(s), ink = '#1c1c1c';
-    g.fillStyle = ink; g.strokeStyle = ink; g.lineCap = 'round';
-    if (k === 'fermeture' || k === 'fermeture-off') {      // sens interdit (rouge) ; fermeture longue : grisée
-      g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 3, 0, 7); g.fillStyle = '#ffffff'; g.fill();
-      g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 5, 0, 7); g.fillStyle = k === 'fermeture' ? '#d0021b' : '#8a8f92'; g.fill();
-      g.fillStyle = '#ffffff'; g.fillRect(s * .22, s * .43, s * .56, s * .14);
-      return g.getImageData(0, 0, s, s);
+  // ----- pictogrammes : une icône ronde par cas (assets/trafic/<cas>.png, 96 px), choisie par catégorie et sous-type -----
+  // rouge : accident, panne, feu, objet, animal, eboulement ; bordeaux : fermee, sortie ; orange : bouchon, travaux, manif ;
+  // bleu : neige, brouillard, vent, inondation ; gris (carte seulement) : voie, regle
+  const ICONS = ['accident', 'panne', 'feu', 'objet', 'animal', 'eboulement', 'fermee', 'sortie', 'bouchon', 'travaux', 'manif',
+    'neige', 'brouillard', 'vent', 'inondation', 'voie', 'regle'];
+  const BY_SUB = {
+    brokenDownVehicle: 'panne', abandonedVehicle: 'panne', vehicleOnFire: 'feu', animalsOnTheRoad: 'animal',
+    objectOnTheRoad: 'objet', peopleOnRoadway: 'objet', rockfalls: 'eboulement', fallenTrees: 'eboulement', landslips: 'eboulement',
+    subsidence: 'eboulement', flooding: 'inondation', snowOnTheRoad: 'neige', ice: 'neige', blackIce: 'neige', fog: 'brouillard',
+    strongWinds: 'vent', demonstration: 'manif', march: 'manif', goSlowOperation: 'manif', blockade: 'manif',
+    doNotUseExit: 'sortie', doNotUseEntry: 'sortie', serviceAreaClosed: 'sortie', noOvertaking: 'regle', weightRestrictionInOperation: 'regle',
+  };
+  const BY_K = { accident: 'accident', fermeture: 'fermee', bouchon: 'bouchon', travaux: 'travaux', obstacle: 'objet', meteo: 'neige', restriction: 'voie' };
+  // cas d'un événement (k : catégorie, ty : « Type/sousType » DATEX)
+  function iconKey(k, ty) {
+    const sub = BY_SUB[String(ty || '').split('/')[1]];
+    if (sub) {
+      if (k === 'accident' || k === 'bouchon' || k === 'travaux') return BY_K[k];   // la catégorie l'emporte
+      if (k === 'fermeture' && sub !== 'sortie') return 'fermee';
+      if (k === 'restriction' && !['regle', 'manif', 'sortie'].includes(sub)) return 'voie';
+      return sub;
     }
-    if (k === 'restriction') {                    // panneau rond de prescription : vitesse limite, sinon « ! »
-      g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 3, 0, 7); g.fillStyle = '#ffffff'; g.fill();
-      g.lineWidth = 6; g.strokeStyle = '#d0021b'; g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 7, 0, 7); g.stroke();
-      g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `700 ${v >= 100 ? 17 : 21}px Inter, sans-serif`; g.fillText(v ? String(v) : '!', s / 2, s / 2 + 1);
-      return g.getImageData(0, 0, s, s);
-    }
-    // panneaux de danger ; travaux : fond jaune (signalisation temporaire)
-    trTriangle(g, s, k === 'travaux' ? '#ffcc00' : '#ffffff', '#d0021b');
-    g.fillStyle = ink; g.strokeStyle = ink;
-    const cx = s / 2, by = s - 15;
-    if (k === 'bouchon') { trCar(g, cx - 13, by - 9, 15); trCar(g, cx - 2, by - 1, 15); }
-    else if (k === 'accident') {                  // deux voitures qui se heurtent
-      g.save(); g.translate(cx - 4, by - 3); g.rotate(-.35); trCar(g, -12, 0, 13); g.restore();
-      g.save(); g.translate(cx + 4, by - 3); g.rotate(.35); g.scale(-1, 1); trCar(g, -12, 0, 13); g.restore();
-    } else if (k === 'travaux') {                 // ouvrier à la pelle
-      g.beginPath(); g.arc(cx - 2, by - 17, 3.2, 0, 7); g.fill();
-      g.lineWidth = 3.4; g.beginPath(); g.moveTo(cx - 3, by - 13); g.lineTo(cx - 6, by - 4); g.lineTo(cx - 10, by + 2);
-      g.moveTo(cx - 6, by - 4); g.lineTo(cx - 2, by + 2); g.moveTo(cx - 4, by - 11); g.lineTo(cx + 6, by - 4); g.stroke();
-      g.lineWidth = 2.2; g.beginPath(); g.moveTo(cx + 2, by - 9); g.lineTo(cx + 8, by + 1); g.stroke();
-      g.beginPath(); g.moveTo(cx + 3, by + 2); g.lineTo(cx + 12, by + 2); g.lineTo(cx + 9, by - 2); g.closePath(); g.fill();
-    } else if (k === 'meteo') {                   // flocon
-      g.lineWidth = 2.6;
-      for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(cx - 9 * Math.cos(a), by - 7 - 9 * Math.sin(a)); g.lineTo(cx + 9 * Math.cos(a), by - 7 + 9 * Math.sin(a)); g.stroke(); }
-    } else {                                      // obstacle et autres dangers : « ! »
-      g.fillRect(cx - 2.6, by - 19, 5.2, 13); g.beginPath(); g.arc(cx, by - 1.5, 3, 0, 7); g.fill();
-    }
-    return g.getImageData(0, 0, s, s);
+    return BY_K[k] || 'voie';
   }
-  const TR_SPEEDS = [30, 50, 70, 80, 90, 110];
-  const trImg = p => p.k === 'restriction' && TR_SPEEDS.includes(p.v) ? `tr-restriction-${p.v}` : p.k === 'fermeture' && !p.lv ? 'tr-fermeture-off' : `tr-${p.k}`;
-  function addImages(map) {
-    const add = (id, img) => { if (map.hasImage(id)) map.removeImage(id); map.addImage(id, img, { pixelRatio: 2 }); };
-    for (const k of Object.keys(COL)) add(`tr-${k}`, trafficIcon(k));
-    add('tr-fermeture-off', trafficIcon('fermeture-off'));
-    for (const v of TR_SPEEDS) add(`tr-restriction-${v}`, trafficIcon('restriction', v));
+  // libellé du cas (pastille, annonce) ; sinon celui de la catégorie
+  const ICON_TXT = { panne: 'Véhicule en panne', feu: 'Véhicule en feu', objet: 'Obstacle', animal: 'Animal sur la route',
+    eboulement: 'Éboulement', sortie: 'Sortie fermée', manif: 'Manifestation', neige: 'Neige ou verglas', brouillard: 'Brouillard',
+    vent: 'Vent fort', inondation: 'Inondation', voie: 'Voie réduite', regle: 'Restriction' };
+  const iconTxt = p => ICON_TXT[p.ic] || TXT[p.k] || 'Événement';
+  const iconUrl = (key, base = '') => `${base}assets/trafic/${key}.png`;
+  // images de la carte : 'tri-<cas>' (96 px, pixelRatio 2 : 48 px à icon-size 1) ; base : chemin vers la racine du site
+  function addImages(map, base = '') {
+    for (const key of ICONS) {
+      const id = 'tri-' + key, img = new Image();
+      img.crossOrigin = 'anonymous';             // copie de site servie par un autre hôte : image lisible par la carte
+      img.onload = () => { try { if (map.hasImage(id)) map.removeImage(id); map.addImage(id, img, { pixelRatio: 2 }); } catch { /* style changé entre-temps */ } };
+      img.src = iconUrl(key, base);
+    }
   }
 
   // point au milieu d'une ligne (en longueur), pour y poser le panneau
@@ -101,10 +81,10 @@
     const k = p0.k, recent = p0.deb && now - new Date(p0.deb) < LIVE_H * 3600e3;
     const lv = ['bouchon', 'accident', 'obstacle', 'meteo'].includes(k) || (k === 'fermeture' && recent) ? 1 : 0;
     const p = { ...p0, lv, rk: (RANK[k] ?? 0) + lv * 10 };
-    p.img = trImg(p);
+    p.ic = iconKey(k, p0.ty); p.img = 'tri-' + p.ic;
     return p;
   }
 
   global.LW2 = global.LW2 || {};
-  global.LW2.trafic = { LIVE_H, STALE_MS, COL, TXT, RANK, SUB, WORDS, subTxt, icon: trafficIcon, SPEEDS: TR_SPEEDS, img: trImg, addImages, midAlong, prep };
+  global.LW2.trafic = { LIVE_H, STALE_MS, COL, TXT, RANK, SUB, WORDS, subTxt, ICONS, iconKey, iconTxt, iconUrl, addImages, midAlong, prep };
 })(window);
