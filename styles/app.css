@@ -1190,10 +1190,20 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
 /* Info trafic sur le trajet : résumé des cartes du trajet planifié, pastille et bulle du guidage */
 .pl-meta .pl-trafic { color: var(--text-2); }
 .pl-meta .pl-trafic.live { color: #e5322d; font-weight: 600; }
-.nv-trafic { gap: 8px; padding: 0 14px; font-weight: 600; font-size: 15px; border-left: 4px solid var(--trc, #e5322d); }
-.nv-trafic svg.i { color: var(--trc, #e5322d); width: 18px; height: 18px; }
-.nv-vigil { --trc: #f08c00; }
-.nv-trafic span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
+.nv-trafic { gap: 7px; padding: 0 13px 0 5px; font-weight: 600; font-size: 15px; cursor: pointer; white-space: nowrap; }
+.nv-trafic img { width: 34px; height: 34px; flex: none; display: block; }
+.nv-trafic small { color: var(--text-2); font-size: 12px; font-weight: 500; }
+.trafic-pop .tr-h, .nv-trpop .tr-h { display: inline-flex; gap: 8px; align-items: center; vertical-align: top; }
+.tr-h img { flex: none; }
+/* zone de vigilance : anneau orange autour du compteur (léger à l'approche, plein dans la zone), distance à droite */
+.nv-speed.vg { box-shadow: 0 0 0 3px rgba(240, 140, 0, .55), var(--map-shadow); }
+.nv-speed.vg-in { box-shadow: 0 0 0 6px #f08c00, var(--map-shadow); }
+body.no-gps.no-lim .nv-speed.vg { display: flex; }
+.nv-vgl { position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); white-space: nowrap; background: var(--map-btn);
+  color: var(--text); box-shadow: var(--map-shadow); border-radius: 12px; padding: 5px 10px; font-size: 15px; font-weight: 600; line-height: 1.15;
+  display: flex; flex-direction: column; border-left: 4px solid #f08c00; }
+.nv-vgl small { margin: 0; font-size: 11px; font-weight: 500; color: var(--text-2); }
+.nv-vgl[hidden] { display: none; }
 .nv-trpop { position: fixed; z-index: 30; left: 12px; right: 12px; top: calc(150px + env(safe-area-inset-top)); max-width: 380px;
   background: var(--sheet); color: var(--text); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.35;
   box-shadow: 0 4px 16px rgba(0,0,0,.3); }

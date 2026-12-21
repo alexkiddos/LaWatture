@@ -24,18 +24,20 @@
     background: #fff; color: #1b1c1c; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; }
   #limite:empty { display: none; }
   /* info trafic : prochain événement sur le tracé (écran central, pendant le guidage) */
-  #alerte { position: absolute; display: none; align-items: center; gap: 10px; height: 46px; padding: 0 16px 0 12px; border-radius: 23px;
-    background: #fff; color: #1b1c1c; font: 600 18px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); border-left: 5px solid var(--c, #e5322d);
+  #alerte { position: absolute; display: none; align-items: center; gap: 10px; height: 46px; padding: 0 16px 0 5px; border-radius: 23px;
+    background: #fff; color: #1b1c1c; font: 600 18px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
     max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #alerte.on { display: flex; }
-  #alerte .i { flex: none; width: 28px; height: 28px; background-size: contain; background-repeat: no-repeat; }
+  #alerte .i { flex: none; width: 36px; height: 36px; background-size: contain; background-repeat: no-repeat; }
   .nuit #alerte, .nuit #vigil { background: #24292b; color: #f2f4f4; }
-  /* zone de vigilance en cours ou à venir, sous la pastille de l'info trafic */
-  #vigil { position: absolute; display: none; align-items: center; gap: 10px; height: 46px; padding: 0 16px 0 12px; border-radius: 23px;
-    background: #fff; color: #1b1c1c; font: 600 18px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); border-left: 5px solid #f08c00;
-    max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* zone de vigilance : anneau orange autour du compteur (léger à l'approche, plein dans la zone), texte à droite */
+  #vitesse.vg #kmh { box-shadow: 0 0 0 3px rgba(240, 140, 0, .6), 0 1px 4px rgba(0, 0, 0, .2); }
+  #vitesse.vg-in #kmh { box-shadow: 0 0 0 6px #f08c00, 0 1px 4px rgba(0, 0, 0, .2); }
+  #vigil { position: absolute; left: 92px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; white-space: nowrap;
+    padding: 6px 12px; border-radius: 12px; border-left: 4px solid #f08c00; background: #fff; color: #1b1c1c; font: 600 17px Inter, sans-serif; line-height: 1.15;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+  #vigil small { font-size: 12px; font-weight: 500; opacity: .7; }
   #vigil.on { display: flex; }
-  #vigil .i { flex: none; width: 28px; height: 28px; background-size: contain; background-repeat: no-repeat; }
   /* durée des variantes sur la carte (choix de l'itinéraire) */
   .duree { padding: 5px 11px; border-radius: 11px; background: #24292b; color: #eef1f2; font: 700 16px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); white-space: nowrap; }
   .duree.choisie { background: #5f9dff; color: #0b1b33; z-index: 2; }
@@ -46,9 +48,8 @@
 </head>
 <body>
 <div id="carte"></div>
-<div id="vitesse"><div id="kmh"><span></span><small>km/h</small></div><div id="limite"></div></div>
+<div id="vitesse"><div id="kmh"><span></span><small>km/h</small></div><div id="limite"></div><div id="vigil"><small>Vigilance</small><span class="t"></span></div></div>
 <div id="alerte"><span class="i"></span><span class="t"></span></div>
-<div id="vigil"><span class="i"></span><span class="t"></span></div>
 <div id="source">© OpenStreetMap · OpenFreeMap</div>
 <script src="maplibre-gl.js"></script>
 <script src="../js/guidage.js"></script>
