@@ -1086,6 +1086,9 @@ body.trace-off .rt-ev-tag { visibility: hidden; }
 #cpRange { width: 100%; accent-color: var(--green); }
 .cp-sum { font-size: 13.5px; color: var(--text-2); }
 body.land .ov-sheet:not(#sheetCharge) { bottom: 12px; }
+/* « Bornes à venir » en position basse (pastille batterie pendant le guidage) : posée en bas comme la tuile du guidage,
+   hauteur de son contenu, au lieu de toute la hauteur du panneau de gauche */
+body.land #sheetNavBat.low { top: auto; bottom: 0; border-radius: 22px 22px 0 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 body.land #sheetCharge.hidden { transform: translateY(16px) scale(.98); opacity: 0; }
 body.land #sheetCharge { overflow-y: auto; max-height: calc(100dvh - 52px - env(safe-area-inset-top)); }
 body.land #sheetCharge { left: calc(var(--pl) + 24px); top: calc(40px + env(safe-area-inset-top)); width: min(470px, calc(100vw - var(--pl) - 48px)); }
