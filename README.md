@@ -188,7 +188,7 @@ Source : [Évènements routiers - Réseau routier non concédé](https://www.dat
   (`assets/trafic/<cas>.png`, 96 px), sans portion de route colorée : rouge (accident, panne, feu, objet, animal,
   éboulement), bordeaux (route fermée, sortie fermée), orange (bouchon, travaux, manifestation), bleu (neige ou verglas,
   brouillard, vent fort, inondation), gris (voie réduite, règle de circulation). Le cas vient de la catégorie et du
-  sous-type DATEX (`ty`), voir `iconKey` dans `js/trafic.js`. Événement durable (travaux, fermeture longue…) atténué.
+  sous-type DATEX (`ty`), voir `iconKey` dans `js/trafic.js`. Masquées avec le tracé (bouton œil).
   Bulle au toucher : description du gestionnaire telle quelle, source et heure de mise à jour (licence). Relu toutes
   les 5 min. Un seul interrupteur pour toute l'info Bison Futé : « Info trafic » dans Options du trajet → Affichage en
   conduite (`drv.trafic`).

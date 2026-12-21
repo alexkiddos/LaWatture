@@ -2154,7 +2154,7 @@
 
   // ----- calques -----
   // qui est affiché : seulement les événements du tracé calculé (trajet planifié ou guidage), une icône par événement ;
-  // rien sans tracé. Événement durable (travaux, fermeture longue…) un peu atténué.
+  // rien sans tracé ; masqués avec le tracé (bouton œil).
   const traficFilter = () => ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'on'], 1]];
   function traficVis() {
     if (map.getLayer('trafic-pt')) { map.setLayoutProperty('trafic-pt', 'visibility', drv.trafic ? 'visible' : 'none'); map.setFilter('trafic-pt', traficFilter()); }
@@ -2168,7 +2168,7 @@
     if (!map.getLayer('trafic-pt')) map.addLayer({ id: 'trafic-pt', type: 'symbol', source: 'trafic', filter: traficFilter(),
       layout: { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rk'],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 5, .5, 10, .66, 14, .75] },
-      paint: { 'icon-opacity': ['case', ['==', ['get', 'lv'], 1], 1, .75] } }, before);
+      paint: { 'icon-opacity': peek ? 0 : 1 } }, before);
     traficVis();
   });
   async function loadTrafic() {
@@ -5698,6 +5698,8 @@
       const base = b ?? (rt?.plan ? 1 : .9), cas = /casing|toll/.test(id);     // contours (blanc, orange des péages) : effacés dès l'estompage
       map.setPaintProperty(id, 'line-opacity', peek === 0 ? base : peek === 1 ? (cas ? 0 : .3) : 0);
     }
+    // icônes d'info trafic et de zones de vigilance : cachées dès que le tracé est estompé
+    for (const id of ['trafic-pt', 'vigil-pt']) if (map.getLayer(id)) map.setPaintProperty(id, 'icon-opacity', peek ? 0 : 1);
     document.body.classList.toggle('trace-off', peek > 0); document.body.classList.toggle('trace-off2', peek > 1);
     peekBtn.classList.toggle('on', peek > 0);
     peekBtn.querySelector('use').setAttribute('href', peek ? '#i-eye-off' : '#i-eye');

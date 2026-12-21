@@ -74,15 +74,14 @@
 
   /* --- info trafic (écran central) : mêmes icônes et mêmes règles que le site (js/trafic.js, js/app.js) --- */
   // seulement les événements du tracé (on = 1, calculé par l'application), une icône ronde par événement, sans portion
-  // de route colorée ; rien sans tracé. Événement durable un peu atténué.
+  // de route colorée ; rien sans tracé.
   const filtreTrafic = () => ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'on'], 1]];
   function calquesTrafic() {
     TF.addImages(map, '../');
     map.addSource('trafic', { type: 'geojson', data: FC([]) });
     map.addLayer({ id: 'trafic-p', type: 'symbol', source: 'trafic', filter: filtreTrafic(),
       layout: { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rk'],
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 5, .55, 10, .72, 14, .82] },
-      paint: { 'icon-opacity': ['case', ['==', ['get', 'lv'], 1], 1, .75] } });
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 5, .55, 10, .72, 14, .82] } });
   }
   function donneesTrafic() {
     if (!pret || combine || !map.getSource('trafic')) return;

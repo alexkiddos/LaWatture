@@ -62,6 +62,13 @@ test('info trafic : seulement le long du tracé, icônes rondes, pilules à côt
   const erreurs = await ouvrirTrajet(page);
   // trajet planifié : les trois événements du tracé, pas l'accident de Lyon ; une icône par cas
   await expect.poll(() => surCarte(page), { timeout: 20_000 }).toEqual(['tri-bouchon', 'tri-brouillard', 'tri-travaux']);
+  // bouton œil (tracé estompé) : icônes d'info trafic et de vigilance cachées aussi, pleines sinon
+  const opac = () => page.evaluate(() => ['trafic-pt', 'vigil-pt'].map((id) => window.__dbg.map().getPaintProperty(id, 'icon-opacity') ?? 1));
+  expect(await opac()).toEqual([1, 1]);
+  await page.locator('#btnPeek').click();
+  await expect.poll(opac).toEqual([0, 0]);
+  await page.locator('#btnPeek').click();
+  await expect.poll(opac).toEqual([1, 1]);
   await page.locator('#btnGo').click();
   await expect(page.locator('#nvBat')).toBeVisible({ timeout: 20_000 });
   // guidage : bouchon puis brouillard (à moins de 30 km), en pilules juste après la batterie
