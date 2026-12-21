@@ -657,11 +657,12 @@
     return `<span class="avx ${A.a}${stale ? ' stale' : ''}" title="${t}">${avIcon(A.lo)}<b>${A.a === 'none' ? '?' : A.f}</b><span class="tot">/${A.n}</span></span>`;
   }
   // un point par point de charge : vert libre, rouge occupé, gris sans statut ; au-delà de 12, une barre continue
-  function avDots(A) {
+  // cols : nombre de points par ligne (tuile du guidage : deux lignes équilibrées au-delà de 7 points)
+  function avDots(A, cols = 0) {
     if (!A.n) return '';
     const b = Math.max(0, A.r - A.f), u = Math.max(0, A.n - A.r);
     if (A.n > 12) return `<span class="avbar" aria-hidden="true"><i class="f" style="flex:${A.f}"></i><i class="b" style="flex:${b}"></i><i style="flex:${u}"></i></span>`;
-    return `<span class="avd" aria-hidden="true">${'<i class="f"></i>'.repeat(A.f)}${'<i class="b"></i>'.repeat(b)}${'<i></i>'.repeat(u)}</span>`;
+    return `<span class="avd${cols ? ' grid' : ''}" aria-hidden="true"${cols ? ` style="grid-template-columns:repeat(${cols},auto)"` : ''}>${'<i class="f"></i>'.repeat(A.f)}${'<i class="b"></i>'.repeat(b)}${'<i></i>'.repeat(u)}</span>`;
   }
   const avStale = (A, h = 24) => A.a !== 'none' && Date.now() / 60000 - A.t > h * 60;
   function ago(min) {
@@ -1000,15 +1001,20 @@
   const prefOf = s => { const g = (s.nets || [s.net]).map(grp); return g.some(n => netPref[n] === 'avoid') ? 'avoid' : g.some(n => netPref[n] === 'prefer') ? 'prefer' : ''; };
   function stationMore(s) {
     let h = '';
-    // disponibilité par puissance : une ligne par classe présente, la plus rapide d'abord ; hors puissance demandée : atténuée
-    if (s.pc && s.pc.some(Boolean)) {
-      const [lo, hi] = wantCls(s);
-      h += `<h3>Disponibilité</h3><div class="st-rows st-av">${[4, 3, 2, 1].filter(c => s.pc[c - 1]).map(c => {
-        const A = availOf(s, c, c);
-        return `<div class="${c < lo || c > hi ? 'dim' : ''}"><span>${avIcon(c)}${AV_CLS[c]}</span>${avDots(A)}<small><b>${A.a === 'none' ? '?' : A.f}</b>/${A.n}</small></div>`;
-      }).join('')}</div>`;
-    }
-    if (s.plugs?.length) h += `<h3>Prises</h3><div class="st-rows">${s.plugs.map(([t, n, kw]) => (n = toNum(n), kw = toNum(kw), `<div><span>${PLUG_NAME[t] || esc(t)}${kw ? ' · ' + kw + ' kW' : ''}</span><small>${n} point${n > 1 ? 's' : ''}</small></div>`)).join('')}</div>`;
+    // prises, avec la disponibilité sur la même ligne : un point par point de charge, libres / total. Les prises ne
+    // donnent que leur puissance maximale (un « CCS · 300 kW » peut regrouper des points de 150 et de 300 kW) : la dispo
+    // porte sur les rapides (50 kW et plus) pour une prise rapide, sur les lents pour une prise AC, montrée sur la
+    // première prise de chaque groupe ; groupe hors de la puissance demandée : atténué. Sans détail des prises : une
+    // ligne par puissance.
+    const pcOk = s.pc && s.pc.some(Boolean), [lo, hi] = wantCls(s), seen = new Set();
+    const avCell = (a, b) => { const A = availOf(s, a, b); return A.n ? `${avDots(A, A.n > 8 ? Math.ceil(A.n / 2) : 0)}<small><b>${A.a === 'none' ? '?' : A.f}</b>/${A.n}</small>` : ''; };
+    const dim = (a, b) => pcOk && (b < lo || a > hi) ? ' class="dim"' : '';
+    if (s.plugs?.length) h += `<h3>Prises</h3><div class="st-rows st-av">${s.plugs.map(([t, n, kw]) => {
+      n = toNum(n); kw = toNum(kw); const [a, b] = kw >= 50 ? [3, 4] : [1, 2], first = pcOk && !seen.has(a); seen.add(a);
+      const cell = first ? avCell(a, b) : '';
+      return `<div${dim(a, b)}><span>${avIcon(a)}${PLUG_NAME[t] || esc(t)}${kw ? ' · ' + kw + ' kW' : ''}</span>${cell || `<small>${n} point${n > 1 ? 's' : ''}</small>`}</div>`;
+    }).join('')}</div>`;
+    else if (pcOk) h += `<h3>Prises</h3><div class="st-rows st-av">${[4, 3, 2, 1].filter(c => s.pc[c - 1]).map(c => `<div${dim(c, c)}><span>${avIcon(c)}${AV_CLS[c]}</span>${avCell(c, c)}</div>`).join('')}</div>`;
     const info = [s.h24 ? '24 h/24' : '', s.cb ? 'carte bancaire acceptée' : ''].filter(Boolean).join(' · ');
     const x = drv.avail ? status[s.id] : null;
     const note = [info, x && x[1] && x[2] ? `disponibilité mise à jour ${ago(x[2])}` : ''].filter(Boolean).join(' · ');
@@ -4433,7 +4439,7 @@
     const A = availOf(s, ...navCls(s)); if (!A.n) return null;
     const stale = avStale(A, 1), L = long && s.kw >= 50 && slowN(s) ? availOf(s, 1, 2) : null;
     const big = `<b>${avIcon(A.lo)}${A.a === 'none' ? '?' : A.f}<span class="tot">/${A.n}</span></b>`;
-    const sub = A.a === 'none' ? '<small>pas de données</small>' : stale ? `<small>${ago(A.t)}</small>` : avDots(A);
+    const sub = A.a === 'none' ? '<small>pas de données</small>' : stale ? `<small>${ago(A.t)}</small>` : avDots(A, A.n > 7 ? Math.ceil(A.n / 2) : A.n);
     return { cls: A.a + (stale ? ' stale' : ''), h: big + sub + (L ? `<small class="slow">${avHtml(L)}</small>` : '') };
   }
   const stopIcon = (q, k) => q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : `<span class="nv-num">${k}</span>`;
@@ -5225,6 +5231,11 @@
   $('#btnChgDel').addEventListener('click', () => { const e = chEd; chEd = null; closeOv(); if (e) dropCharge(e); });
   // « Choisir une autre borne » : la recharge reste en place tant qu'aucune autre n'est choisie ; la liste des bornes
   // du trajet s'ouvre triée par distance à la recharge à remplacer ; « + » sur une borne remplace (niveau visé gardé)
+  // fiche de la station de la recharge (prises, disponibilité par puissance, bornes à proximité)
+  $('#btnChgSt').addEventListener('click', () => {
+    const e = chEd, s = e && (e.nav ? byId.get(e.sid) : e.c?.s); if (!s) return;
+    chEd = null; closeOv(); selectStation(s, { zoom: 15 });
+  });
   $('#btnChgOther').addEventListener('click', () => {
     const e = chEd; chEd = null; closeOv(); if (!e) return;
     let rep;

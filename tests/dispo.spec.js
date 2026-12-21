@@ -32,11 +32,11 @@ test('station rapide : rapides occupés, en rouge, même si les 22 kW sont libre
   await expect(carte).toBeVisible({ timeout: 20_000 });
   await expect(carte.locator('.avx')).toHaveClass(/busy/);
   await expect(carte.locator('.avx')).toHaveText('0/2');
-  // fiche : une ligne par puissance, celle des 22 kW atténuée, un point par point de charge
+  // fiche : prises avec la dispo de leur puissance, celle des 22 kW atténuée, un point par point de charge
   await carte.locator('[data-go]').first().click();
   const lignes = page.locator('#stMore .st-av > div');
   await expect(lignes).toHaveCount(2);
-  await expect(lignes.nth(0)).toContainText('50 à 149 kW');
+  await expect(lignes.nth(0)).toContainText('CCS · 120 kW');
   await expect(lignes.nth(0).locator('.avd i.b')).toHaveCount(2);
   await expect(lignes.nth(1)).toHaveClass(/dim/);
   await expect(lignes.nth(1).locator('.avd i.f')).toHaveCount(2);
