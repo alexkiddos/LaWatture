@@ -552,6 +552,9 @@
       if (j.v !== version && !reloaded) { reloaded = true; return loadStations(true); }   // stations en cache périmées
       // le statut n'est republié que toutes les 10 min : inutile de tout recalculer avant
       if (j.t === lastStatusT) return;
+      // détail par puissance dans le statut, mais stations en cache d'avant (sans points par classe, même version) :
+      // on les redemande une fois au réseau
+      if (!reloaded && stations.length && !stations.some(s => s.pc) && (j.s || []).some(e => Array.isArray(e?.[4]))) { reloaded = true; return loadStations(true); }
       lastStatusT = j.t; statusAt = new Date(j.t);
       if (j.f === 2) {       // [indice, libres, renseignés, âge en minutes, par classe] -> [libres, renseignés, minute du statut, par classe]
         const t0 = Math.floor(statusAt / 60000);
