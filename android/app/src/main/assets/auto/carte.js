@@ -27,7 +27,7 @@
   };
 
   let nuit = combine, fond = '', zone = { left: 0, top: 0, right: 0, bottom: 0 };
-  let trafic = [], travaux = false;                  // info trafic (écran central), envoyée par l'application
+  let trafic = [];                  // info trafic (écran central), envoyée par l'application
   let zonesVigil = null, vigilR = null, vigilL = [];  // zones de vigilance (vigilance.json), envoyées par l'application
   let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null, durees = [];
   let orient = '3d';                                  // suivi : '3d' cap en haut, '2d' nord en haut (boussole)
@@ -269,8 +269,8 @@
     variantes(l) { variantes = l && l.length ? l : null; if (!S) { placerReperes(variantes ? variantes[0].arrets : []); placerDurees(); vue = 'suivi'; donnees(); recadrer(); } },
     bornes(l) { bornes = l || []; donnees(); if (!S) { vue = 'suivi'; recadrer(); } },
     semis(l) { semis = l || []; donnees(); },                // bornes du fond de carte : le cadrage ne bouge pas
-    // info trafic : entités de trafic.json, properties.on ajouté par l'application ; t = travaux durables affichés
-    trafic(l, t = false) { trafic = combine ? [] : l || []; travaux = !!t; donneesTrafic(); },
+    // info trafic : entités de trafic.json, properties.on ajouté par l'application
+    trafic(l) { trafic = combine ? [] : l || []; donneesTrafic(); },
     // pastille du prochain événement (coin haut gauche de la zone libre) : icône ronde du cas (k, ty) et texte
     alerte(k, texte, ty) {
       const a = $('#alerte'); a.classList.toggle('on', !combine && !!texte); if (combine || !texte) return;

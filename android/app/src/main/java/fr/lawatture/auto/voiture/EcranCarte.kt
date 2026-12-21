@@ -94,7 +94,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         val route = Moteur.guidage != null || Moteur.variantes.isNotEmpty()
         val sur = if (route) Moteur.traficSurTrajet().map { it.ev.id }.toSet() else emptySet()
         val l = JSONArray(Moteur.trafic.map { e -> JSONObject(e.json.toString()).also { it.getJSONObject("properties").put("on", if (!route) -1 else if (e.id in sur) 1 else 0) } })
-        js("LW.trafic($l,${Moteur.travauxAffiches})")
+        js("LW.trafic($l)")
     }
     override fun alerteTrafic(x: SurTrajet?, texte: String?) {
         val ty = x?.ev?.json?.optJSONObject("properties")?.optString("ty") ?: ""

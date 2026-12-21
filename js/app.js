@@ -626,7 +626,7 @@
 
   // gris « none » : pas de statut ; vert « free » : au moins un point libre ; rouge « busy » : aucun libre
   // « Affichage en conduite » (Options du trajet) : limite de vitesse, vitesse GPS, disponibilité des bornes, prix des péages, info trafic
-  const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true, trafic: true, travaux: false, vigil: false }, store.get('drv', {}));
+  const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true, trafic: true, vigil: false }, store.get('drv', {}));
   const drvApply = () => { document.body.classList.toggle('no-lim', !drv.lim); document.body.classList.toggle('no-gps', !drv.gps);
     $$('#drvOpts [data-d]').forEach(b => { b.classList.toggle('on', drv[b.dataset.d]); b.setAttribute('aria-checked', drv[b.dataset.d]); }); };
   // Disponibilité par classe de puissance (1 : moins de 22 kW, 2 : 22-49, 3 : 50-149, 4 : 150 et plus, comme speedClass).
@@ -1303,7 +1303,7 @@
   $('#soc').addEventListener('input', e => { plan.soc = +e.target.value; renderOpts(); });
   drvApply();
   $('#drvOpts').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return;
-    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); if (b.dataset.d === 'trafic' || b.dataset.d === 'travaux') { traficVis(); loadTrafic(); updateRouteTraffic(true); if (rt?.plan?.vars?.length && !nav) renderPlan({ scroll: false }); } if (b.dataset.d === 'vigil') { loadVigil(); vigilUpdate(true); } });
+    drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); if (b.dataset.d === 'trafic') { traficVis(); loadTrafic(); updateRouteTraffic(true); if (rt?.plan?.vars?.length && !nav) renderPlan({ scroll: false }); } if (b.dataset.d === 'vigil') { loadVigil(); vigilUpdate(true); } });
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
     plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderOpts(); });
   $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); sideSheet === 'options' ? closeSide() : closeAll(); toast('Options enregistrées');
@@ -2144,11 +2144,8 @@
   // trafic.json est construit par outils/trafic_build.py (workflow irve.yml) à côté des fichiers de bornes, depuis les
   // flux DATEX II ouverts des DIR (Licence Ouverte 2.0) : une entité par situation, tracé le long de la route quand
   // GraphHopper a su le retrouver. Ne couvre ni les autoroutes concédées ni les voiries des villes et départements.
-  // Affichage façon panneaux routiers (pour ne pas confondre avec les ronds des bornes) :
-  //   « en cours » (bouchon, accident, obstacle, météo, fermeture de moins de 48 h) : toujours affiché si drv.trafic ;
-  //   « durable » (travaux, restrictions de voies ou de vitesse, fermetures longues) : seulement si drv.travaux,
-  //   sauf les fermetures longues (cols fermés l'hiver…), grisées et visibles à partir du zoom 9.
-  //   Zoom < 8 : bouchons, accidents et fermetures en cours seulement.
+  // Un seul interrupteur (drv.trafic) pour toute l'info Bison Futé : sur le tracé calculé, tout est affiché (en cours ou
+  // durable : travaux, restrictions, fermetures longues), une icône ronde par cas ; rien hors du tracé.
   const TRAFIC_EVERY = 5 * 60 * 1000, TRAFIC_STALE = window.LW2.trafic.STALE_MS;
   // test seulement : ?traficvieux affiche trafic.json même périmé (pour essayer l'affichage sans données fraîches)
   const TRAFIC_OLD_OK = new URLSearchParams(location.search).has('traficvieux');
