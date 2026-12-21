@@ -63,6 +63,7 @@
   function addImages(map, base = '') {
     for (const key of ICONS) {
       const id = 'tri-' + key, img = new Image();
+      img.crossOrigin = 'anonymous';             // copie de site servie par un autre hôte : image lisible par la carte
       img.onload = () => { try { if (map.hasImage(id)) map.removeImage(id); map.addImage(id, img, { pixelRatio: 2 }); } catch { /* style changé entre-temps */ } };
       img.src = iconUrl(key, base);
     }
