@@ -19,7 +19,15 @@ l'écran central. La voiture décide seule quand le combiné affiche la carte.
 
 ## Arrêts et recharges
 
-Bouton liste, avant le départ et pendant le guidage : heure, batterie à l'arrivée et au départ, durée de chaque recharge.
+Bouton liste, avant le départ et pendant le guidage : heure, batterie à l'arrivée et au départ, durée de chaque recharge,
+disponibilité des points rapides (éclair coloré, libres / total) et, en fin de ligne, distance depuis l'étape précédente
+puis depuis la position (« +37 km (68 km) »). Le titre résume l'arrivée : heure, distance totale, batterie, recharges.
+
+En guidage, la tuile du bas ne parle que de la **prochaine étape** : heure, temps et distance jusqu'à elle, son nom et la
+batterie prévue, et pour une recharge la disponibilité de ses rapides (« 2/6 », éclair coloré si la voiture l'affiche).
+À la borne, le bandeau « Recharge jusqu'à … » ajoute la disponibilité. Si tous les rapides de la prochaine recharge
+sont occupés (relevé toutes les 2 min), une alerte propose « Y aller » vers la borne rapide libre la plus proche
+(`Moteur.verifierOccupee`), comme sur le site.
 « Batterie actuelle » se règle au même endroit. « Ajouter une recharge » propose les bornes rapides du trajet, avec
 distance restante, détour estimé, batterie à l'arrivée et disponibilité ; toucher un arrêt permet de changer le niveau visé (± 5 %)
 ou de le retirer. Le trajet est alors recalculé ; changer le niveau visé ne demande aucun calcul d'itinéraire.
@@ -131,6 +139,9 @@ et `PariteTest` exige les mêmes du moteur Kotlin, à chaque compilation.
 - Trajet enregistré : le tracé figé sur le téléphone (« Tracé enregistré ») est suivi tel quel, rejoint depuis la position
   si on en est loin (`coeur/Fige.kt`). En mode VE avec des recharges enregistrées, le trajet est recalculé (la voiture fait
   de chaque recharge une étape, que le tracé enregistré ne contient pas).
+  Chaque recharge enregistrée porte sa place dans le trajet (rang de l'étape suivante et distance depuis le départ) :
+  la voiture la remet au même endroit. Les trajets enregistrés avant n'ont pas cette place : la recharge est alors mise
+  là où elle allonge le moins le chemin en ligne droite, ce qui peut tomber sur le mauvais tronçon d'un aller-retour.
 
 - Une borne ajoutée pendant le guidage devient une étape du trajet, recalculé en entier ; pas de détour en pointillé.
 - Pas d'ajout automatique des recharges, de prix des péages ni de calibrage de la consommation : à préparer sur le téléphone.

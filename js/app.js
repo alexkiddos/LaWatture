@@ -514,10 +514,12 @@
       // nom du lieu et adresse dans details.json (chargé à l'ouverture de la liste)
       // nets : réseaux présents (plusieurs si des stations voisines ont été fusionnées)
       stations = j.f === 2
-        ? j.rows.map(([lon, lat, kw, n, nets], id) => {
+        ? j.rows.map(([lon, lat, kw, n, nets, pc], id) => {
             nets = nets.map(k => j.nets[k]);
             nets = nets.map(String);
-            return { id, lon: toNum(lon), lat: toNum(lat), kw: toNum(kw), stalls: toNum(n), nets, net: nets.join(' · '), site: '', addr: '' };
+            // pc : points par classe de puissance [<22, 22-49, 50-149, 150 kW et plus] (absent des anciennes données)
+            return { id, lon: toNum(lon), lat: toNum(lat), kw: toNum(kw), stalls: toNum(n), nets, net: nets.join(' · '), site: '', addr: '',
+              pc: Array.isArray(pc) && pc.length === 4 ? pc.map(toNum) : null };
           })
         : j.rows.map(([id, lon, lat, kw, n, nets, site, addr]) => {
             nets = (Array.isArray(nets) ? nets : [nets]).map(String);
@@ -551,12 +553,16 @@
       // le statut n'est republié que toutes les 10 min : inutile de tout recalculer avant
       if (j.t === lastStatusT) return;
       lastStatusT = j.t; statusAt = new Date(j.t);
-      if (j.f === 2) {       // [indice, libres, renseignés, âge en minutes] -> [libres, renseignés, minute du statut]
+      if (j.f === 2) {       // [indice, libres, renseignés, âge en minutes, par classe] -> [libres, renseignés, minute du statut, par classe]
         const t0 = Math.floor(statusAt / 60000);
-        status = {}; for (const [k, a, b, age] of j.s) status[k] = [toNum(a), toNum(b), t0 - toNum(age)];
+        // par classe de puissance : [[classe 1 à 4, libres, renseignés], …] -> [[libres, renseignés] × 4] (null si absent)
+        const cls = c => { if (!Array.isArray(c)) return null; const o = [[0, 0], [0, 0], [0, 0], [0, 0]];
+          for (const [k, a, b] of c) if (k >= 1 && k <= 4) o[k - 1] = [toNum(a), toNum(b)]; return o; };
+        status = {}; for (const [k, a, b, age, c] of j.s) status[k] = [toNum(a), toNum(b), t0 - toNum(age), cls(c)];
       } else { status = {}; for (const [k, x] of Object.entries(j.s || {})) if (Array.isArray(x)) status[safeId(k)] = x.map(num); }
     } catch { /* on garde le dernier statut connu */ }
     refresh();
+    if (nav) checkBusy();
   }
   // nom du lieu et adresse : chargés une seule fois, à la première ouverture de la liste
   // applique une ligne de détails ([site, addr, plugs, h24, cb] selon cols) à la station k
@@ -620,7 +626,41 @@
   const drv = Object.assign({ lim: true, gps: true, avail: true, tolls: true, trafic: true, travaux: false, vigil: false }, store.get('drv', {}));
   const drvApply = () => { document.body.classList.toggle('no-lim', !drv.lim); document.body.classList.toggle('no-gps', !drv.gps);
     $$('#drvOpts [data-d]').forEach(b => { b.classList.toggle('on', drv[b.dataset.d]); b.setAttribute('aria-checked', drv[b.dataset.d]); }); };
-  function avail(s) { if (!drv.avail) return 'none'; const x = status[s.id]; return !x || !x[1] ? 'none' : x[0] > 0 ? 'free' : 'busy'; }
+  // Disponibilité par classe de puissance (1 : moins de 22 kW, 2 : 22-49, 3 : 50-149, 4 : 150 et plus, comme speedClass).
+  // Seuls comptent les points de la puissance demandée : celle du filtre de puissance, sinon les points rapides
+  // (50 kW et plus) d'une station rapide, ou tous ceux d'une station lente. Ainsi une station de 120 kW dont seuls les
+  // 22 kW sont libres est « occupée ». Données sans détail par classe : tous les points, comme avant.
+  function wantCls(s) { const f = filters.speed; return f === 1 ? [1, 1] : f ? [f, 4] : s.kw >= 50 ? [3, 4] : [1, 4]; }
+  // { a: 'free' | 'busy' | 'none', f : libres, r : renseignés, n : total des points (au moins r), t : minute du statut, lo, hi }
+  function availOf(s, lo, hi) {
+    if (lo == null) [lo, hi] = wantCls(s);
+    const x = status[s.id], pc = s.pc;
+    let n = 0; if (pc) for (let c = lo; c <= hi; c++) n += pc[c - 1]; else n = s.stalls;
+    if (!drv.avail || !x) return { a: 'none', f: 0, r: 0, n, t: 0, lo, hi };
+    let f = x[0], r = x[1];
+    if (x[3]) { f = r = 0; for (let c = lo; c <= hi; c++) { f += x[3][c - 1][0]; r += x[3][c - 1][1]; } }
+    return { a: !r ? 'none' : f > 0 ? 'free' : 'busy', f, r, n: Math.max(n, r), t: x[2], lo, hi };
+  }
+  function avail(s) { return availOf(s).a; }
+  // pictogramme de la classe : éclair pour les rapides (50 kW et plus), prise pour l'AC
+  const AV_BOLT = '<svg class="avi" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
+  const AV_PLUG = '<svg class="avi plug" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></svg>';
+  const avIcon = lo => lo >= 3 ? AV_BOLT : AV_PLUG;
+  const AV_CLS = { 4: '150 kW et plus', 3: '50 à 149 kW', 2: '22 à 49 kW', 1: 'moins de 22 kW' };
+  // « ⚡ 2/6 » : pictogramme coloré (vert libre, rouge occupé, gris inconnu), libres / total ; « ?/6 » sans statut
+  function avHtml(A, { stale = false } = {}) {
+    if (!A.n) return '';
+    const t = A.a === 'none' ? 'Disponibilité inconnue' : `${A.f} libre${A.f > 1 ? 's' : ''} sur ${A.n} (${AV_CLS[A.hi] && A.lo === A.hi ? AV_CLS[A.lo] : A.lo >= 3 ? 'points rapides' : A.hi <= 2 ? 'points lents' : 'tous les points'})`;
+    return `<span class="avx ${A.a}${stale ? ' stale' : ''}" title="${t}">${avIcon(A.lo)}<b>${A.a === 'none' ? '?' : A.f}</b><span class="tot">/${A.n}</span></span>`;
+  }
+  // un point par point de charge : vert libre, rouge occupé, gris sans statut ; au-delà de 12, une barre continue
+  function avDots(A) {
+    if (!A.n) return '';
+    const b = Math.max(0, A.r - A.f), u = Math.max(0, A.n - A.r);
+    if (A.n > 12) return `<span class="avbar" aria-hidden="true"><i class="f" style="flex:${A.f}"></i><i class="b" style="flex:${b}"></i><i style="flex:${u}"></i></span>`;
+    return `<span class="avd" aria-hidden="true">${'<i class="f"></i>'.repeat(A.f)}${'<i class="b"></i>'.repeat(b)}${'<i></i>'.repeat(u)}</span>`;
+  }
+  const avStale = (A, h = 24) => A.a !== 'none' && Date.now() / 60000 - A.t > h * 60;
   function ago(min) {
     const m = Math.max(0, Math.round(Date.now() / 60000 - min));
     return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : m < 48 * 60 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`;
@@ -653,12 +693,11 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   // « ● 1/2 » (libres / total) en vert ou rouge, ou « ● 2 pts » gris quand on n'a pas de statut
   function availHtml(s) {
-    const a = avail(s), x = status[s.id];
-    if (a === 'none') return `<span class="stalls" title="Disponibilité inconnue">${s.stalls ? `${s.stalls} pt${s.stalls > 1 ? 's' : ''}` : '—'}</span>`;
-    const tot = Math.max(s.stalls, x[1]);
+    const A = availOf(s);
+    if (!A.n) return '<span class="stalls" title="Disponibilité inconnue">—</span>';
     // statut de plus de 24 h : affiché atténué, ce n'est plus du temps réel
-    const stale = Date.now() / 60000 - x[2] > 24 * 60 ? ' stale' : '';
-    return `<span class="stalls ${a}${stale}" title="${x[0]} libre(s) sur ${x[1]} point(s) renseigné(s)">${x[0]}/${tot}</span><span class="age${stale}">${ago(x[2])}</span>`;
+    const stale = avStale(A);
+    return avHtml(A, { stale }) + (A.a === 'none' ? '' : `<span class="age${stale ? ' stale' : ''}">${ago(A.t)}</span>`);
   }
 
   // même pictogramme que la carte : un éclair pour la charge rapide, une prise pour l'AC
@@ -958,9 +997,17 @@
   const prefOf = s => { const g = (s.nets || [s.net]).map(grp); return g.some(n => netPref[n] === 'avoid') ? 'avoid' : g.some(n => netPref[n] === 'prefer') ? 'prefer' : ''; };
   function stationMore(s) {
     let h = '';
+    // disponibilité par puissance : une ligne par classe présente, la plus rapide d'abord ; hors puissance demandée : atténuée
+    if (s.pc && s.pc.some(Boolean)) {
+      const [lo, hi] = wantCls(s);
+      h += `<h3>Disponibilité</h3><div class="st-rows st-av">${[4, 3, 2, 1].filter(c => s.pc[c - 1]).map(c => {
+        const A = availOf(s, c, c);
+        return `<div class="${c < lo || c > hi ? 'dim' : ''}"><span>${avIcon(c)}${AV_CLS[c]}</span>${avDots(A)}<small><b>${A.a === 'none' ? '?' : A.f}</b>/${A.n}</small></div>`;
+      }).join('')}</div>`;
+    }
     if (s.plugs?.length) h += `<h3>Prises</h3><div class="st-rows">${s.plugs.map(([t, n, kw]) => (n = toNum(n), kw = toNum(kw), `<div><span>${PLUG_NAME[t] || esc(t)}${kw ? ' · ' + kw + ' kW' : ''}</span><small>${n} point${n > 1 ? 's' : ''}</small></div>`)).join('')}</div>`;
     const info = [s.h24 ? '24 h/24' : '', s.cb ? 'carte bancaire acceptée' : ''].filter(Boolean).join(' · ');
-    const x = status[s.id];
+    const x = drv.avail ? status[s.id] : null;
     const note = [info, x && x[1] && x[2] ? `disponibilité mise à jour ${ago(x[2])}` : ''].filter(Boolean).join(' · ');
     if (note) h += `<p class="st-note">${note[0].toUpperCase() + note.slice(1)}</p>`;
     const near = stations.filter(o => o.id !== s.id && Math.abs(o.lat - s.lat) < .1 && Math.abs(o.lon - s.lon) < .14)
@@ -3697,7 +3744,14 @@
     if (!rt?.plan?.vars.length || rt.plan.busy) return;
     const { e, st } = saveState(), key = planKey(), v = curVar();
     const pts = rt.pts.map(({ name, label, lon, lat, icon, via, kind, stay }) => ({ name, label, lon, lat, icon, via, kind, stay }));
-    const ch = (rt.chUser || []).map(s => [s.lon, s.lat, rt.chSoc?.get(s.id) ?? 80]);
+    // recharges : [lon, lat, niveau visé, rang de l'étape avant laquelle elle se trouve, distance depuis le départ (m)] ;
+    // l'appli Android Auto s'en sert pour remettre chaque recharge à sa place (les deux derniers manquent dans les anciens trajets)
+    const R0 = v ? vR(v) : null;
+    const ch = (rt.chUser || []).map(s => {
+      const c = v?.ch?.find(q => q.s.id === s.id), e = [s.lon, s.lat, rt.chSoc?.get(s.id) ?? 80];
+      if (c && R0) { const k = rt.pts.findIndex((p, i) => i > 0 && R0.cum[Math.min(R0.n - 1, v.idx[i])] >= c.d); if (k > 0) e.push(k, Math.round(c.d)); }
+      return e;
+    });
     // écrit la liste ; mémoire pleine : le trajet est gardé sans son tracé (recalculé à l'ouverture)
     const write = (entry, others) => {
       const list = [entry, ...others].slice(0, 20);
@@ -3818,6 +3872,7 @@
     nav.S = new GD.Session({ path: C.path, stops: C.stops, routeOpts: rtOpts(), sim: SIM, simPath, onState: navState, onEvent: navEvent });
     if (SIM) window.__nav = nav;                            // simulation : accès pour les tests
     document.body.classList.add('nav');
+    setTimeout(() => nav && checkBusy(), 4000);             // prochaine recharge déjà occupée au départ : signalée tout de suite
     clearMarkers(); placeAltTags(null); hideTip(); closeOv();
     sheets.nav.classList.remove('expanded'); document.body.classList.remove('nv-exp');
     $('#nvDone').hidden = true; $('#nvSimOff').hidden = !SIM;
@@ -4270,10 +4325,13 @@
   function renderBanner() {
     const st = nav?.st; if (!st) return;
     const A = nav.at, Q = !A && nav.passed ? nav.passed : null; let M = nav.miss && !A && !Q ? nav.miss : null;
+    // rapides de la prochaine recharge tous occupés : la question disparaît si la recharge n'est plus prévue
+    let Bz = !A && !Q && !M && nav.busy ? nav.busy : null;
+    if (Bz && !st.stops.some(q => q.sid === Bz.sid)) Bz = nav.busy = null;
     // sortie manquée : prévision du moment ; la question disparaît si la batterie suffit de nouveau (borne ajoutée, niveau réglé)
     if (M) { const E = missEval(); if (!E || E.ok) M = nav.miss = null; else M = { ...M, soc: E.soc, next: E.q.name }; }
     nvBan.classList.toggle('grey', !A && !M && (!!st.rerouting || !!st.lost)); nvBan.classList.toggle('ok', !!st.arrived);
-    nvBan.classList.toggle('chg', !!A || !!Q); nvBan.classList.toggle('miss', !!M);
+    nvBan.classList.toggle('chg', !!A || !!Q); nvBan.classList.toggle('miss', !!M || !!Bz);
     let h;
     const appIc = id => `<svg class="nv-ic app" viewBox="0 0 24 24"><use href="#i-${id}"/></svg>`;
     // prochaine manœuvre en petit (le bandeau de la sortie manquée ne doit pas cacher le guidage)
@@ -4300,6 +4358,13 @@
         <div class="nv-txt"><div class="nv-dist sm">${esc(M.title || 'Sortie manquée')}</div>
         <div class="nv-road"><span>${pct(M.soc)} prévus à ${esc(M.next)} : choisir une autre borne ?</span></div>${mini()}</div>
         <div class="nv-btns"><button class="nv-join" data-miss-yes>Choisir</button><button class="nv-join ghost" data-miss-no>Non</button></div>`;
+    } else if (Bz) {
+      const X = Bz.alt, XA = X && availOf(X.s, 3, 4);
+      h = `<div class="nv-icw"><span class="nv-busyic">${AV_BOLT}</span></div>
+        <div class="nv-txt"><div class="nv-dist sm">${esc(Bz.name)} : rapides occupés</div>
+        <div class="nv-road"><span>${X ? `${esc(X.s.net)}, ${GD.fmtDist(Math.max(0, X.d - (nav.st?.s ?? nav.S.sFix)))}` : 'aucune autre borne rapide libre à proximité'}</span>${X ? avHtml(XA) : ''}</div>${mini()}</div>
+        ${X ? '<div class="nv-btns"><button class="nv-join" data-busy-go>Y aller</button><button class="nv-join ghost" data-busy-keep>Garder</button></div>'
+          : '<button class="nv-join ghost" data-busy-keep>OK</button>'}`;
     } else if (st.lost && !st.arrived && !st.rerouting) {
       // hors du tracé : pas de recalcul automatique, on propose de guider vers le tracé (la trace principale ne change pas)
       h = `<div class="nv-icw">${nav.joining ? '<div class="nv-spin"></div>' : `<svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg({ sign: -98 })}</svg>`}</div>
@@ -4348,18 +4413,25 @@
     }
   }
   // dispo d'une borne du trajet : « ● 3/6 » (libres / total) en vert ou rouge ; rien si inconnue ou option coupée
-  function navAvail(sid) {
-    const s = byId.get(sid), a = s ? avail(s) : 'none'; if (a === 'none') return '';
-    const x = status[s.id];
-    return `<span class="nv-av ${a}" title="${x[0]} libre(s) sur ${x[1]} point(s) renseigné(s)">${x[0]}/${Math.max(s.stalls, x[1])}</span>`;
+  // long : arrêt avec une pause en plus de la recharge (repas…) : les points lents sont montrés aussi
+  function navAvail(sid, long = false) {
+    const s = byId.get(sid); if (!s) return '';
+    const A = availOf(s, ...navCls(s)), L = long && s.kw >= 50 && slowN(s) ? availOf(s, 1, 2) : null;
+    return (A.n ? `<span class="nv-av">${avHtml(A, { stale: avStale(A, 1) })}</span>` : '') + (L ? `<span class="nv-av">${avHtml(L, { stale: avStale(L, 1) })}</span>` : '');
   }
+  // en guidage : les rapides d'une station rapide (le filtre « lentes uniquement » n'a pas de sens en voyage)
+  const navCls = s => filters.speed >= 2 ? [filters.speed, 4] : s.kw >= 50 ? [3, 4] : [1, 4];
+  const slowN = s => s.pc ? s.pc[0] + s.pc[1] : 0;
   // bloc de la tuile repliée : « ● 3/6 » + fraîcheur ; atténué au-delà d'1 h ; « 6 pts · pas de données » si inconnue
-  function navAvailBox(sid) {
-    const s = byId.get(sid); if (!s) return null;
-    const a = avail(s), x = status[s.id];
-    if (a === 'none') return drv.avail && s.stalls ? { cls: '', h: `<b>${s.stalls} pt${s.stalls > 1 ? 's' : ''}</b><small>pas de données</small>` } : null;
-    const stale = Date.now() / 60000 - x[2] > 60 ? ' stale' : '';
-    return { cls: a + stale, h: `<b>${x[0]}/${Math.max(s.stalls, x[1])}</b><small>${ago(x[2])}</small>` };
+  // tuile repliée : « ⚡ 2/6 » en grand, un point par point de charge dessous ; statut de plus d'une heure : atténué,
+  // l'heure du statut remplace les points ; arrêt avec pause : ligne des points lents en plus
+  function navAvailBox(sid, long = false) {
+    const s = byId.get(sid); if (!s || !drv.avail) return null;
+    const A = availOf(s, ...navCls(s)); if (!A.n) return null;
+    const stale = avStale(A, 1), L = long && s.kw >= 50 && slowN(s) ? availOf(s, 1, 2) : null;
+    const big = `<b>${avIcon(A.lo)}${A.a === 'none' ? '?' : A.f}<span class="tot">/${A.n}</span></b>`;
+    const sub = A.a === 'none' ? '<small>pas de données</small>' : stale ? `<small>${ago(A.t)}</small>` : avDots(A);
+    return { cls: A.a + (stale ? ' stale' : ''), h: big + sub + (L ? `<small class="slow">${avHtml(L)}</small>` : '') };
   }
   const stopIcon = (q, k) => q.final ? '<svg class="i"><use href="#i-flag"/></svg>' : `<span class="nv-num">${k}</span>`;
   function renderNavSheet() {
@@ -4378,7 +4450,7 @@
     const num = nav.S.reached + 1;
     // comme ABRP : prochain arrêt et batterie prévue à son arrivée
     $('#nvNext').innerHTML = st.arrived ? '' : `<svg class="i"${nx.charge ? ' style="color:var(--green)"' : ''}><use href="#i-${nx.final ? 'flag' : nx.charge ? 'bolt' : 'pin'}"/></svg><span>${esc(nx.name || '')}</span>${batHtml(last < 0 ? socNow() : navSocAt(st.stops, toDest ? last : 0))}`;
-    const ab = !st.arrived && nx.charge && isEV() ? navAvailBox(nx.sid) : null, av = $('#nvAv');
+    const ab = !st.arrived && nx.charge && isEV() ? navAvailBox(nx.sid, nx.charge.pause > 0) : null, av = $('#nvAv');
     av.hidden = !ab;
     if (ab) { const c = 'nv-avb ' + ab.cls; if (av.className !== c) av.className = c; if (av.innerHTML !== ab.h) av.innerHTML = ab.h; }
     $('#nvDone').hidden = !st.arrived;
@@ -4392,7 +4464,7 @@
       if (mid.length) {
         // prochain arrêt (celui du temps affiché en grand), puis les autres
         const q = mid[0], ch = q.charge && isEV(), a = navSocAt(rest, 0), C = ch && navChg(a, q.charge);
-        h += `<button class="nv-row" ${ch ? `data-nv-chg="${q.sid}"` : 'data-nv-stops'}><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${ch ? 'bolt' : 'pin'}"/></svg><div class="nm"><b>${esc(q.name)}</b><small>${batHtml(a)}${ch ? ` → ${C.b} % · ~${C.min} min` : ''}${ch ? navAvail(q.sid) : ''}</small></div><span class="tm">${hhmm(now + q.inT * 1000)}</span></button>`;
+        h += `<button class="nv-row" ${ch ? `data-nv-chg="${q.sid}"` : 'data-nv-stops'}><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${ch ? 'bolt' : 'pin'}"/></svg><div class="nm"><b>${esc(q.name)}</b><small>${batHtml(a)}${ch ? ` → ${C.b} % · ~${C.min} min` : ''}${ch ? navAvail(q.sid, q.charge.pause > 0) : ''}</small></div><span class="tm">${hhmm(now + q.inT * 1000)}</span></button>`;
         if (mid.length > 1) h += `<button class="nv-row" data-nv-stops><svg class="i"><use href="#i-pin"/></svg><div class="nm"><b>${mid.length - 1} autre${mid.length > 2 ? 's' : ''} arrêt${mid.length > 2 ? 's' : ''}</b></div><svg class="i sm"><use href="#i-down"/></svg></button>`;
       }
       h += `<button class="nv-row" data-nv-trip><svg class="i"><use href="#i-flag"/></svg><div class="nm"><b>${esc(dest.name)}</b><small>${batHtml(navSocAt(rest, rest.length - 1))}</small></div><span class="tm">${hhmm(now + dest.inT * 1000 + navChargeMs(rest, rest.length - 1))}</span></button>`;
@@ -4409,7 +4481,7 @@
       const what = q.final ? 'Arrivée' : ch ? `Recharge jusqu'à ${C.b} % · ~${C.min} min` : 'Étape ' + (num0 + k);
       return leg + `<div class="nv-stop"><div class="t"><svg class="i"${ch ? ' style="color:var(--green)"' : ''}><use href="#i-${q.final ? 'flag' : ch ? 'bolt' : 'pin'}"/></svg><span>${esc(q.name)}</span><b>${hhmm(now + q.inT * 1000 + navChargeMs(st.stops, k))}</b></div>
         <small>${what} · dans ${GD.fmtDist(q.inD)}</small>
-        <small>${batHtml(soc)}${ch ? navAvail(q.sid) : ''}</small>
+        <small>${batHtml(soc)}${ch ? navAvail(q.sid, q.charge.pause > 0) : ''}</small>
         ${q.final ? '' : ch ? `<button class="x" data-nv-chdel="${q.sid}">Retirer la recharge</button>` : `<button class="x" data-nv-del="${k}">Retirer l'étape</button>`}</div>`;
     }).join(''));
   }
@@ -4854,7 +4926,7 @@
     const cands = alongR(R, d0, R.total, 3000, true).filter(x => !no.has(x.s.id) && !chBan.has(banKey(x.s)) && prefOf(x.s) !== 'avoid');
     fixed = fixed.filter(c => c.d > d0).sort((a, b) => a.d - b.d);
     const kwB = kw => (kw >= 150 ? 30000 : kw >= 100 ? 15000 : 0) * (saved.stops === 'optimal' ? 1.5 : 1);
-    const avB = s => ({ free: 6000, busy: -20000, none: 0 })[avail(s)];
+    const avB = s => ({ free: 6000, busy: -20000, none: 0 })[availOf(s, 3, 4).a];      // seuls les points rapides comptent
     // niveau à atteindre à la borne (distance d) pour aller jusqu'au point suivant (recharge fixée ou arrivée)
     const target = (d, off, socA) => {
       const nf = fixed.find(c => c.d > d + 1), need = nf ? P(d, nf.d) + pctOff(off + nf.off) + RESERVE : P(d, R.total) + pctOff(off) + fin;
@@ -4955,7 +5027,7 @@
     return { path, stops: stops.sort((a, b) => a.ci - b.ci) };
   }
   const chargeStop = c => ({ name: c.s.net || 'Borne', label: [c.s.site, c.s.addr].filter(Boolean).join(', ') || c.s.net, lon: c.s.lon, lat: c.s.lat,
-    icon: 'bolt', final: false, sid: c.s.id, charge: { socB: c.socB || 80, kw: c.s.kw, user: !!c.user } });
+    icon: 'bolt', final: false, sid: c.s.id, charge: { socB: c.socB || 80, kw: c.s.kw, user: !!c.user, pause: c.pause ?? (rt?.chPause?.get(c.s.id) || 0) } });
 
   // ----- Trajet planifié : recharges de chaque variante -----
   // rt.chUser : bornes du trajet (choisies ou proposées, gardées d'une variante à l'autre) ; rt.chSoc : niveau visé par borne
@@ -5118,8 +5190,8 @@
     const st = nav.st, sid = chEd.sid, k = st.stops.findIndex(q => q.sid === sid);
     if (k < 0) { chEd = null; return closeOv(); }
     const q = st.stops[k], a = navSocAt(st.stops, k), s = byId.get(sid), C = navChg(a, q.charge);
-    const x = s && avail(s) !== 'none' ? status[s.id] : null;
-    showCharge(q.name, [s?.site, s?.addr, q.charge.kw ? q.charge.kw + ' kW' : '', x ? `${x[0]}/${Math.max(s.stalls, x[1])} libres · ${ago(x[2])}` : ''].filter(Boolean).join(' · '), a, C.b, C.min);
+    const A = s ? availOf(s, ...navCls(s)) : null, x = A && A.a !== 'none' ? A : null;
+    showCharge(q.name, [s?.site, s?.addr, q.charge.kw ? q.charge.kw + ' kW' : '', x ? `${x.f}/${x.n} ${x.lo >= 3 ? 'rapides ' : ''}libres · ${ago(x.t)}` : ''].filter(Boolean).join(' · '), a, C.b, C.min);
   }
   function dropCharge(e) {
     if (e.nav) return navRemoveCharge(e.sid);
@@ -5192,7 +5264,7 @@
     let det;
     try { det = await detourFor(R, { s, d: m.s, off: m.off }, navBounds(here)(m.s)); } catch { return toast('Détour impossible : réessayez'); }
     if (!nav || nav.base !== B) return;
-    const stop = chargeStop({ s, socB: socB || oldStop?.charge?.socB || 80, user: true });
+    const stop = chargeStop({ s, socB: socB || oldStop?.charge?.socB || 80, user: true, pause: oldStop?.charge?.pause || 0 });
     if (det) {
       if (nav.dets.some(x => x !== old && !(det.mr <= x.det.mi || det.mi >= x.det.mr))) return toast('Trop proche d\'une autre recharge');
       nav.dets.push({ det, stop });
@@ -5253,6 +5325,29 @@
   // l'arrivée) : simple message. Sinon, la zone de manœuvre propose une autre borne : « Choisir » ouvre la liste des
   // bornes à venir (la borne choisie remplace l'ancienne comme arrêt de recharge) ; « Non » : on continue, la batterie
   // prévue aux arrêts suivants tient compte de la recharge en moins (négative si l'autonomie ne suffit pas).
+  // ----- Rapides tous occupés à la prochaine recharge prévue -----
+  // À chaque relève de la disponibilité (toutes les 2 min) : si tous les points rapides de la prochaine recharge sont
+  // occupés, annonce vocale et question dans la zone de manœuvre : « Y aller » remplace la recharge par la borne rapide
+  // libre la plus proche d'elle sur le trajet (atteignable avec la réserve), « Garder » la laisse. Une seule alerte par
+  // borne, tant qu'elle ne redevient pas libre.
+  function checkBusy() {
+    if (!nav?.st || !isEV() || !drv.avail || nav.at || nav.passed || nav.miss || nav.busy) return;
+    const st = nav.st, q = st.stops.find(x => x.charge && !x.final); if (!q) return;
+    const s = byId.get(q.sid); if (!s) return;
+    nav.busyDone ||= {};
+    const A = availOf(s, 3, 4);
+    if (A.a !== 'busy' || avStale(A, 1)) { if (A.a === 'free') delete nav.busyDone[q.sid]; return; }
+    if (nav.busyDone[q.sid] || q.inD < 1500) return;          // déjà signalée, ou presque arrivé
+    nav.busyDone[q.sid] = true;
+    const R = nav.S.R, here = st.s ?? nav.S.sFix, dq = here + q.inD;
+    const alt = alongR(R, here + 1000, Math.min(R.total, dq + 60000), CORRIDOR, true)
+      .filter(x => x.s.id !== s.id && !st.stops.some(y => y.sid === x.s.id) && availOf(x.s, 3, 4).a === 'free'
+        && !chBan.has(banKey(x.s)) && prefOf(x.s) !== 'avoid' && socAt(x.d - here, x.off) >= RESERVE)
+      .sort((a, b) => Math.abs(a.d - dq) - Math.abs(b.d - dq))[0] || null;
+    nav.busy = { sid: q.sid, name: q.name, alt, socB: q.charge.socB };
+    GD.voice.say(alt ? `Bornes rapides occupées à ${q.name}. ${alt.s.net} est libre.` : `Bornes rapides occupées à ${q.name}`, true);
+    renderBanner();
+  }
   function checkMissed() {
     if (nav.miss || nav.joining) return;
     const S = nav.S, f = S.lastFix; if (!f) return;
@@ -5288,6 +5383,11 @@
       openSheet('chargers');
     }
     if (e.target.closest('[data-miss-no]') && nav.miss) { nav.miss = null; renderBanner(); renderNavSheet(); }
+    if (e.target.closest('[data-busy-go]') && nav.busy) {
+      const Z = nav.busy; nav.busy = null; renderBanner();
+      if (Z.alt) navAddCharge(Z.alt.s, { replace: Z.sid, socB: Z.socB });
+    }
+    if (e.target.closest('[data-busy-keep]') && nav.busy) { nav.busy = null; renderBanner(); }
     if (e.target.closest('[data-depart]')) navDepart(false);
     // borne dépassée pendant l'absence : rechargé (niveau à saisir) ou non (batterie estimée, autre borne si besoin)
     if (e.target.closest('[data-passed-yes]') && nav.passed) {
@@ -5420,13 +5520,12 @@
       const det = off < 300 ? 'sur le trajet' : `détour +${Math.max(1, Math.round(off * 2 / 1000 / 45 * 60))} min`;
       // recharge prévue : batterie et distance de l'arrêt lui-même, comme dans le panneau et sa fiche
       const k = stops.findIndex(q => q.charge && q.sid === s.id), p = k >= 0;
-      const sp = p ? navSocAt(stops, k) : socAt(d - here, off), a = avail(s), x = status[s.id];
-      const av = a === 'none' ? (s.stalls ? `${s.stalls} pt${s.stalls > 1 ? 's' : ''}` : '—') : `${x[0]}/${Math.max(s.stalls, x[1])}`;
+      const sp = p ? navSocAt(stops, k) : socAt(d - here, off), A = availOf(s, ...navCls(s));
       const km = (p ? stops[k].inD : d - s0) / 1000;
       return `<button class="nv-upr${p ? ' plan' : ''}" data-up="${s.id}"${p ? ' data-plan' : ''}>
         <div class="km"><b>${km < 10 ? km.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : Math.round(km)}</b><small>km</small></div>
         <div class="nm"><span><b>${esc(s.net)}</b>${p ? '<span class="tag">Recharge prévue</span>' : ''}</span><small>${s.kw ? s.kw + ' kW · ' : ''}${det}</small></div>
-        <div class="rt"><span class="usoc${sp < 10 ? ' low' : ''}">${pct(sp)}</span><span class="av ${a}">${av}</span></div></button>`;
+        <div class="rt"><span class="usoc${sp < 10 ? ' low' : ''}">${pct(sp)}</span><span class="av">${avHtml(A, { stale: avStale(A, 1) }) || '—'}</span></div></button>`;
     }).join('');
     const html = h || '<div class="nv-empty">Aucune borne rapide sur le trajet restant.</div>';
     // comparé au dernier texte écrit (et non à innerHTML, qui réécrit les espaces insécables) : liste redessinée seulement
@@ -5475,7 +5574,7 @@
     const R = nav.S.R, s = nav.st?.s || 0; let soc = socNow(), d0 = 0, ms = 0;
     for (let j = 0; j <= k; j++) {
       const q = stops[j]; soc -= pctR(R, s + d0, s + q.inD); d0 = q.inD;
-      if (j < k && q.charge && isEV() && (skip == null || q.sid !== skip)) { const b = Math.max(soc, q.charge.socB); ms += b > soc ? chargeMin(soc, b, q.charge.kw) * 60000 : 0; soc = b; }
+      if (j < k && q.charge && isEV() && (skip == null || q.sid !== skip)) { const b = Math.max(soc, q.charge.socB); ms += (b > soc ? chargeMin(soc, b, q.charge.kw) * 60000 : 0) + (q.charge.pause || 0) * 60000; soc = b; }
     }
     return { soc, ms };
   }

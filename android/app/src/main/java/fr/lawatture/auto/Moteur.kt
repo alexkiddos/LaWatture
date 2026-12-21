@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import fr.lawatture.auto.coeur.*
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -251,6 +252,8 @@ object Moteur {
         if (g != null) etat = g.position(f)
         prevenir { it.position(f) }
         if (fondPerime(f)) actualiserFond()
+        if (g != null && electrique && SystemClock.elapsedRealtime() - occupeeLe > 120_000) {
+            occupeeLe = SystemClock.elapsedRealtime(); fond({ chargerBornes() }) { if (it.isSuccess) verifierOccupee() } }
         actualiserTrafic(); actualiserVigil()
         if (g != null) { alerteTrafic(g); alerteVigil(g); prevenir { it.etatChange() } }
     }
@@ -381,6 +384,40 @@ object Moteur {
     private var dispoLe = 0L
     private val tuiles = HashSet<String>()
     private fun borneProche(a: Arret) = bornes.minByOrNull { (it.lon - a.lon) * (it.lon - a.lon) + (it.lat - a.lat) * (it.lat - a.lat) }
+    /** Borne d'une recharge du trajet (à 150 m près), pour sa disponibilité ; null si les bornes ne sont pas encore chargées. */
+    fun borneDe(a: Arret): Borne? = borneProche(a)?.takeIf { Geo.dist(it.ll, LL(a.lon, a.lat)) < 150 }
+
+    /**
+     * Rapides tous occupés à la prochaine recharge prévue (relevé toutes les 2 min en route) : une alerte par borne, tant
+     * qu'elle ne redevient pas libre. [autre] : la borne rapide libre la plus proche d'elle sur le trajet, atteignable avec
+     * 10 % de réserve, comme checkBusy() du site.
+     */
+    class Occupee(val arret: Arret, val autre: BorneTrajet?)
+    var occupee: Occupee? = null; private set
+    private var occupeeLe = 0L
+    private val occupeesVues = HashSet<String>()
+    private fun verifierOccupee() {
+        val g = guidage ?: return; if (!electrique || g.aLaBorne != null || occupee != null) return
+        val a = g.arretsRestants.firstOrNull { it.recharge && !it.final } ?: return
+        val b = borneDe(a) ?: return; val d = b.dispo(3..4)
+        if (d.etat != "busy" || d.ancien) { if (d.etat == "free") occupeesVues.remove(b.cle); return }
+        if (a.d - g.s < 1500 || !occupeesVues.add(b.cle)) return
+        val non = reglages.bornesEcartees; val pref = reglages.avisReseaux; val r = g.trace
+        val autre = Bornes.surTrajet(bornes, r, g.s + 1000, min(r.total, a.d + 60_000), 3000.0) {
+            it.rapide && it !== b && it.dispo(3..4).etat == "free" && it.cle !in non && avis(it, reseaux, pref) != Avis.EVITE }
+            .filter { x -> socA(x.d, x.hors) >= 10 && g.arretsRestants.none { Geo.dist(LL(it.lon, it.lat), x.borne.ll) < 150 } }
+            .minByOrNull { abs(it.d - a.d) }
+        occupee = Occupee(a, autre)
+        voix.dire(if (autre != null) "Bornes rapides occupées à ${a.nom}. ${autre.borne.titre} est libre." else "Bornes rapides occupées à ${a.nom}", true)
+        prevenir { it.evenement("occupee", a) }
+    }
+    /** Réponse à l'alerte : [aller] remplace la recharge par l'autre borne (même niveau visé), sinon on la garde. */
+    fun repondreOccupee(aller: Boolean, fini: (String?) -> Unit) {
+        val o = occupee ?: return; occupee = null
+        val x = o.autre; if (!aller || x == null) return fini(null)
+        val n = Arret(x.borne.titre, x.borne.lon, x.borne.lat, recharge = true, socVise = o.arret.socVise, kw = x.borne.kw, d = x.d)
+        recalcul({ g, f -> complet(g, f, (g.arretsRestants.filter { !Arrets.meme(it, o.arret) } + n).sortedBy { it.d }) }, fini)
+    }
     @Synchronized private fun chargerBornes(): List<Borne> {
         if (bornes.isEmpty()) api.bornes().let { (v, l) -> versionBornes = v; bornes = l; reseaux = Reseaux(l); tuiles.clear() }
         if (System.currentTimeMillis() - dispoLe > 120_000) runCatching {
