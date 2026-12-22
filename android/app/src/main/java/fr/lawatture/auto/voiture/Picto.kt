@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Typeface
 import fr.lawatture.auto.coeur.Consigne
 import fr.lawatture.auto.coeur.Geo
 import kotlin.math.abs
@@ -19,12 +20,12 @@ object Picto {
     private val cache = object : LinkedHashMap<String, Bitmap>(16, .75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>?) = size > 12
     }
-    fun bitmap(x: Consigne, px: Int): Bitmap = cache.getOrPut("${x.genre}/${x.sign}/${x.delta.toInt()}/$px") { dessiner(x, px) }
+    fun bitmap(x: Consigne, px: Int): Bitmap = cache.getOrPut("${x.genre}/${x.sign}/${x.delta.toInt()}/${x.sortie}/$px") { dessiner(x, px) }
 
     /** Angle → hauteur du coin, longueur après le coin, rayon, décalage de la tige (BENDS de guidage.js). */
     private val VIRAGES = arrayOf(doubleArrayOf(0.0, 14.0, 13.0, 6.0, 0.0), doubleArrayOf(30.0, 14.0, 14.2, 7.0, 3.2), doubleArrayOf(60.0, 12.0, 16.5, 4.5, 6.0),
         doubleArrayOf(90.0, 9.0, 18.2, 3.6, 7.8), doubleArrayOf(135.0, 4.4, 19.6, 2.6, 7.0), doubleArrayOf(150.0, 3.6, 19.4, 1.8, 5.6))
-    private val SORTIES = arrayOf(doubleArrayOf(0.0, 13.8), doubleArrayOf(45.0, 15.0), doubleArrayOf(90.0, 14.8), doubleArrayOf(135.0, 14.6))
+    private val SORTIES = arrayOf(doubleArrayOf(0.0, 14.2), doubleArrayOf(45.0, 15.6), doubleArrayOf(90.0, 15.2), doubleArrayOf(135.0, 15.2))
     private fun entre(a: Double, t: Array<DoubleArray>): DoubleArray {
         val i = max(1, t.indexOfFirst { it[0] >= a }); val k = (a - t[i - 1][0]) / (t[i][0] - t[i - 1][0])
         return DoubleArray(t[i].size - 1) { j -> t[i - 1][j + 1] + (t[i][j + 1] - t[i - 1][j + 1]) * k }
@@ -67,10 +68,13 @@ object Picto {
                 virage(12.0, 16.4, -g, 20.0, 7.0, voile = true); virage(12.0, 16.4, g, 16.8, 7.0) }
             "roundabout" -> { val a = d.coerceIn(-135.0, 135.0); val s = sin(a * Geo.RAD); val k = -cos(a * Geo.RAD)
                 // l'anneau se décale à l'opposé de la sortie ; chemin parcouru en plein, reste estompé
-                val cx = 12 - 3.9 * s; val cy = 12.4 - 2.3 * k; val l = entre(abs(a), SORTIES)[0]
-                tracer(Path().apply { addCircle(cx.toFloat(), cy.toFloat(), 5f, Path.Direction.CW) }, voile = true)
-                tracer(Path().apply { va(cx, 23.4); ligne(cx, cy + 5); arc(cx, cy, 5.0, 90.0, a - 180); ligne(cx + (l - 5) * s, cy + (l - 5) * k) })
-                pointe(cx + l * s, cy + l * k, a, 5.4, 3.5) }
+                val r = 5.7; val cx = 12 - 4.4 * s; val cy = 12.5 - 2.6 * k; val l = entre(abs(a), SORTIES)[0]
+                tracer(Path().apply { addCircle(cx.toFloat(), cy.toFloat(), r.toFloat(), Path.Direction.CW) }, voile = true)
+                tracer(Path().apply { va(cx, 23.4); ligne(cx, cy + r); arc(cx, cy, r, 90.0, a - 180); ligne(cx + (l - 5) * s, cy + (l - 5) * k) })
+                pointe(cx + l * s, cy + l * k, a, 5.4, 3.5)
+                // numéro de sortie au centre de l'anneau
+                if (x.sortie > 0) { val h = if (x.sortie > 9) 6f else 7.6f
+                    c.drawText("${x.sortie}", cx.toFloat(), cy.toFloat() + h * .363f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = h; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }) } }
             "straight" -> fleche(0.0)
             else -> fleche((if (d != 0.0) d else (if ("right" in x.genre) 1 else -1) * (if (x.genre.startsWith("slight")) 30.0 else if (x.genre.startsWith("sharp")) 135.0 else 90.0)).coerceIn(-150.0, 150.0))
         }
