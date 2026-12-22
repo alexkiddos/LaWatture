@@ -45,6 +45,8 @@ object Modeles {
         "slight-left" -> Maneuver.TYPE_TURN_SLIGHT_LEFT
         "turn-right" -> Maneuver.TYPE_TURN_NORMAL_RIGHT
         "turn-left" -> Maneuver.TYPE_TURN_NORMAL_LEFT
+        "follow-right" -> if (x.delta < 60) Maneuver.TYPE_TURN_SLIGHT_RIGHT else Maneuver.TYPE_TURN_NORMAL_RIGHT
+        "follow-left" -> if (x.delta > -60) Maneuver.TYPE_TURN_SLIGHT_LEFT else Maneuver.TYPE_TURN_NORMAL_LEFT
         "sharp-right" -> Maneuver.TYPE_TURN_SHARP_RIGHT
         "sharp-left" -> Maneuver.TYPE_TURN_SHARP_LEFT
         else -> Maneuver.TYPE_STRAIGHT

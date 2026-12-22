@@ -18,12 +18,14 @@ const GD = globalThis.LW2.guidage;
 let g = 7; const alea = () => (g = (g * 16807) % 2147483647) / 2147483647;
 const pas = (p, cap, m) => [p[0] + Math.sin(cap * Math.PI / 180) * m / (111195 * Math.cos(p[1] * Math.PI / 180)), p[1] + Math.cos(cap * Math.PI / 180) * m / 111195];
 function trajet(n, vitesse) {
-  const c = [[2.35, 48.85]], ins = [], ref = [], lim = []; let cap = 40, a = 0;
-  const signes = [0, 2, -2, 1, -1, 3, -3, 7, -7, 6, -98, 6, 2, -2];
-  const virage = { 0: 0, 2: 85, '-2': -90, 1: 25, '-1': -20, 3: 140, '-3': -135, 7: 12, '-7': -15, 6: 60, '-98': 178 };
+  const c = [[2.35, 48.85]], ins = [], ref = [], lim = [], ronds = []; let cap = 40, a = 0;
+  const signes = [0, 2, -2, 1, -1, 3, -3, 7, -7, 6, -98, 6, 2, -2, 0, 9];
+  const virage = { 0: 0, 2: 85, '-2': -90, 1: 25, '-1': -20, 3: 140, '-3': -135, 7: 12, '-7': -15, 6: 60, '-98': 178, 9: 70 };
   for (let k = 0; k < n; k++) {
-    const s = k ? signes[1 + Math.floor(alea() * (signes.length - 1))] : 0; cap += virage[s] + (s === 6 ? alea() * 160 - 80 : 0);
+    const s = k ? signes[1 + Math.floor(alea() * (signes.length - 1))] : 0; cap += (s || !k ? virage[s] : 55) + (s === 6 ? alea() * 160 - 80 : 0);
     if (s === 6) for (let j = 0; j < 4; j++) c.push(pas(c.at(-1), cap - 60 + j * 30, 8));
+    // un rond-point sur trois sans détail « roundabout », comme dans les anciens trajets enregistrés
+    if (s === 6 && k % 3) ronds.push([a, a + 4, true]);
     const L = alea() < .25 ? 60 + alea() * 70 : 300 + alea() * vitesse * 110;
     let d = 0; while (d < L) { const m = 15 + alea() * 60; cap += alea() * 6 - 3; c.push(pas(c.at(-1), cap, m)); d += m; }
     if (alea() < .2) c.push(c.at(-1).slice());                       // points confondus, comme en renvoie GraphHopper
@@ -34,7 +36,7 @@ function trajet(n, vitesse) {
   const z = c.length - 1, m = ins[Math.floor(n / 2)].interval[1];
   const i5 = ins.findIndex(x => x.interval[0] === m); ins.splice(i5, 0, { sign: 5, text: '', street_name: '', interval: [m, m], distance: 0, time: 0 });
   ins.push({ sign: 4, text: '', street_name: '', interval: [z, z], distance: 0, time: 0 });
-  return { path: { distance: ins.reduce((t, x) => t + x.distance, 0), time: ins.reduce((t, x) => t + x.time, 0), points: { coordinates: c }, snapped_waypoints: { coordinates: [c[0], c[m], c[z]] }, instructions: ins, details: { street_ref: ref, max_speed: lim, toll: [] } },
+  return { path: { distance: ins.reduce((t, x) => t + x.distance, 0), time: ins.reduce((t, x) => t + x.time, 0), points: { coordinates: c }, snapped_waypoints: { coordinates: [c[0], c[m], c[z]] }, instructions: ins, details: { street_ref: ref, max_speed: lim, toll: [], roundabout: ronds } },
     stops: [{ name: 'Étape', lon: c[m][0], lat: c[m][1], wp: 1 }, { name: 'Arrivée', lon: c[z][0], lat: c[z][1], wp: 2, final: true }] };
 }
 const cas = [[14, 12, 'ville'], [10, 24, 'route'], [6, 33, 'autoroute'], [24, 9, 'virages']].map(([n, v, nom]) => {

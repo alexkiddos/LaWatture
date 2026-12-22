@@ -415,7 +415,9 @@ position sur ce tracé, sans requête, sauf les recalculs.
   sortie manquée ou un détour retiré) ; sortie vers une borne prise : la portion contournée par le détour disparaît.
   Détour vert en cours (vers la borne, puis retour) : coupé de la même façon sous la flèche, à chaque image (source
   `nav-det` avec `lineMetrics`, envoyée une fois par étape du détour).
-- **Bandeau** (comme ABRP, bleu nuit) : pictogramme de la manœuvre (n° de sortie au rond-point), distance,
+- **Bandeau** (comme ABRP, bleu nuit) : pictogramme de la manœuvre (n° de sortie au rond-point ; flèche selon
+  l'angle réel, mesuré au rond-point à la vraie sortie de l'anneau, détail `roundabout` ; « continuez » dessiné comme un virage
+  si la route tourne de 40° ou plus ; code GraphHopper non géré : tout droit), distance,
   cartouche de route (A/N rouge, D jaune, E vert) et nom de la rue ; la consigne suivante glisse à sa place.
   Bande « Puis ↰ » en bas du bandeau si deux manœuvres se suivent de près. Sous le bandeau : pastille batterie
   (toucher : tiroir à deux positions, glisser ou toucher la poignée ; basse à l'ouverture : réglage de la batterie et prochaine borne dessous ;

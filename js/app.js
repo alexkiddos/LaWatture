@@ -2959,13 +2959,13 @@
 
   // tracés de tronçons successifs → un seul tracé GraphHopper (coordonnées, instructions, détails, points demandés)
   function mergePaths(list) {
-    const c = [], ins = [], det = { street_ref: [], toll: [], max_speed: [] }, wp = [];
+    const c = [], ins = [], det = { street_ref: [], toll: [], max_speed: [], roundabout: [] }, wp = [];
     let time = 0, distance = 0;
     list.forEach((p, j) => {
       const off = c.length ? c.length - 1 : 0, pc = p.points.coordinates;
       c.push(...(j ? pc.slice(1) : pc));
       (p.instructions || []).forEach(x => ins.push({ ...x, interval: [x.interval[0] + off, x.interval[1] + off] }));
-      for (const k of ['street_ref', 'toll', 'max_speed']) (p.details?.[k] || []).forEach(([a, b, v]) => det[k].push([a + off, b + off, v]));
+      for (const k of ['street_ref', 'toll', 'max_speed', 'roundabout']) (p.details?.[k] || []).forEach(([a, b, v]) => det[k].push([a + off, b + off, v]));
       const w = p.snapped_waypoints?.coordinates || [pc[0], pc[pc.length - 1]];
       wp.push(...(j ? w.slice(1) : w));
       time += p.time; distance += p.distance;
@@ -3619,6 +3619,7 @@
     const ins = (p.instructions || []).map(x => Object.fromEntries(INS_KEYS.filter(k => x[k] != null && x[k] !== '')
       .map(k => [k, k === 'distance' || k === 'time' ? Math.round(x[k]) : x[k]])));
     const det = {}; for (const k of ['street_ref', 'toll', 'max_speed']) if (p.details?.[k]?.length) det[k] = p.details[k];
+    const rings = (p.details?.roundabout || []).filter(q => q[2] === true); if (rings.length) det.roundabout = rings;
     return { v: 1, time: Math.round(p.time), distance: Math.round(p.distance), points: poly.enc(p.points.coordinates), instructions: ins,
       details: det, snapped_waypoints: (p.snapped_waypoints?.coordinates || []).map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]) };
   }
@@ -5047,7 +5048,7 @@
     }
     const kept = ins.filter(y => !(y.cut && ins.some(z => z !== y && !z.cut && z.interval[0] === y.interval[0])));
     const det = {};
-    for (const k of ['street_ref', 'toll', 'max_speed']) det[k] = (p.details?.[k] || []).filter(([x, y]) => x < b && y > a).map(([x, y, v]) => [Math.max(x, a) - a, Math.min(y, b) - a, v]);
+    for (const k of ['street_ref', 'toll', 'max_speed', 'roundabout']) det[k] = (p.details?.[k] || []).filter(([x, y]) => x < b && y > a).map(([x, y, v]) => [Math.max(x, a) - a, Math.min(y, b) - a, v]);
     return { time: kept.reduce((m, y) => m + y.time, 0), distance: L(a, b), points: { coordinates: c }, instructions: kept, details: det,
       snapped_waypoints: { coordinates: [c[0], c[c.length - 1]] } };
   }

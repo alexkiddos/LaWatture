@@ -83,10 +83,15 @@ class Trace(val chemin: Chemin, arrets: List<Arret>) {
         for (q in chemin.details["street_ref"].orEmpty()) for (x in consignes)
             if (x.ref.isEmpty() && q.v.isNotEmpty() && x.a >= q.a && x.a < q.b) x.ref = q.v
         for (x in consignes) x.d = cum[x.a]
+        // rond-point : angle mesuré à la vraie sortie de l'anneau (détail « roundabout »), voir prepare() dans guidage.js
+        val anneaux = chemin.details["roundabout"].orEmpty().filter { it.v == "true" }
         for (x in consignes) {
-            val d = x.d; val out = if (x.sign == 6) cum[x.b] else d
+            val q = if (x.sign == 6) anneaux.firstOrNull { it.a <= x.a + 1 && it.b > x.a } else null
+            val d = if (q != null) cum[q.a] else x.d
+            val out = if (q != null) cum[min(q.b, max(x.b, x.a + 1))] else if (x.sign == 6) cum[x.b] else d
+            val pres = if (q != null) 8.0 else 0.0; val loin = if (q != null) 45.0 else 30.0
             x.delta = if (d < 1 || out >= total - 1) 0.0
-            else Geo.tourne(capEntre(max(0.0, d - 30), d), capEntre(out, out + 30))
+            else Geo.tourne(capEntre(max(0.0, d - loin), if (d > pres + 1) d - pres else d), capEntre(if (out + pres < total - 1) out + pres else out, out + loin))
             x.genre = Phrases.genre(x)
         }
         limites = chemin.details["max_speed"].orEmpty().mapNotNull { q ->
@@ -159,8 +164,11 @@ object Phrases {
         val s = x.sign
         when (s) {
             4 -> return "flag"; 5 -> return "stop"; 6 -> return "roundabout"; 7 -> return "keep-right"; -7 -> return "keep-left"
-            -98, -8, 8 -> return "uturn"; 0, -6 -> return "straight"
+            -98, -8, 8 -> return "uturn"
         }
+        // « continuez » alors que la route tourne nettement : le virage est dessiné et annoncé
+        if (s == 0 && abs(x.delta) >= 40) return if (x.delta > 0) "follow-right" else "follow-left"
+        if (abs(s) !in 1..3) return "straight"                        // 0, -6 et codes non gérés
         if (x.delta == 0.0) return (if (abs(s) == 1) "slight-" else if (abs(s) == 3) "sharp-" else "turn-") + if (s > 0) "right" else "left"
         val a = abs(x.delta)
         if (a >= 160) return "uturn"
@@ -171,6 +179,7 @@ object Phrases {
         "slight-right" to "tournez légèrement à droite", "slight-left" to "tournez légèrement à gauche",
         "sharp-right" to "tournez fortement à droite", "sharp-left" to "tournez fortement à gauche",
         "keep-right" to "serrez à droite", "keep-left" to "serrez à gauche", "uturn" to "faites demi-tour",
+        "follow-right" to "suivez la route à droite", "follow-left" to "suivez la route à gauche",
         "straight" to "continuez tout droit", "roundabout" to "au rond-point",
         "flag" to "vous êtes arrivé à destination", "stop" to "vous êtes arrivé à l'étape",
     )
