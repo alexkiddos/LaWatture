@@ -21,7 +21,7 @@ object Lecture {
     fun chemin(p: JSONObject): Chemin {
         val ins = p.optJSONArray("instructions") ?: JSONArray()
         val det = p.optJSONObject("details"); val details = HashMap<String, List<Detail>>()
-        for (k in listOf("street_ref", "toll", "max_speed")) det?.optJSONArray(k)?.let { a ->
+        for (k in listOf("street_ref", "toll", "max_speed", "roundabout")) det?.optJSONArray(k)?.let { a ->
             details[k] = List(a.length()) { i -> a.getJSONArray(i).let { Detail(it.getInt(0), it.getInt(1), if (it.isNull(2)) "" else it.get(2).toString()) } } }
         return Chemin(coords(p.getJSONObject("points")), p.optDouble("distance", 0.0), p.optDouble("time", 0.0),
             List(ins.length()) { i -> ins.getJSONObject(i).let { x -> val v = x.getJSONArray("interval")
@@ -136,7 +136,7 @@ class Api {
             .put("alternative_route.max_weight_factor", 1.6).put("alternative_route.max_share_factor", 0.75)
         return p
     }
-    private val complets = listOf("street_ref", "toll", "max_speed")
+    private val complets = listOf("street_ref", "toll", "max_speed", "roundabout")
     private fun chemins(p: JSONObject): List<Chemin> {
         val a = JSONObject(ouvrir(gh, p.toString())).optJSONArray("paths") ?: JSONArray()
         if (a.length() == 0) throw IOException("Impossible de calculer l'itinéraire.")

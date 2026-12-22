@@ -82,14 +82,20 @@
     // numéro de route (street_ref) au début de chaque consigne, s'il manque dans la consigne
     for (const [a, b, ref] of path.details?.street_ref || []) for (const x of ins) if (!x.ref && ref && x.a >= a && x.a < b) x.ref = ref;
     for (const x of ins) { x.d = cum[x.a]; x.said = {}; }
-    // angle réel de la manœuvre, mesuré sur le tracé (cap 30 m avant → cap 30 m après ; pour un rond-point :
-    // cap d'entrée → cap de sortie). Positif = vers la droite. Sert au pictogramme et à la phrase.
+    // angle réel de la manœuvre, mesuré sur le tracé (cap 30 m avant → cap 30 m après). Positif = vers la droite.
+    // Rond-point : la consigne de GraphHopper couvre aussi la route qui suit, jusqu'à la manœuvre suivante. L'angle est donc
+    // mesuré à la vraie sortie de l'anneau (détail « roundabout »), en ignorant les 8 m de courbe d'entrée et de sortie.
+    // Anciens trajets enregistrés, sans ce détail : fin de la consigne. Sert au pictogramme et à la phrase.
     const R0 = { c, n, cum, tcum, brg, total: cum[n - 1] };
     const capAt = (d0, d1) => bearing(pointAt(R0, d0).ll, pointAt(R0, d1).ll);
+    const rings = (path.details?.roundabout || []).filter(([, , v]) => v === true || v === 'true');
     for (const x of ins) {
-      const d = x.d, out = x.sign === 6 ? cum[x.b] : d;
+      const q = x.sign === 6 && rings.find(([a, b]) => a <= x.a + 1 && b > x.a);
+      const d = q ? cum[q[0]] : x.d, out = q ? cum[Math.min(q[1], Math.max(x.b, x.a + 1))] : x.sign === 6 ? cum[x.b] : d;
       if (d < 1 || out >= cum[n - 1] - 1) { x.delta = 0; continue; }
-      x.delta = ((capAt(out, out + 30) - capAt(Math.max(0, d - 30), d)) % 360 + 540) % 360 - 180;
+      const near = q ? 8 : 0, far = q ? 45 : 30;
+      const in1 = d > near + 1 ? d - near : d, out0 = out + near < cum[n - 1] - 1 ? out + near : out;
+      x.delta = ((capAt(out0, out + far) - capAt(Math.max(0, d - far), in1)) % 360 + 540) % 360 - 180;
     }
     for (const x of ins) x.kind = kindOf(x);
     // limitations de vitesse (si le serveur les donne : détail max_speed)
@@ -156,7 +162,9 @@
     if (s === 7) return 'keep-right';
     if (s === -7) return 'keep-left';
     if (s === -98 || s === -8 || s === 8) return 'uturn';
-    if (s === 0 || s === -6) return 'straight';
+    // « continuez » alors que la route tourne nettement : le virage est dessiné et annoncé
+    if (s === 0 && Math.abs(x.delta || 0) >= 40) return x.delta > 0 ? 'follow-right' : 'follow-left';
+    if (!(Math.abs(s) >= 1 && Math.abs(s) <= 3)) return 'straight';      // 0, -6 et codes non gérés
     const a = Math.abs(x.delta || 0), side = (x.delta || s) > 0 ? 'right' : 'left';
     if (!x.delta) return (Math.abs(s) === 1 ? 'slight-' : Math.abs(s) === 3 ? 'sharp-' : 'turn-') + (s > 0 ? 'right' : 'left');
     if (a >= 160) return 'uturn';
@@ -167,40 +175,60 @@
     'slight-right': 'tournez légèrement à droite', 'slight-left': 'tournez légèrement à gauche',
     'sharp-right': 'tournez fortement à droite', 'sharp-left': 'tournez fortement à gauche',
     'keep-right': 'serrez à droite', 'keep-left': 'serrez à gauche', uturn: 'faites demi-tour',
+    'follow-right': 'suivez la route à droite', 'follow-left': 'suivez la route à gauche',
     straight: 'continuez tout droit', roundabout: 'au rond-point', flag: 'vous êtes arrivé à destination', stop: "vous êtes arrivé à l'étape",
   };
   const ord = n => n === 1 ? 'première' : n === 2 ? 'deuxième' : n === 3 ? 'troisième' : n === 4 ? 'quatrième' : n === 5 ? 'cinquième' : n + 'e';
   const kind = x => x.kind || kindOf(x);
   function icon(x) { return kind(x); }
-  // pictogramme (contenu d'un <svg viewBox="0 0 24 24">, trait seulement) dessiné selon l'angle réel
-  const f1 = v => Math.round(v * 10) / 10;
-  function head(x, y, dir) {               // pointe de flèche en (x, y), dirigée selon dir (degrés, 0 = haut)
-    const p = a => [f1(x + 4.2 * Math.sin((dir + a) * RAD)), f1(y - 4.2 * Math.cos((dir + a) * RAD))];
-    const [a1, b1] = p(145), [a2, b2] = p(-145);
-    return `<path d="M${a1} ${b1}L${f1(x)} ${f1(y)}L${a2} ${b2}"/>`;
+  // pictogramme (contenu d'un <svg viewBox="0 0 24 24">) dessiné selon l'angle réel : trait fin coupé net, virage
+  // arrondi, pointe triangulaire pleine. Même dessin que Picto.kt (Android) : modifier les deux ensemble.
+  const f2 = v => Math.round(v * 100) / 100;
+  const line = (d, o = '') => `<path d="${d}" stroke-width="2.1" stroke-linecap="butt"${o}/>`;
+  const FULL = 'fill="#fff" stroke-width=".9" stroke-linejoin="round"', FADE = ' opacity=".4"';
+  // valeurs intermédiaires d'un tableau [angle, …valeurs]
+  function between(a, t) {
+    const i = Math.max(1, t.findIndex(r => r[0] >= a)), k = (a - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
+    return t[i].slice(1).map((v, j) => t[i - 1][j + 1] + (v - t[i - 1][j + 1]) * k);
   }
-  function arrow(deg) {                    // tige depuis le bas, puis virage de deg degrés (droite +)
-    const A = Math.abs(deg), sg = Math.sign(deg) || 1;
-    const x0 = 12 - sg * (A > 100 ? 4.5 : A > 45 ? 3 : A > 10 ? 1.5 : 0), y0 = A > 100 ? 7.5 : A > 45 ? 10 : 11.5;
-    const L = A > 100 ? 10 : A > 45 ? 9 : 8, x1 = x0 + L * Math.sin(deg * RAD), y1 = y0 - L * Math.cos(deg * RAD);
-    return `<path d="M${f1(x0)} 22V${y0}L${f1(x1)} ${f1(y1)}"/>` + head(x1, y1, deg);
+  function head(x, y, dir, L = 6.2, h = 3.9) {       // pointe en (x, y), dirigée selon dir (degrés, 0 = haut)
+    const s = Math.sin(dir * RAD), c = -Math.cos(dir * RAD), bx = x - L * s, by = y - L * c;
+    return `<path d="M${f2(x)} ${f2(y)}L${f2(bx - h * c)} ${f2(by + h * s)}L${f2(bx + h * c)} ${f2(by - h * s)}Z" ${FULL}/>`;
+  }
+  // tige depuis le bas, virage de deg degrés (droite +) arrondi au rayon r autour du coin (x, y), puis L jusqu'à la pointe
+  function bend(x, y, deg, L, r, faded = false) {
+    const s = Math.sin(deg * RAD), c = -Math.cos(deg * RAD), t = r * Math.tan(Math.abs(deg) / 2 * RAD), e = L - 5.8;
+    return line(`M${f2(x)} 23V${f2(y + t)}${deg ? `A${f2(r)} ${f2(r)} 0 0 ${deg > 0 ? 1 : 0} ${f2(x + t * s)} ${f2(y + t * c)}` : ''}L${f2(x + e * s)} ${f2(y + e * c)}`, faded ? FADE : '')
+      + (faded ? '' : head(x + L * s, y + L * c, deg));
+  }
+  // angle → hauteur du coin, longueur après le coin, rayon, décalage de la tige
+  const BENDS = [[0, 14, 13, 6, 0], [30, 14, 14.2, 7, 3.2], [60, 12, 16.5, 4.5, 6], [90, 9, 18.2, 3.6, 7.8], [135, 4.4, 19.6, 2.6, 7], [150, 3.6, 19.4, 1.8, 5.6]];
+  function arrow(deg) {
+    const [y, L, r, dx] = between(Math.abs(deg), BENDS);
+    return bend(12 - Math.sign(deg) * dx, y, deg, L, r);
   }
   function iconSvg(x) {
     const k = kind(x), d = x.delta || 0;
-    if (k === 'flag') return '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>';
-    if (k === 'stop') return '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>';
-    if (k === 'uturn') return (d > 0 || x.sign === 8) ? '<path d="M8 22V10a4 4 0 0 1 8 0v8"/>' + head(16, 18, 180) : '<path d="M16 22V10a4 4 0 0 0-8 0v8"/>' + head(8, 18, 180);
-    if (k === 'keep-right' || k === 'keep-left') {
-      const r = k === 'keep-right' ? 1 : -1;
-      return `<path d="M12 22v-7"/><path d="M12 15 ${12 - r * 5} 6" opacity=".4"/><path d="M12 15 ${12 + r * 5} 6"/>` + head(12 + r * 5, 6, r * 29);
+    if (k === 'flag') return line('M6 22V2.95') + `<path d="M5.4 3.4H18.6L15.8 8L18.6 12.6H5.4Z" ${FULL}/>`;
+    if (k === 'stop') return '<path d="M12 22.4C12 22.4 4.8 15.8 4.8 9.4A7.2 7.2 0 0 1 19.2 9.4C19.2 15.8 12 22.4 12 22.4ZM12 6.6A2.8 2.8 0 1 0 12 12.2A2.8 2.8 0 1 0 12 6.6Z" fill="#fff" fill-rule="evenodd" stroke="none"/>';
+    if (k === 'uturn') {
+      const g = d > 0 || x.sign === 8 ? 1 : -1, b = 12 + g * 5.3;
+      return line(`M${12 - g * 5.3} 23V8A5.3 5.3 0 0 ${g > 0 ? 1 : 0} ${b} 8V15.4`) + head(b, 21.2, 180);
     }
-    if (k === 'roundabout') {               // entrée par le bas, sortie dans la direction réelle
-      const e = Math.max(-145, Math.min(145, d)), cx = 12, cy = 10.5, R = 5;
-      const ex = cx + R * Math.sin(e * RAD), ey = cy - R * Math.cos(e * RAD), ox = cx + 11 * Math.sin(e * RAD), oy = cy - 11 * Math.cos(e * RAD);
-      return `<circle cx="${cx}" cy="${cy}" r="${R}"/><path d="M12 23v-7.5"/><path d="M${f1(ex)} ${f1(ey)}L${f1(ox)} ${f1(oy)}"/>` + head(ox, oy, e);
+    if (k === 'keep-right' || k === 'keep-left') {      // l'autre voie, estompée
+      const g = k === 'keep-right' ? 29 : -29;
+      return bend(12, 16.4, -g, 20, 7, true) + bend(12, 16.4, g, 16.8, 7);
+    }
+    if (k === 'roundabout') {               // entrée par le bas, chemin parcouru en plein, reste de l'anneau estompé
+      const e = clamp(d, -135, 135), s = Math.sin(e * RAD), c = -Math.cos(e * RAD);
+      // l'anneau se décale à l'opposé de la sortie : la branche de sortie reste longue
+      const cx = 12 - 3.9 * s, cy = 12.4 - 2.3 * c, [L] = between(Math.abs(e), [[0, 13.8], [45, 15], [90, 14.8], [135, 14.6]]);
+      return `<circle cx="${f2(cx)}" cy="${f2(cy)}" r="5" stroke-width="2.1"${FADE}/>`
+        + line(`M${f2(cx)} 23.4V${f2(cy + 5)}A5 5 0 ${e < 0 ? 1 : 0} 0 ${f2(cx + 5 * s)} ${f2(cy + 5 * c)}L${f2(cx + (L - 5) * s)} ${f2(cy + (L - 5) * c)}`)
+        + head(cx + L * s, cy + L * c, e, 5.4, 3.5);
     }
     if (k === 'straight') return arrow(0);
-    return arrow(Math.max(-150, Math.min(150, d || ((k.includes('right') ? 1 : -1) * (k.startsWith('slight') ? 30 : k.startsWith('sharp') ? 135 : 90)))));
+    return arrow(clamp(d || ((k.includes('right') ? 1 : -1) * (k.startsWith('slight') ? 30 : k.startsWith('sharp') ? 135 : 90)), -150, 150));
   }
   // nom affiché : numéro de route et nom de rue
   function road(x) { return { ref: x.ref || '', name: x.street && x.street !== x.ref ? x.street : '' }; }
@@ -258,7 +286,7 @@
   // points : [[lon, lat], …] ; heading : cap au départ (degrés), ou un cap par point (null = libre) ; o : options du trajet
   async function route(points, heading, o = {}) {
     const p = { points, profile: 'car', points_encoded: false, instructions: true, locale: 'fr', elevation: false,
-      details: ['street_ref', 'toll', 'max_speed'], 'ch.disable': true };
+      details: ['street_ref', 'toll', 'max_speed', 'roundabout'], 'ch.disable': true };
     const priority = [];
     if (o.eviterPeages) priority.push({ if: 'toll == ALL', multiply_by: '0.1' });
     if (o.eviterAutoroutes) priority.push({ if: 'road_class == MOTORWAY', multiply_by: '0.1' });
