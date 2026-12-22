@@ -42,8 +42,23 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     init { vie.addObserver(this); car.getCarService(AppManager::class.java).setSurfaceCallback(this); Moteur.abonner(this) }
     override fun onDestroy(owner: LifecycleOwner) { Moteur.desabonner(this); fermer() }
 
-    override fun onSurfaceAvailable(c: SurfaceContainer) { fermer(); surface = c; ouvrir() }
-    override fun onSurfaceDestroyed(c: SurfaceContainer) { fermer(); surface = null }
+    /**
+     * Surface rendue (retour depuis une autre appli) : la page déjà chargée est rebranchée sur la nouvelle surface au
+     * lieu d'être rechargée. Recharger, c'était environ 2 s de fond uni le temps que MapLibre relise style et tuiles,
+     * et une caméra repartie de la vue de la France.
+     */
+    override fun onSurfaceAvailable(c: SurfaceContainer) {
+        surface = c
+        val v = virtuel; val s = c.surface
+        if (v != null && s != null && c.width > 0 && c.height > 0) {
+            v.resize(c.width, c.height, c.dpi); v.setSurface(s)
+            toutEnvoyer()                       // rien si la page n'a pas fini de charger : onPageFinished s'en chargera
+            return
+        }
+        fermer(); ouvrir()
+    }
+    /** Surface reprise par l'hôte : l'écran virtuel et la page restent, débranchés, jusqu'au retour. */
+    override fun onSurfaceDestroyed(c: SurfaceContainer) { runCatching { virtuel?.setSurface(null) }; surface = null }
     override fun onVisibleAreaChanged(r: Rect) { visible = Rect(r); zone() }
     override fun onScroll(dx: Float, dy: Float) { if (!combine) js("LW.glisser($dx,$dy)") }
     override fun onFling(vx: Float, vy: Float) {}
@@ -59,12 +74,16 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         p.setContentView(w)
         try { p.show() } catch (e: RuntimeException) { Log.e("LaWatture", "Carte impossible à afficher", e); fermer(); return }
         fenetre = p; page = w
-        w.loadUrl(Pages.CARTE + if (combine) "combine" else "central")
+        // dernière position et mode nuit dans l'adresse : si la page doit être rechargée, elle part déjà au bon endroit
+        val ici = Moteur.derniere?.let { "&lon=${it.lon}&lat=${it.lat}" } ?: ""
+        val nuit = when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
+        w.loadUrl(Pages.CARTE + (if (combine) "combine" else "central") + ici + if (nuit) "&nuit=1" else "")
     }
     @SuppressLint("SetJavaScriptEnabled")          // page et scripts livrés avec l'application
     private fun creerPage(p: Presentation) = WebView(p.context).apply {
         settings.javaScriptEnabled = true
-        setBackgroundColor(if (combine) Color.rgb(41, 104, 104) else Color.rgb(215, 231, 196))
+        val nuit = combine || when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
+        setBackgroundColor(if (nuit) Color.rgb(41, 104, 104) else Color.rgb(215, 231, 196))
         isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
         webViewClient = object : Pages.Client(p.context) {
             override fun onPageFinished(v: WebView, url: String) { if (v === page) { pret = true; toutEnvoyer() } }

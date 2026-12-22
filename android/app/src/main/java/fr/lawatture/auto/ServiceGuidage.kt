@@ -29,7 +29,7 @@ class ServiceGuidage : Service() {
     override fun onCreate() { super.onCreate(); Moteur.init(this); canal(this) }
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         try {
-            ServiceCompat.startForeground(this, ID, notification(this, Moteur.etat), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+            ServiceCompat.startForeground(this, ID, notification(this, Moteur.etat.takeIf { Moteur.guidage != null }), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
             enCours = true
         } catch (e: RuntimeException) { Log.w("LaWatture", "Service au premier plan refusé : position moins fiable", e); stopSelf() }
         return START_NOT_STICKY
@@ -46,6 +46,16 @@ class ServiceGuidage : Service() {
                 .onFailure { Log.w("LaWatture", "Démarrage du service refusé", it) }
         }
         fun arreter(c: Context) { affichee = ""; c.stopService(Intent(c, ServiceGuidage::class.java)) }
+        /**
+         * Guidage terminé, service gardé pour la position (sessions de la voiture encore ouvertes) : la notification
+         * redevient neutre. Laissée telle quelle, Android Auto continuait d'afficher la dernière manœuvre en bandeau et
+         * pouvait croire que LaWatture guidait encore.
+         */
+        fun finGuidage() {
+            affichee = ""; val c = contexte ?: return
+            if (!enCours) return
+            try { NotificationManagerCompat.from(c).notify(ID, notification(c, null)) } catch (_: SecurityException) { }
+        }
         /** Redessinée seulement quand la manœuvre change : pas de notification à chaque position. */
         fun actualiser(e: Etat) {
             val cle = "${e.consigne?.k}/${e.perdu}/${e.arrive}/${e.consigne?.let(Phrases::route)}"
@@ -64,9 +74,12 @@ class ServiceGuidage : Service() {
             val texte = if (e == null) "Connectée à la voiture" else "${e.prochain.nom} · ${Modeles.duree(e.prochainT)}"
             val ouvrir = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             val b = NotificationCompat.Builder(c, CANAL).setSmallIcon(R.drawable.ic_fleche).setContentTitle(titre).setContentText(texte)
-                .setContentIntent(ouvrir).setOngoing(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+                .setContentIntent(ouvrir).setOngoing(true).setOnlyAlertOnce(true)
+            if (e != null) b.setCategory(NotificationCompat.CATEGORY_NAVIGATION)         // catégorie « navigation » pendant le guidage seulement
             if (x != null && !e.arrive && e.perdu == null) b.setLargeIcon(Picto.bitmap(x, 128))
-            return b.extend(CarAppExtender.Builder().setImportance(NotificationManagerCompat.IMPORTANCE_LOW).build()).build()
+            // sur l'écran de la voiture pendant le guidage seulement : hors guidage, rien à y montrer
+            if (e != null) b.extend(CarAppExtender.Builder().setImportance(NotificationManagerCompat.IMPORTANCE_LOW).build())
+            return b.build()
         }
     }
 }
