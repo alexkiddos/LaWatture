@@ -207,7 +207,8 @@
     const [y, L, r, dx] = between(Math.abs(deg), BENDS);
     return bend(12 - Math.sign(deg) * dx, y, deg, L, r);
   }
-  function iconSvg(x) {
+  // num : numéro de sortie écrit au centre de l'anneau (à réserver aux grandes tailles, illisible sous 40 px)
+  function iconSvg(x, num = false) {
     const k = kind(x), d = x.delta || 0;
     if (k === 'flag') return line('M6 22V2.95') + `<path d="M5.4 3.4H18.6L15.8 8L18.6 12.6H5.4Z" ${FULL}/>`;
     if (k === 'stop') return '<path d="M12 22.4C12 22.4 4.8 15.8 4.8 9.4A7.2 7.2 0 0 1 19.2 9.4C19.2 15.8 12 22.4 12 22.4ZM12 6.6A2.8 2.8 0 1 0 12 12.2A2.8 2.8 0 1 0 12 6.6Z" fill="#fff" fill-rule="evenodd" stroke="none"/>';
@@ -222,10 +223,11 @@
     if (k === 'roundabout') {               // entrée par le bas, chemin parcouru en plein, reste de l'anneau estompé
       const e = clamp(d, -135, 135), s = Math.sin(e * RAD), c = -Math.cos(e * RAD);
       // l'anneau se décale à l'opposé de la sortie : la branche de sortie reste longue
-      const cx = 12 - 3.9 * s, cy = 12.4 - 2.3 * c, [L] = between(Math.abs(e), [[0, 13.8], [45, 15], [90, 14.8], [135, 14.6]]);
-      return `<circle cx="${f2(cx)}" cy="${f2(cy)}" r="5" stroke-width="2.1"${FADE}/>`
-        + line(`M${f2(cx)} 23.4V${f2(cy + 5)}A5 5 0 ${e < 0 ? 1 : 0} 0 ${f2(cx + 5 * s)} ${f2(cy + 5 * c)}L${f2(cx + (L - 5) * s)} ${f2(cy + (L - 5) * c)}`)
-        + head(cx + L * s, cy + L * c, e, 5.4, 3.5);
+      const r = 5.7, cx = 12 - 4.4 * s, cy = 12.5 - 2.6 * c, [L] = between(Math.abs(e), [[0, 14.2], [45, 15.6], [90, 15.2], [135, 15.2]]), fs = x.exit > 9 ? 6 : 7.6;
+      return `<circle cx="${f2(cx)}" cy="${f2(cy)}" r="${r}" stroke-width="2.1"${FADE}/>`
+        + line(`M${f2(cx)} 23.4V${f2(cy + r)}A${r} ${r} 0 ${e < 0 ? 1 : 0} 0 ${f2(cx + r * s)} ${f2(cy + r * c)}L${f2(cx + (L - 5) * s)} ${f2(cy + (L - 5) * c)}`)
+        + head(cx + L * s, cy + L * c, e, 5.4, 3.5)
+        + (num && x.exit ? `<text x="${f2(cx)}" y="${f2(cy + fs * .363)}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#fff" stroke="none">${x.exit}</text>` : '');
     }
     if (k === 'straight') return arrow(0);
     return arrow(clamp(d || ((k.includes('right') ? 1 : -1) * (k.startsWith('slight') ? 30 : k.startsWith('sharp') ? 135 : 90)), -150, 150));

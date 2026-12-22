@@ -4343,6 +4343,7 @@
     nvBan.classList.toggle('grey', !A && !M && (!!st.rerouting || !!st.lost)); nvBan.classList.toggle('ok', !!st.arrived);
     nvBan.classList.toggle('chg', !!A || !!Q); nvBan.classList.toggle('miss', !!M || !!Bz);
     let h;
+    const exitTxt = x => x.sign === 6 && x.exit ? `${x.exit}${x.exit === 1 ? 're' : 'e'} sortie` : '';      // « 1re sortie »
     const appIc = id => `<svg class="nv-ic app" viewBox="0 0 24 24"><use href="#i-${id}"/></svg>`;
     // prochaine manœuvre en petit (le bandeau de la sortie manquée ne doit pas cacher le guidage)
     const mini = () => {
@@ -4391,8 +4392,8 @@
       const x = st.x, r = GD.road(x);
       const name = x.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : x.sign === 5 ? (st.next?.name || 'Étape') : r.name;
       const ref = x.sign === 4 || x.sign === 5 ? '' : r.ref.split(/[;,]/)[0].trim();
-      const sub = !name && !ref ? (x.sign === 6 && x.exit ? `${x.exit}e sortie` : GD.phrase(x).replace(/^./, c => c.toUpperCase())) : name;
-      h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg(x)}</svg>${x.sign === 6 && x.exit ? `<span class="nv-exit${x.delta > 75 ? ' l' : ''}">${x.exit}</span>` : ''}</div>
+      const sub = !name && !ref ? (exitTxt(x) || GD.phrase(x).replace(/^./, c => c.toUpperCase())) : name;
+      h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg(x, true)}</svg></div>
         <div class="nv-txt"><div class="nv-dist">${GD.fmtDist(st.dist)}</div>
         <div class="nv-road">${ref ? `<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div></div>`;
     } else h = '';
@@ -4407,7 +4408,7 @@
     if (then) {
       const a = st.after, r = GD.road(a), ref = r.ref.split(/[;,]/)[0].trim();
       $('#nvThenIc').innerHTML = GD.iconSvg(a);
-      $('#nvThenRoad').textContent = a.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : [ref, r.name].filter(Boolean).join(' · ') || GD.phrase(a).replace(/^./, c => c.toUpperCase());
+      $('#nvThenRoad').textContent = a.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : [exitTxt(a), ref, r.name].filter(Boolean).join(' · ') || GD.phrase(a).replace(/^./, c => c.toUpperCase());
       $('#nvThenD').textContent = 'à ' + GD.fmtDist(Math.max(0, a.d - st.x.d));
     }
     setHtml($('#nvBat'), batHtml(socNow(), true));
