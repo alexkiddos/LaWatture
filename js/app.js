@@ -4392,7 +4392,7 @@
       const name = x.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : x.sign === 5 ? (st.next?.name || 'Étape') : r.name;
       const ref = x.sign === 4 || x.sign === 5 ? '' : r.ref.split(/[;,]/)[0].trim();
       const sub = !name && !ref ? (x.sign === 6 && x.exit ? `${x.exit}e sortie` : GD.phrase(x).replace(/^./, c => c.toUpperCase())) : name;
-      h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg(x)}</svg>${x.sign === 6 && x.exit ? `<span class="nv-exit">${x.exit}</span>` : ''}</div>
+      h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg(x)}</svg>${x.sign === 6 && x.exit ? `<span class="nv-exit${x.delta > 75 ? ' l' : ''}">${x.exit}</span>` : ''}</div>
         <div class="nv-txt"><div class="nv-dist">${GD.fmtDist(st.dist)}</div>
         <div class="nv-road">${ref ? `<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div></div>`;
     } else h = '';
