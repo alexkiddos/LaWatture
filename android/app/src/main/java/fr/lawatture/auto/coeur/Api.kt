@@ -103,7 +103,7 @@ class Api {
             return List(a.length()) { i -> val x = a.getJSONObject(i); val g = x.getJSONObject("geometry").getJSONArray("coordinates")
                 val (n, d) = f(x.getJSONObject("properties")); Lieu(n, d, g.getDouble(0), g.getDouble(1)) }
         }
-        return try {
+        return sansDoublons(try {
             lire("https://photon.komoot.io/api/?q=$t&bbox=-5.2,41.3,9.6,51.1&lat=${c.lat}&lon=${c.lon}&lang=fr&limit=7") { p ->
                 val ville = p.optString("city").ifEmpty { p.optString("town") }.ifEmpty { p.optString("village") }
                 var nom = p.optString("name").ifEmpty { p.optString("street") }
@@ -114,8 +114,11 @@ class Api {
         } catch (e: Exception) {
             lire("https://data.geopf.fr/geocodage/search?q=$t&lat=${c.lat}&lon=${c.lon}&limit=7") { p ->
                 p.optString("name").ifEmpty { p.optString("label") } to listOf(p.optString("postcode"), p.optString("city")).filter { it.isNotEmpty() }.joinToString(" ") }
-        }
+        })
     }
+    /** Même nom et même détail à moins de 2 km : un seul lieu (Photon rend souvent le lieu-dit et la localité). */
+    fun sansDoublons(l: List<Lieu>): List<Lieu> = l.fold(ArrayList()) { acc, x ->
+        if (acc.none { it.nom == x.nom && it.detail == x.detail && Geo.dist(it.ll, x.ll) < 2000 }) acc += x; acc }
 
     private fun regle(si: String, vararg v: Pair<String, Any>) = JSONObject().put("if", si).apply { v.forEach { put(it.first, it.second) } }
     private fun requete(pts: List<Demande>, o: OptionsTrajet, variante: String, details: List<String>): JSONObject {

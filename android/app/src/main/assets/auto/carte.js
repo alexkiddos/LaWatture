@@ -34,6 +34,7 @@
   let zonesVigil = null, vigilR = null, vigilL = [];  // zones de vigilance (vigilance.json), envoyées par l'application
   let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null, durees = [];
   let orient = '3d';                                  // suivi : '3d' cap en haut, '2d' nord en haut (boussole)
+  let finEtape = 0;                                   // vue 'etape' : distance de la prochaine étape sur le tracé
   let vue = 'suivi', zoomPlus = 0, libre = 0, zoomSuivi = 16, dernier = 0, image = 0, reperes = [], pret = false;
 
   // combiné : toujours le style de nuit, comme le demande Google pour les cartes derrière le volant
@@ -205,7 +206,7 @@
     map.fitBounds(b, { padding: m, bearing: 0, pitch: 0, duration: duree, maxZoom: 16 });
   }
   function recadrer() {
-    if (S) { if (vue === 'trajet') cadrer(S.R.c.slice(GD.segAt(S.R, S.sFix))); else if (vue === 'suivi') map.setPadding(marges()); return; }
+    if (S) { if (vue === 'trajet') cadrer(S.R.c.slice(GD.segAt(S.R, S.sFix))); else if (vue === 'etape') cadrer(S.R.c.slice(GD.segAt(S.R, S.sFix), GD.segAt(S.R, finEtape) + 2)); else if (vue === 'suivi') map.setPadding(marges()); return; }
     if (variantes) return cadrer(variantes.flatMap(v => v.c));
     if (bornes.length) return cadrer([...bornes.map(b => [b.lon, b.lat]), ...(moi ? [[moi.lon, moi.lat]] : [])]);
     if (moi) { map.setPadding({ ...zone }); map.easeTo({ center: [moi.lon, moi.lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, duration: 500 }); }
@@ -293,7 +294,7 @@
       g.textContent = m ? (m[1] === 'encore' ? 'encore ' + m[2] : 'vigilance dans ' + m[2]) : 'Zone de vigilance';
     },
     fin() { S = null; trait = null; variantes = null; placerReperes([]); placerDurees(); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
-    vue(v) { vue = v; libre = 0; if (S && v === 'trajet') recadrer(); },
+    vue(v, d) { vue = v; libre = 0; if (d != null) finEtape = d; if (S && v !== 'suivi') recadrer(); },
     zoom(d) { if (S && vue === 'suivi') zoomPlus = Math.max(-3, Math.min(3, zoomPlus + d)); else { if (S) toucher(); else vue = 'libre'; map.easeTo({ zoom: map.getZoom() + d, duration: 250 }); } },
     glisser(dx, dy) { if (S) toucher(); else vue = 'libre'; const k = devicePixelRatio || 1; map.panBy([dx / k, dy / k], { duration: 0 }); },
     echelle(x, y, f) { if (S) toucher(); else vue = 'libre'; const k = devicePixelRatio || 1, z = map.getZoom() + Math.log2(Math.max(.2, f));

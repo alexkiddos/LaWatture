@@ -132,7 +132,12 @@ class AccueilEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
     }
 }
 
-class RechercheEcran(car: CarContext, carte: EcranCarte, private val depart: String) : EcranBase(car, carte) {
+/**
+ * Recherche d'un lieu. Sans [ajout] : le lieu choisi ouvre l'aperçu, qui remplace la recherche dans la pile (Android Auto
+ * limite la pile à cinq écrans : garder la recherche dessous privait l'aperçu de la liste des arrêts et de ses ajouts).
+ * Avec [ajout] : le lieu devient une étape du trajet affiché ou du guidage en cours.
+ */
+class RechercheEcran(car: CarContext, carte: EcranCarte, private val depart: String, private val ajout: Boolean = false) : EcranBase(car, carte) {
     private val main = Handler(Looper.getMainLooper())
     private var resultats: List<Lieu>? = emptyList(); private var erreur = ""; private var n = 0
     init { if (depart.isNotBlank()) chercher(depart, 0) }
@@ -145,11 +150,17 @@ class RechercheEcran(car: CarContext, carte: EcranCarte, private val depart: Str
         val b = SearchTemplate.Builder(object : SearchTemplate.SearchCallback {
             override fun onSearchTextChanged(t: String) = chercher(t, 350)
             override fun onSearchSubmitted(t: String) = chercher(t, 0)
-        }).setHeaderAction(Action.BACK).setSearchHint("Adresse, ville, lieu").setShowKeyboardByDefault(depart.isBlank())
+        }).setHeaderAction(Action.BACK).setSearchHint(if (ajout) "Étape à ajouter" else "Adresse, ville, lieu").setShowKeyboardByDefault(depart.isBlank())
         if (depart.isNotBlank()) b.setInitialSearchText(depart)
         val l = ItemList.Builder(); if (erreur.isNotEmpty()) l.setNoItemsMessage(erreur)
-        resultats.orEmpty().take(limiteListe).forEach { x -> l.addItem(Row.Builder().setTitle(x.nom.ifBlank { "Lieu" }).apply { if (x.detail.isNotBlank()) addText(x.detail) }.setBrowsable(true).setOnClickListener { ouvrir(x) }.build()) }
+        resultats.orEmpty().take(limiteListe).forEach { x -> l.addItem(Row.Builder().setTitle(x.nom.ifBlank { "Lieu" }).apply { if (x.detail.isNotBlank()) addText(x.detail) }.setBrowsable(true).setOnClickListener { choisir(x) }.build()) }
         return b.setItemList(l.build()).build()
+    }
+    private fun choisir(x: Lieu) {
+        if (!ajout) { if (screenManager.stackSize > 1) screenManager.pop(); return ouvrir(x) }
+        val nom = x.nom.ifBlank { "Étape" }
+        Moteur.ajouterEtape(x) { e -> message(e ?: "Étape ajoutée : $nom") }
+        screenManager.popTo(if (Moteur.guidage != null) "guidage" else "apercu")
     }
 }
 
@@ -185,7 +196,7 @@ class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String,
             parti = true; Moteur.demarrer(); screenManager.popToRoot(); screenManager.push(GuidageEcran(carContext, carte)) })
             .apply { if (echec && screenManager.stackSize > 2) return@apply
                 if (elec && niveau >= 7 && screenManager.stackSize <= 3) addAction(bouton(R.drawable.ic_eclair) { screenManager.push(BornesEcran(carContext, carte, true)) })
-                if (elec || Moteur.arretsApercu.size > 1) addAction(bouton(R.drawable.ic_arrets) { screenManager.push(ArretsEcran(carContext, carte)) }) }.build(), l.build())
+                addAction(bouton(R.drawable.ic_arrets) { screenManager.push(ArretsEcran(carContext, carte)) }) }.build(), l.build())
     }
     /** Numéro de route suivi le plus longtemps. */
     private fun principale(v: Variante, r: Trace) = v.chemin.details["street_ref"].orEmpty().filter { it.v.isNotEmpty() }
@@ -237,7 +248,10 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         val haut = ActionStrip.Builder()
         if (e?.perdu != null && !Moteur.calcul) haut.addAction(principal("Revenir", R.drawable.ic_retour) { Moteur.revenir(::reponse) })
             .addAction(Action.Builder().setTitle("Recalculer").setOnClickListener { Moteur.recalculer(::reponse) }.build())
-        else if (Moteur.electrique || (Moteur.guidage?.arretsRestants?.size ?: 0) > 1) haut.addAction(bouton(R.drawable.ic_arrets) { screenManager.push(ArretsEcran(carContext, carte)) })
+        else haut.addAction(bouton(R.drawable.ic_arrets) { screenManager.push(ArretsEcran(carContext, carte)) })
+        // fond de carte, jour / nuit, trafic, vigilance et bornes changeables en route, comme le bouton calques du site
+        // (4 boutons au plus : Revenir, Recalculer, Affichage, Fin hors du tracé)
+        haut.addAction(bouton(R.drawable.ic_affichage) { screenManager.push(AffichageEcran(carContext, carte)) })
         b.setActionStrip(haut.addAction(fin).build())
         // colonne de droite, comme les grandes applis de navigation : déplacer, voix, vue du trajet, boussole (suivi 3D cap
         // en haut / 2D nord en haut, comme sur le site) ; en mode déplacement (4 boutons au plus), zoom + et −, recentrer.
@@ -247,7 +261,8 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
             .addAction(bouton(when (Moteur.voix.mode) { "tout" -> R.drawable.ic_son; "alertes" -> R.drawable.ic_son_alertes; else -> R.drawable.ic_muet }) {
                 val m = Moteur.voixSuivante(); val t = when (m) { "tout" -> "Toutes les annonces"; "alertes" -> "Alertes seulement"; else -> "Voix coupée" }
                 message(if (m == "muet") t else Moteur.voix.essayer(t) ?: t) })
-            .addAction(bouton(if (Moteur.apercu) R.drawable.ic_fleche else R.drawable.ic_trajet) { Moteur.basculerApercu() })
+            .addAction(bouton(if (Moteur.vue == 2) R.drawable.ic_fleche else R.drawable.ic_trajet) { Moteur.basculerApercu()
+                message(when (Moteur.vue) { 1 -> "Aperçu jusqu'à ${Moteur.etat?.prochain?.nom?.ifBlank { null } ?: "la prochaine étape"}"; 2 -> "Aperçu du trajet complet"; else -> "Suivi" }) })
             .addAction(bouton(if (Moteur.orient == "2d") R.drawable.ic_boussole_2d else R.drawable.ic_boussole) {
                 Moteur.orient = if (Moteur.orient == "2d") "3d" else "2d"; carte.js("LW.recentrer()")
                 message(if (Moteur.orient == "2d") "Suivi 2D : nord en haut" else "Suivi 3D : cap en haut"); invalidate() }).build())
@@ -320,8 +335,10 @@ class ArretsEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         val plan = Moteur.plan
         if (Moteur.calcul || plan == null) return liste(titre, true, null, null)
         val l = ItemList.Builder().setNoItemsMessage("Aucun arrêt.")
-        val ajout = elec && placePourListe
-        if (ajout) l.addItem(Row.Builder().setTitle("Ajouter une recharge").setImage(icone(R.drawable.ic_plus, CarColor.DEFAULT), Row.IMAGE_TYPE_ICON).setBrowsable(true)
+        val ajout = placePourListe
+        if (ajout) l.addItem(Row.Builder().setTitle("Ajouter une étape").addText("Adresse, ville, lieu").setImage(icone(R.drawable.ic_recherche, CarColor.DEFAULT), Row.IMAGE_TYPE_ICON).setBrowsable(true)
+            .setOnClickListener { screenManager.push(RechercheEcran(carContext, carte, "", ajout = true)) }.build())
+        if (ajout && elec) l.addItem(Row.Builder().setTitle("Ajouter une recharge").setImage(icone(R.drawable.ic_plus, CarColor.DEFAULT), Row.IMAGE_TYPE_ICON).setBrowsable(true)
             .setOnClickListener { screenManager.push(BornesEcran(carContext, carte, true)) }.build())
         if (elec) l.addItem(Row.Builder().setTitle("Batterie actuelle").addText(Modeles.pct(Moteur.soc) + if (Moteur.socVoiture) " · donnée par la voiture" else " · toucher pour régler").setImage(icone(R.drawable.ic_batterie, CarColor.DEFAULT), Row.IMAGE_TYPE_ICON)
             .setBrowsable(true).setOnClickListener { screenManager.push(BatterieEcran(carContext, carte)) }.build())
@@ -330,7 +347,7 @@ class ArretsEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         val der = plan.etapes.lastOrNull(); val nr = plan.etapes.count { it.arret.recharge }
         val titreR = if (der == null) titre else "Arrivée ${heure(der.t)} · ${Phrases.km(der.d)}" + (if (elec) " · ${Modeles.pct(der.soc)}" else "") +
             if (nr > 0) " · $nr recharge${if (nr > 1) "s" else ""}" else ""
-        val place = limiteListe - (if (elec) 1 else 0) - if (ajout) 1 else 0
+        val place = limiteListe - (if (elec) 1 else 0) - (if (ajout) 1 else 0) - if (ajout && elec) 1 else 0
         val etapes = if (plan.etapes.size <= place) plan.etapes else plan.etapes.take(place - 1) + plan.etapes.last()
         etapes.forEach { p -> val a = p.arret
             // distance depuis l'étape précédente, puis depuis la position entre parenthèses : en fin de ligne, discrètes
@@ -486,7 +503,7 @@ class CombineEcran(car: CarContext) : Screen(car), Moteur.Ecouteur {
         val b = NavigationTemplate.Builder().setActionStrip(ActionStrip.Builder().addAction(Action.APP_ICON).build()).setBackgroundColor(Modeles.BANDEAU)
         val e = Moteur.etat
         GuidageEcran.infos(e)?.let { b.setNavigationInfo(it) }
-        if (e != null && !e.arrive) b.setDestinationTravelEstimate(Modeles.arrivee(e, carContext.carAppApiLevel))
+        if (e != null && !e.arrive) b.setDestinationTravelEstimate(Modeles.arrivee(e, carContext.carAppApiLevel, apercu = false))   // combiné : toujours la prochaine étape
         return b.build()
     }
 }

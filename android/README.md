@@ -23,11 +23,15 @@ Bouton liste, avant le départ et pendant le guidage : heure, batterie à l'arri
 disponibilité des points rapides (éclair coloré, libres / total) et, en fin de ligne, distance depuis l'étape précédente
 puis depuis la position (« +37 km (68 km) »). Le titre résume l'arrivée : heure, distance totale, batterie, recharges.
 
-En guidage, la tuile du bas ne parle que de la **prochaine étape** : heure, temps et distance jusqu'à elle, son nom et la
-batterie prévue, et pour une recharge la disponibilité de ses rapides (« 2/6 », éclair coloré si la voiture l'affiche).
+En guidage, la tuile du bas parle de la **prochaine étape** : heure, temps et distance jusqu'à elle, son nom, la batterie
+prévue (mode Électrique), pour une recharge la disponibilité de ses rapides (« 2/6 », éclair coloré si la voiture l'affiche),
+et l'heure d'arrivée finale tant que ce n'est pas l'arrivée (« Creully · arrivée 00:06 »). En aperçu du trajet complet,
+elle passe à l'arrivée finale. L'ordinateur de bord reçoit les deux destinations (`updateTrip`).
 À la borne, le bandeau « Recharge jusqu'à … » ajoute la disponibilité. Si tous les rapides de la prochaine recharge
 sont occupés (relevé toutes les 2 min), une alerte propose « Y aller » vers la borne rapide libre la plus proche
 (`Moteur.verifierOccupee`), comme sur le site.
+**Ajouter une étape** (les deux modes, avant le départ et en guidage) : recherche d'un lieu, placé sur le tracé à son point
+le plus proche ; en guidage, le trajet est recalculé depuis la position. Le bouton liste est donc toujours affiché.
 « Batterie actuelle » se règle au même endroit. « Ajouter une recharge » propose les bornes rapides du trajet, avec
 distance restante, détour estimé, batterie à l'arrivée et disponibilité ; toucher un arrêt permet de changer le niveau visé (± 5 %)
 ou de le retirer. Le trajet est alors recalculé ; changer le niveau visé ne demande aucun calcul d'itinéraire.
@@ -45,7 +49,8 @@ Android Auto accepte cinq écrans au plus par tâche, et pas de liste en cinqui�
 
 L'écran « Affichage » de l'accueil choisit le fond (Standard, Carto, Liberty), le mode (Auto, Jour, Nuit) et l'affichage
 des bornes. Sans réglage dans la voiture, celui du téléphone s'applique. Les bornes rapides apparaissent le long du tracé
-(3 km au plus), sinon autour de la voiture, sur l'écran central seulement. Le combiné reste toujours en version nuit.
+(3 km au plus), sinon autour de la voiture, sur l'écran central seulement. Le combiné reste toujours en version nuit, comme Google le recommande pour les cartes
+derrière le volant (« Use a dark theme on maps displayed in the cluster »).
 
 ## Disposition des écrans
 
@@ -54,8 +59,11 @@ limites des modèles d'Android Auto, qui placent eux-mêmes listes et bandeaux :
 - accueil : « Rechercher » en première ligne, puis favoris (Domicile, Travail…), bornes, batterie, trajets enregistrés,
   récents ; seul bouton en haut : Réglages ;
 - choix de l'itinéraire : durée de chaque variante en bulle sur son tracé (carte.js, `placerDurees`) ;
-- guidage : en haut à droite, Arrêts et Fin (Revenir, Recalculer, Fin hors du tracé) ; colonne de droite (4 boutons
-  au plus) : déplacer, voix, vue du trajet, boussole (suivi 3D cap en haut ou 2D nord en haut, réglage partagé avec la
+- recherche : le lieu choisi ouvre l'aperçu à la place de la recherche (pile plus courte : la liste des arrêts et ses
+  ajouts restent possibles) ; un même lieu rendu deux fois par Photon n'est montré qu'une fois ;
+- guidage : en haut, Arrêts, Affichage (fond de carte, jour / nuit, trafic, vigilance, bornes, appliqués aussitôt) et Fin
+  (Revenir, Recalculer, Affichage, Fin hors du tracé) ; colonne de droite (4 boutons au plus) : déplacer, voix, vue
+  (suivi → jusqu'à la prochaine étape → trajet complet, comme le site ; sans étape : suivi ↔ trajet complet), boussole (suivi 3D cap en haut ou 2D nord en haut, réglage partagé avec la
   boussole du site) ; en mode déplacement : déplacer, zoom +, zoom −, recentrer. Bulle de vitesse aux mêmes dimensions que
   le site (cercle de 74 px, panneau de 40 px).
 
