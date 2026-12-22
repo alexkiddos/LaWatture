@@ -13,11 +13,13 @@ import androidx.car.app.navigation.model.Trip
 import androidx.core.graphics.drawable.IconCompat
 import fr.lawatture.auto.Moteur
 import fr.lawatture.auto.R
+import fr.lawatture.auto.coeur.Arret
 import fr.lawatture.auto.coeur.Consigne
 import fr.lawatture.auto.coeur.Etat
 import fr.lawatture.auto.coeur.Phrases
 import java.time.Duration
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlin.math.max
 
 /** Traduction de l'état du guidage dans les objets d'Android Auto, pour l'écran central comme pour le combiné. */
@@ -68,32 +70,55 @@ object Modeles {
     }
     private fun estime(m: Double, s: Double) = TravelEstimate.Builder(distance(m), ZonedDateTime.now().plusSeconds(s.toLong())).setRemainingTime(Duration.ofSeconds(s.toLong()))
 
+    private val HEURE: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+    /** Temps jusqu'à l'arrivée finale, recharges comprises (mêmes prévisions que l'écran « Arrêts »). */
+    private fun tempsFinal(e: Etat) = Moteur.plan?.etapes?.lastOrNull()?.t ?: e.arriveeT
+    private fun nomDe(a: Arret) = a.nom.ifBlank { if (a.final) "Arrivée" else "Étape" }
+
     /**
-     * Tuile du bas : la prochaine étape seulement (recharge, étape ou arrivée), lisible en conduite. Heure, temps et
-     * distance jusqu'à elle ; en mode Électrique (hôtes de niveau 5 et plus), son nom et la batterie prévue, et pour une
-     * recharge la disponibilité de ses points rapides (« 2/6 ») avec un éclair coloré si la voiture l'affiche. La voiture
-     * prend une version plus courte si la place manque. Le détail jusqu'à l'arrivée est dans l'écran « Arrêts ».
+     * Tuile du bas, lisible en conduite. En suivi et en aperçu de l'étape : la prochaine étape (recharge, étape ou arrivée),
+     * avec heure, temps et distance jusqu'à elle, son nom, et l'heure d'arrivée finale quand ce n'est pas encore l'arrivée
+     * (« Creully · arrivée 00:06 »), comme le panneau du site. En aperçu du trajet complet : l'arrivée finale.
+     * En mode Électrique, la batterie prévue, et pour une recharge la disponibilité de ses points rapides (« 2/6 ») avec un
+     * éclair coloré. Texte sur les hôtes de niveau 5 et plus ; la voiture prend une version plus courte si la place manque.
      */
-    fun arrivee(e: Etat, niveau: Int, ctx: CarContext? = null): TravelEstimate {
-        val a = e.prochain
-        val b = estime(e.prochainD, e.prochainT)
-        if (Moteur.electrique && niveau >= 5) {
-            val p = Moteur.socA(e.s + e.prochainD); val nom = a.nom.ifBlank { if (a.final) "Arrivée" else "Étape" }
-            val d = if (a.recharge) Moteur.borneDe(a)?.dispo(3..4)?.takeIf { it.total > 0 } else null
-            val court = pct(p); val moyen = if (d != null) "$court · ${d.texte}" else court
-            b.setTripText(CarText.Builder("$nom · $moyen").addVariant(moyen).addVariant(court).build())
-            if (d != null && ctx != null) runCatching {
-                b.setTripIcon(CarIcon.Builder(IconCompat.createWithResource(ctx, R.drawable.ic_eclair))
-                    .setTint(when (d.etat) { "free" -> CarColor.GREEN; "busy" -> CarColor.RED; else -> CarColor.DEFAULT }).build())
-            }
-            if (p < 5) b.setRemainingDistanceColor(CarColor.RED)
+    fun arrivee(e: Etat, niveau: Int, ctx: CarContext? = null, apercu: Boolean = true): TravelEstimate {
+        val fin = Moteur.arriveeFinale
+        val toutLeTrajet = apercu && Moteur.vue == 2 && fin != null && !e.prochain.final
+        val a = if (toutLeTrajet) fin!! else e.prochain
+        val dist = if (toutLeTrajet) e.arriveeD else e.prochainD
+        val b = estime(dist, if (toutLeTrajet) tempsFinal(e) else e.prochainT)
+        if (niveau < 5) return b.build()
+        val infos = ArrayList<String>()
+        var d: fr.lawatture.auto.coeur.Dispo? = null; var p = 100.0
+        if (Moteur.electrique) {
+            p = Moteur.socA(e.s + dist); infos += pct(p)
+            d = if (a.recharge) Moteur.borneDe(a)?.dispo(3..4)?.takeIf { it.total > 0 } else null
+            d?.let { infos += it.texte }
         }
+        val suite = if (!a.final && fin != null) "arrivée ${ZonedDateTime.now().plusSeconds(tempsFinal(e).toLong()).format(HEURE)}" else null
+        val nom = nomDe(a); val info = infos.joinToString(" · ")
+        val variantes = listOfNotNull(
+            listOfNotNull(nom, info.ifEmpty { null }, suite).joinToString(" · "),
+            listOfNotNull(nom, info.ifEmpty { null }).joinToString(" · "),
+            info.ifEmpty { nom })
+            .distinct()
+        val t = CarText.Builder(variantes[0]); variantes.drop(1).forEach { t.addVariant(it) }
+        b.setTripText(t.build())
+        if (d != null && ctx != null) runCatching {
+            b.setTripIcon(CarIcon.Builder(IconCompat.createWithResource(ctx, R.drawable.ic_eclair))
+                .setTint(when (d.etat) { "free" -> CarColor.GREEN; "busy" -> CarColor.RED; else -> CarColor.DEFAULT }).build())
+        }
+        if (Moteur.electrique && p < 5) b.setRemainingDistanceColor(CarColor.RED)
         return b.build()
     }
 
     fun trajet(e: Etat, calcul: Boolean): Trip {
         val b = Trip.Builder()
-        b.addDestination(Destination.Builder().setName(e.prochain.nom.ifEmpty { "Destination" }).build(), estime(e.prochainD, e.prochainT).build())
+        // prochaine étape puis arrivée finale : le tableau de bord et le combiné voient tout le reste du trajet
+        b.addDestination(Destination.Builder().setName(nomDe(e.prochain)).build(), estime(e.prochainD, e.prochainT).build())
+        Moteur.arriveeFinale?.takeIf { !e.prochain.final }?.let { f ->
+            b.addDestination(Destination.Builder().setName(nomDe(f)).build(), estime(e.arriveeD, tempsFinal(e)).build()) }
         if (e.route.isNotEmpty()) b.setCurrentRoad(e.route)
         val x = e.consigne
         if (calcul || x == null || e.perdu != null) return b.setLoading(calcul || e.perdu != null).build()

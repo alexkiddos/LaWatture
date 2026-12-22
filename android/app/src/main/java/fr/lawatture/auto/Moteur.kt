@@ -68,8 +68,12 @@ object Moteur {
     var arretsApercu: List<Arret> = emptyList(); private set
     var bornesAffichees: List<Borne> = emptyList(); private set
     var calcul = false; private set
-    /** Vrai quand la carte centrale montre tout le trajet restant. */
-    var apercu = false; private set
+    /**
+     * Vue de la carte centrale en guidage, comme le bouton d'aperçu du site : 0 suivi, 1 jusqu'à la prochaine étape,
+     * 2 tout le trajet restant. Sans étape intermédiaire, on passe directement du suivi au trajet complet.
+     */
+    var vue = 0; private set
+    val apercu get() = vue != 0
 
     fun init(context: Context) {
         if (::ctx.isInitialized) return
@@ -300,7 +304,7 @@ object Moteur {
         val v = variantes.getOrNull(choisie) ?: return
         val s = soc
         val g = Guidage(traceDe(v), { t, a -> voix.dire(t, a) }, ::evenement)
-        variantes = emptyList(); bornesAffichees = emptyList(); apercu = false
+        variantes = emptyList(); bornesAffichees = emptyList(); vue = 0
         guidage = g; suivre(g, s); etat = g.demarrer()
         ecouter(); Trajet.debut()
         traceChange(); prevenir { it.etatChange() }
@@ -315,12 +319,18 @@ object Moteur {
     fun arreter() {
         if (guidage == null) return
         val s = soc; simulation?.arreter(); simulation = null
-        guidage = null; etat = null; energie = null; socRef = s; sRef = 0.0; calcul = false; requete++; apercu = false
+        guidage = null; etat = null; energie = null; socRef = s; sRef = 0.0; calcul = false; requete++; vue = 0
         if (!socVoiture) prefs.edit().putFloat("batterie", s.toFloat()).apply()
         voix.taire(); Trajet.fin(); ServiceGuidage.finGuidage(); libererPosition(); dits.clear(); alerte = null; alerteV = null; prevenir { it.alerteTrafic(null, null); it.alerteVigil(null) }
         traceChange(); prevenir { it.etatChange() }
     }
-    fun basculerApercu() { apercu = !apercu; prevenir { it.carteChange(); it.etatChange() } }
+    fun basculerApercu() {
+        val etapes = guidage?.arretsRestants?.size ?: 0
+        vue = when (vue) { 0 -> if (etapes > 1) 1 else 2; 1 -> 2; else -> 0 }
+        prevenir { it.carteChange(); it.etatChange() }
+    }
+    /** Arrivée finale du trajet suivi (null hors guidage). */
+    val arriveeFinale: Arret? get() = guidage?.trace?.arrets?.lastOrNull()
 
     private var requete = 0
     private fun recalcul(travail: (Guidage, Position) -> Trace, fini: (String?) -> Unit) {
@@ -359,6 +369,20 @@ object Moteur {
         if (guidage != null) return recalcul({ g, f -> complet(g, f, (g.arretsRestants + n).sortedBy { it.d }) }, fini)
         val v = variantes.getOrNull(choisie) ?: return fini("Trajet indisponible")
         val (a, p) = Arrets.ajouter(arretsApercu, passagesApercu, n, traceDe(v)); preparer(a, p); fini(null)
+    }
+    /**
+     * Ajoute une étape (un lieu cherché), placée selon son point le plus proche sur le tracé : au guidage en cours (trajet
+     * recalculé depuis la position, comme pour une recharge), sinon au trajet affiché avant le départ.
+     */
+    fun ajouterEtape(l: Lieu, fini: (String?) -> Unit) {
+        val g = guidage
+        if (g != null) {
+            val n = Arret(l.nom, l.lon, l.lat, d = g.trace.projeter(l.ll, g.s).s)
+            return recalcul({ q, f -> complet(q, f, (q.arretsRestants + n).sortedBy { it.d }) }, fini)
+        }
+        val v = variantes.getOrNull(choisie) ?: return fini("Trajet indisponible")
+        val r = traceDe(v); val n = Arret(l.nom, l.lon, l.lat, d = r.projeter(l.ll).s)
+        val (a, p) = Arrets.ajouter(arretsApercu, passagesApercu, n, r); preparer(a, p); fini(null)
     }
     /** Retire une étape ou une recharge, jamais l'arrivée. */
     fun retirer(a: Arret, fini: (String?) -> Unit) {

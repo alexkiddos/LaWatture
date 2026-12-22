@@ -140,7 +140,9 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         val g = Moteur.guidage
         if (g != null) {
             if (traceEnvoye !== g.trace) { traceEnvoye = g.trace; js("LW.trajet(${json(g.trace)},${g.s})") }
-            js("LW.vue(${if (Moteur.apercu && !combine) "'trajet'" else "'suivi'"})")
+            // aperçu sur l'écran central seulement ; « étape » : de la voiture jusqu'à la prochaine étape
+            val v = if (combine) 0 else Moteur.vue
+            js(when (v) { 1 -> "LW.vue('etape',${g.arretsRestants.firstOrNull()?.d ?: g.trace.total})"; 2 -> "LW.vue('trajet')"; else -> "LW.vue('suivi')" })
             return
         }
         if (traceEnvoye != null) { traceEnvoye = null; js("LW.fin()") }
