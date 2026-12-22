@@ -3,6 +3,7 @@ package fr.lawatture.auto.voiture
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
+import android.util.Log
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
@@ -37,18 +38,34 @@ abstract class SessionCarte(private val combine: Boolean) : Session() {
     protected lateinit var carte: EcranCarte; private set
     protected fun ouvrir() {
         val car = carContext
+        Log.d("LaWatture", "Session ${if (combine) "combiné" else "centrale"} ouverte")
         Moteur.init(car); carte = EcranCarte(car, combine, lifecycle)
         Moteur.ouvrirPosition(); Trajet.attacher(car, combine)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onDestroy(owner: LifecycleOwner) { Trajet.detacher(car); Moteur.fermerPosition() }
+            override fun onDestroy(owner: LifecycleOwner) { Log.d("LaWatture", "Session ${if (combine) "combiné" else "centrale"} fermée"); Trajet.detacher(car); Moteur.fermerPosition() }
         })
     }
     override fun onCarConfigurationChanged(c: Configuration) { if (::carte.isInitialized) carte.theme() }
 }
 
 class SessionCentrale : SessionCarte(combine = false) {
+    /**
+     * Fin du guidage, quelle qu'en soit l'origine (bouton Fin, arrivée, autre appli qui prend le guidage par
+     * onStopNavigation) : retour à l'accueil. Suivi par la session et non par l'écran : l'écran de guidage n'écoute plus
+     * le moteur quand une autre appli est au premier plan, et resterait affiché, vide, au retour.
+     */
+    private val finGuidage = object : Moteur.Ecouteur {
+        var enRoute = false
+        override fun etatChange() {
+            val g = Moteur.guidage != null
+            if (enRoute && !g) carContext.getCarService(ScreenManager::class.java).popToRoot()
+            enRoute = g
+        }
+    }
     override fun onCreateScreen(i: Intent): Screen {
         ouvrir(); batterieVoiture()
+        finGuidage.enRoute = Moteur.guidage != null; Moteur.abonner(finGuidage)
+        lifecycle.addObserver(object : DefaultLifecycleObserver { override fun onDestroy(owner: LifecycleOwner) = Moteur.desabonner(finGuidage) })
         val accueil = AccueilEcran(carContext, carte)
         val sm = carContext.getCarService(ScreenManager::class.java)
         if (Moteur.guidage != null) { sm.push(accueil); return GuidageEcran(carContext, carte) }      // guidage déjà lancé : on y revient directement

@@ -193,8 +193,14 @@ class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String,
 }
 
 class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
-    init { setMarker("guidage"); suivreMoteur() }
     private var ferme = false
+    init {
+        setMarker("guidage"); suivreMoteur()
+        // guidage terminé pendant que l'écran était caché : on ne le montre pas vide, on revient à l'accueil
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) { if (Moteur.guidage == null && !ferme) { ferme = true; screenManager.popToRoot() } }
+        })
+    }
     private var deplacement = false
     private fun terminer() { if (ferme) return; ferme = true; Moteur.arreter(); screenManager.popToRoot() }
     override fun etatChange() { if (Moteur.guidage == null) { if (!ferme) { ferme = true; screenManager.popToRoot() } } else invalidate() }

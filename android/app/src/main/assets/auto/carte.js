@@ -26,7 +26,10 @@
     recharge: bulle('#1f9d55', '<path d="M16.5 6.5 9.5 16h5l-1 6.5L20.5 13h-5z" fill="#fff"/>'),
   };
 
-  let nuit = combine, fond = '', zone = { left: 0, top: 0, right: 0, bottom: 0 };
+  const Q = new URLSearchParams(location.search);
+  // position et mode nuit connus de l'application au chargement : pas de passage par la vue de la France ni par le jour
+  const depart = (() => { const lon = parseFloat(Q.get('lon')), lat = parseFloat(Q.get('lat')); return isFinite(lon) && isFinite(lat) ? [lon, lat] : null; })();
+  let nuit = combine || Q.get('nuit') === '1', fond = '', zone = { left: 0, top: 0, right: 0, bottom: 0 };
   let trafic = [];                  // info trafic (écran central), envoyée par l'application
   let zonesVigil = null, vigilR = null, vigilL = [];  // zones de vigilance (vigilance.json), envoyées par l'application
   let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null, durees = [];
@@ -38,7 +41,7 @@
   const style = () => !combine && fond === 'liberty' ? 'https://tiles.openfreemap.org/styles/liberty' : `../styles/${estNuit() ? 'night' : 'day'}${fond === 'liberty' ? '' : fond}.json`;
   let styleCourant = style();
   document.body.classList.toggle('nuit', estNuit());
-  const map = new maplibregl.Map({ container: 'carte', style: styleCourant, center: [2.4, 46.6], zoom: 5, attributionControl: false,
+  const map = new maplibregl.Map({ container: 'carte', style: styleCourant, center: depart || [2.4, 46.6], zoom: depart ? 14 : 5, attributionControl: false,
     interactive: false, fadeDuration: 0, pixelRatio: Math.min(devicePixelRatio, combine ? 1.5 : 2), maxPitch: 60 });
   const couleurs = () => estNuit() ? { line: '#5f9dff', casing: '#1d2c40', alt: '#4d6f9e' } : { line: '#1f6fe5', casing: '#ffffff', alt: '#9cc0f0' };
 

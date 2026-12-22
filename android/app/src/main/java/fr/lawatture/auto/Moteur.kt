@@ -317,7 +317,7 @@ object Moteur {
         val s = soc; simulation?.arreter(); simulation = null
         guidage = null; etat = null; energie = null; socRef = s; sRef = 0.0; calcul = false; requete++; apercu = false
         if (!socVoiture) prefs.edit().putFloat("batterie", s.toFloat()).apply()
-        voix.taire(); Trajet.fin(); libererPosition(); dits.clear(); alerte = null; alerteV = null; prevenir { it.alerteTrafic(null, null); it.alerteVigil(null) }
+        voix.taire(); Trajet.fin(); ServiceGuidage.finGuidage(); libererPosition(); dits.clear(); alerte = null; alerteV = null; prevenir { it.alerteTrafic(null, null); it.alerteVigil(null) }
         traceChange(); prevenir { it.etatChange() }
     }
     fun basculerApercu() { apercu = !apercu; prevenir { it.carteChange(); it.etatChange() } }
