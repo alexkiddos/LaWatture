@@ -52,13 +52,18 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         val v = virtuel; val s = c.surface
         if (v != null && s != null && c.width > 0 && c.height > 0) {
             v.resize(c.width, c.height, c.dpi); v.setSurface(s)
-            toutEnvoyer()                       // rien si la page n'a pas fini de charger : onPageFinished s'en chargera
+            pause(false); toutEnvoyer()                       // rien si la page n'a pas fini de charger : onPageFinished s'en chargera
             return
         }
         fermer(); ouvrir()
     }
-    /** Surface reprise par l'hôte : l'écran virtuel et la page restent, débranchés, jusqu'au retour. */
-    override fun onSurfaceDestroyed(c: SurfaceContainer) { runCatching { virtuel?.setSurface(null) }; surface = null }
+    /** Surface reprise par l'hôte : l'écran virtuel et la page restent, débranchés et en pause, jusqu'au retour. */
+    override fun onSurfaceDestroyed(c: SurfaceContainer) { runCatching { virtuel?.setSurface(null) }; surface = null; pause(true) }
+    /** Autre appli à l'écran : la carte ne se dessine plus pour rien. Elle continue de recevoir les positions. */
+    private fun pause(oui: Boolean) {
+        if (!pret) return                       // page en cours de chargement : onPageFinished s'en chargera
+        js("LW.pause($oui)"); if (oui) page?.onPause() else page?.onResume()
+    }
     override fun onVisibleAreaChanged(r: Rect) { visible = Rect(r); zone() }
     override fun onScroll(dx: Float, dy: Float) { if (!combine) js("LW.glisser($dx,$dy)") }
     override fun onFling(vx: Float, vy: Float) {}
@@ -86,7 +91,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         setBackgroundColor(if (nuit) Color.rgb(41, 104, 104) else Color.rgb(215, 231, 196))
         isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
         webViewClient = object : Pages.Client(p.context) {
-            override fun onPageFinished(v: WebView, url: String) { if (v === page) { pret = true; toutEnvoyer() } }
+            override fun onPageFinished(v: WebView, url: String) { if (v === page) { pret = true; toutEnvoyer(); if (surface == null) pause(true) } }
             // carte fermée par le système (mémoire) : on la rouvre, le guidage n'a pas été interrompu
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { if (v === page) v.post { fermer(); ouvrir() }; return true }
         }

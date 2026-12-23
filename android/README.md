@@ -101,6 +101,16 @@ En guidage, anneau orange autour du compteur de vitesse (qui se vide jusqu'à la
 vigilance** (Affichées / Masquées), sinon le réglage du téléphone. Logique dans `coeur/Vigilance.kt`, testée par
 `VigilanceTest`.
 
+## Batterie du téléphone
+
+- Position : une par seconde en guidage, toutes les 5 s sinon.
+- Guidage laissé sans « Fin » (`coeur/Veille.kt`, testé par `VeilleTest`) : terminé 2 min après l'arrivée finale ; suspendu
+  5 min après le débranchement (GPS et service coupés, trajet gardé en mémoire). La voiture rebranchée dans les 4 h, il
+  reprend là où elle est, si Android n'a pas fermé l'application entre-temps.
+- Notification du guidage : bouton « Arrêter ».
+- Autre appli à l'écran de la voiture : la carte cachée ne s'anime plus (`EcranCarte.pause`, `LW.pause`) ; guidage et voix
+  continuent.
+
 ## Installer
 
 1. **Compiler** : pousser ce dossier sur GitHub ; l'action *Android* produit `LaWatture-essai-apk`.
@@ -137,6 +147,7 @@ vigilance** (Affichées / Masquées), sinon le réglage du téléphone. Logique 
 | `coeur/Trace.kt`, `Guidage.kt` | portage de `js/guidage.js` : projection, consignes, annonces |
 | `coeur/Energie.kt`, `Bornes.kt`, `Api.kt`, `Reglages.kt` | batterie, bornes, serveurs, réglages `ve:*` |
 | `Moteur.kt` | guidage en cours, partagé par les deux écrans |
+| `coeur/Veille.kt` | fin ou suspension d'un guidage laissé sans « Fin » |
 | `Trajet.kt` | manœuvres envoyées à l'ordinateur de bord |
 | `voiture/Sessions.kt`, `Ecrans.kt` | écrans central et combiné |
 | `voiture/EcranCarte.kt`, `assets/auto/carte.*` | carte dessinée avec les styles et MapLibre du site |

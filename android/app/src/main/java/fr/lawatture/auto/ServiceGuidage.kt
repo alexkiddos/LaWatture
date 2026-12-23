@@ -28,6 +28,8 @@ class ServiceGuidage : Service() {
     override fun onBind(i: Intent?): IBinder? = null
     override fun onCreate() { super.onCreate(); Moteur.init(this); canal(this) }
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
+        // bouton « Arrêter » de la notification : le service reste si la voiture est encore branchée
+        if (i?.action == ARRETER) { Moteur.arreter(); if (!enCours) stopSelf(); return START_NOT_STICKY }
         try {
             ServiceCompat.startForeground(this, ID, notification(this, Moteur.etat.takeIf { Moteur.guidage != null }), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
             enCours = true
@@ -39,6 +41,7 @@ class ServiceGuidage : Service() {
     companion object {
         private const val ID = 1
         private const val CANAL = "guidage"
+        private const val ARRETER = "fr.lawatture.auto.ARRETER"
         private var enCours = false
         private var affichee = ""
         fun demarrer(c: Context) {
@@ -77,6 +80,7 @@ class ServiceGuidage : Service() {
                 .setContentIntent(ouvrir).setOngoing(true).setOnlyAlertOnce(true)
             if (e != null) b.setCategory(NotificationCompat.CATEGORY_NAVIGATION)         // catégorie « navigation » pendant le guidage seulement
             if (x != null && !e.arrive && e.perdu == null) b.setLargeIcon(Picto.bitmap(x, 128))
+            if (Moteur.guidage != null) b.addAction(0, c.getString(R.string.arreter), PendingIntent.getService(c, 1, Intent(c, ServiceGuidage::class.java).setAction(ARRETER), PendingIntent.FLAG_IMMUTABLE))
             // sur l'écran de la voiture pendant le guidage seulement : hors guidage, rien à y montrer
             if (e != null) b.extend(CarAppExtender.Builder().setImportance(NotificationManagerCompat.IMPORTANCE_LOW).build())
             return b.build()

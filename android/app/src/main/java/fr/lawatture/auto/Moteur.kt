@@ -218,14 +218,34 @@ object Moteur {
     private var demandes = 0
     fun autorise() = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     /** Chaque session qui s'ouvre demande la position, et la rend en se fermant. */
-    fun ouvrirPosition() { demandes++; ecouter() }
-    fun fermerPosition() { demandes = max(0, demandes - 1); libererPosition() }
+    fun ouvrirPosition() {
+        if (demandes == 0 && guidage != null && veille.perime(SystemClock.elapsedRealtime())) arreter()     // trajet d'il y a longtemps : pas repris
+        demandes++; suspendu = false; ecouter(); veiller()
+    }
+    fun fermerPosition() { demandes = max(0, demandes - 1); libererPosition(); veiller() }
+
+    // Guidage laissé sans « Fin » : terminé peu après l'arrivée, suspendu peu après le débranchement (voir Veille). Vérifié
+    // à chaque position et par une minuterie, le GPS pouvant se taire (parking couvert).
+    private val veille = Veille()
+    private var suspendu = false
+    private val veilleur = Runnable { veiller() }
+    private fun veiller() {
+        main.removeCallbacks(veilleur)
+        val g = guidage ?: return veille.oublier()
+        val t = SystemClock.elapsedRealtime()
+        when (veille.suite(t, g.arrive, demandes > 0)) {
+            Veille.Suite.TERMINER -> return arreter()
+            Veille.Suite.SUSPENDRE -> if (!suspendu) { suspendu = true; simulation?.arreter(); simulation = null; voix.taire(); libererPosition() }
+            Veille.Suite.CONTINUER -> {}
+        }
+        veille.attente(t)?.let { main.postDelayed(veilleur, it) }
+    }
     @SuppressLint("MissingPermission")
     fun ecouter() {
-        if (ecoute != null || demandes == 0 && guidage == null || !autorise()) return
+        if (ecoute != null || demandes == 0 && (guidage == null || suspendu) || !autorise()) return
         ServiceGuidage.demarrer(ctx)
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return
-        val source = if (Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
+        val source = source(lm)
         val l = object : LocationListener {
             override fun onLocationChanged(l: Location) { if (simulation == null) recevoir(Position(l.longitude, l.latitude, if (l.hasAccuracy()) l.accuracy.toDouble() else 10.0,
                 if (l.hasSpeed()) l.speed.toDouble() else null, if (l.hasBearing()) l.bearing.toDouble() else null, l.time)) }
@@ -234,15 +254,29 @@ object Moteur {
             @Deprecated("Appelé seulement avant Android 10") override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
         }
         ecoute = l
-        runCatching {
-            // haute précision demandée explicitement : le fournisseur fusionné se contente sinon d'une position approximative
-            if (Build.VERSION.SDK_INT >= 31) lm.requestLocationUpdates(source, LocationRequest.Builder(1000L).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), ContextCompat.getMainExecutor(ctx), l)
-            else lm.requestLocationUpdates(source, 1000L, 0f, l, Looper.getMainLooper())
-            lm.getLastKnownLocation(source)?.let(l::onLocationChanged) }.onFailure { ecoute = null }
+        runCatching { demander(lm, source, l); lm.getLastKnownLocation(source)?.let(l::onLocationChanged) }.onFailure { ecoute = null; cadence = 0L }
     }
+    /** Une position par seconde en guidage ; toutes les 5 s sinon, où elle ne sert qu'à situer la voiture sur la carte. */
+    private var cadence = 0L
+    @SuppressLint("MissingPermission")
+    private fun demander(lm: LocationManager, source: String, l: LocationListener) {
+        val ms = if (guidage != null) 1000L else 5000L
+        // haute précision demandée explicitement : le fournisseur fusionné se contente sinon d'une position approximative
+        if (Build.VERSION.SDK_INT >= 31) lm.requestLocationUpdates(source, LocationRequest.Builder(ms).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), ContextCompat.getMainExecutor(ctx), l)
+        else lm.requestLocationUpdates(source, ms, 0f, l, Looper.getMainLooper())
+        cadence = ms
+    }
+    /** Début ou fin du guidage : même écoute, autre cadence (une nouvelle demande du même écouteur remplace la précédente). */
+    private fun ajusterCadence() {
+        val l = ecoute ?: return ecouter()
+        if (cadence == (if (guidage != null) 1000L else 5000L)) return
+        val lm = ctx.getSystemService(LocationManager::class.java) ?: return
+        runCatching { demander(lm, source(lm), l) }
+    }
+    private fun source(lm: LocationManager) = if (Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
     private fun libererPosition() {
-        if (demandes > 0 || guidage != null) return
-        ecoute?.let { ctx.getSystemService(LocationManager::class.java)?.removeUpdates(it) }; ecoute = null
+        if (demandes > 0 || guidage != null && !suspendu) return
+        ecoute?.let { ctx.getSystemService(LocationManager::class.java)?.removeUpdates(it) }; ecoute = null; cadence = 0L
         ServiceGuidage.arreter(ctx)
     }
     private var recue = 0L
@@ -256,7 +290,7 @@ object Moteur {
         if (g != null && electrique && SystemClock.elapsedRealtime() - occupeeLe > 120_000) {
             occupeeLe = SystemClock.elapsedRealtime(); fond({ chargerBornes() }) { if (it.isSuccess) verifierOccupee() } }
         actualiserTrafic(); actualiserVigil()
-        if (g != null) { alerteTrafic(g); alerteVigil(g); prevenir { it.etatChange() } }
+        if (g != null) { alerteTrafic(g); alerteVigil(g); prevenir { it.etatChange() }; veiller() }
     }
 
     /* ------------------------------- Trajet ------------------------------- */
@@ -305,8 +339,8 @@ object Moteur {
         val s = soc
         val g = Guidage(traceDe(v), { t, a -> voix.dire(t, a) }, ::evenement)
         variantes = emptyList(); bornesAffichees = emptyList(); vue = 0
-        guidage = g; suivre(g, s); etat = g.demarrer()
-        ecouter(); Trajet.debut()
+        guidage = g; suivre(g, s); etat = g.demarrer(); veille.oublier(); suspendu = false
+        ajusterCadence(); Trajet.debut()
         traceChange(); prevenir { it.etatChange() }
         derniere?.let { if (simulation == null) etat = g.position(it) }
     }
@@ -321,7 +355,7 @@ object Moteur {
         val s = soc; simulation?.arreter(); simulation = null
         guidage = null; etat = null; energie = null; socRef = s; sRef = 0.0; calcul = false; requete++; vue = 0
         if (!socVoiture) prefs.edit().putFloat("batterie", s.toFloat()).apply()
-        voix.taire(); Trajet.fin(); ServiceGuidage.finGuidage(); libererPosition(); dits.clear(); alerte = null; alerteV = null; prevenir { it.alerteTrafic(null, null); it.alerteVigil(null) }
+        voix.taire(); Trajet.fin(); ServiceGuidage.finGuidage(); suspendu = false; veiller(); libererPosition(); if (ecoute != null) ajusterCadence(); dits.clear(); alerte = null; alerteV = null; prevenir { it.alerteTrafic(null, null); it.alerteVigil(null) }
         traceChange(); prevenir { it.etatChange() }
     }
     fun basculerApercu() {
