@@ -3925,8 +3925,9 @@
     if (!nav) return;
     const H = map.getContainer().clientHeight, bottom = sheetH() + 10;
     // panneau déplié : moins de marge en haut, pour que la voiture reste visible entre le bandeau et le panneau
-    // 3D : voiture basse (on voit loin devant) ; 2D nord en haut : un peu sous le milieu (la route peut partir dans tous les sens)
-    nav.padT3 = Math.round(Math.max(0, Math.min(H * .42, H - bottom - 110)));
+    // 3D : voiture basse (on voit loin devant, comme Google Maps et l'écran Android Auto) ; 2D nord en haut : un peu sous le
+    // milieu (la route peut partir dans tous les sens)
+    nav.padT3 = Math.round(Math.max(0, Math.min(H * .56, H - bottom - 110)));
     nav.padT2 = Math.round(Math.max(0, Math.min(H * .2, H - bottom - 110)));
     nav.padB = bottom; nav.padL = sheetL();          // paysage : la voiture au milieu de la carte libre, à droite du panneau
     map.setPadding(nav.view === 'follow' ? navFollowPad() : { top: 0, bottom: 0, left: 0, right: 0 });
@@ -3947,7 +3948,8 @@
     detTrail(D);                      // détour vert en cours, coupé de la même façon
     if (nav.view === 'follow' && nav.follow && !nav.hold) {
       const v = nav.S.v, st = nav.st;
-      let z = v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8;
+      // la vue ne recule vraiment qu'au-delà de 60 km/h (v en m/s), comme Google Maps ; mêmes niveaux qu'Android Auto
+      let z = v > 25 ? 15.2 : v > 16.5 ? 15.8 : v > 8 ? 16.5 : 16.8;
       if (st && !st.arrived && st.dist < 220) z = Math.max(z, 16.8);       // on se rapproche avant une manœuvre
       nav.zoom += (z - nav.zoom) * Math.min(1, dt * .8);
       // passage 3D ↔ 2D en douceur (≈ 0,5 s) : cap, inclinaison et place de la voiture
