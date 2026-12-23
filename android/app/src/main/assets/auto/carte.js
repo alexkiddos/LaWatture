@@ -223,7 +223,9 @@
     if (moi) { map.setPadding({ ...zc }); map.easeTo({ center: [moi.lon, moi.lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, duration: 500 }); }
   }
   const INTERVALLE = combine ? 1000 / 20 : 1000 / 30;     // deux cartes tournent ensemble : on ménage le téléphone
+  let enPause = false;                                    // autre appli à l'écran : plus d'animation (LW.pause)
   function boucle(t) {
+    if (enPause) return;
     image = requestAnimationFrame(boucle);
     if (!S || t - dernier < INTERVALLE - 4) return;
     const dt = Math.min(.1, (t - dernier) / 1000); dernier = t;
@@ -276,6 +278,7 @@
     fix(lon, lat, acc, speed, heading, t) {
       moi = { lon, lat };
       if (S) S.fix({ lon, lat, acc, speed, heading, t });
+      else if (enPause) return;                              // au retour, l'application renvoie la dernière position
       else { placerVoiture([lon, lat], heading); if (vue === 'suivi' && !variantes && !bornes.length) map.easeTo({ center: [lon, lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, padding: { ...zc }, duration: 900, easing: x => x }); }
     },
     vitesse(kmh, limite) {
@@ -308,6 +311,13 @@
     },
     fin() { S = null; trait = null; variantes = null; placerReperes([]); placerDurees(); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
     vue(v, d) { vue = v; libre = 0; if (d != null) finEtape = d; if (S && v !== 'suivi') recadrer(); },
+    // carte cachée : boucle d'animation arrêtée ; au retour, la flèche repart de la position actuelle, sans rattrapage
+    pause(oui) {
+      if (oui === enPause) return; enPause = oui; cancelAnimationFrame(image);
+      if (oui) return map.stop();
+      if (S) S.disp.s = S.sFix;
+      dernier = performance.now(); image = requestAnimationFrame(boucle);
+    },
     zoom(d) { if (S && vue === 'suivi') zoomPlus = Math.max(-3, Math.min(3, zoomPlus + d)); else { if (S) toucher(); else vue = 'libre'; map.easeTo({ zoom: map.getZoom() + d, duration: 250 }); } },
     glisser(dx, dy) { if (S) toucher(); else vue = 'libre'; const k = (devicePixelRatio || 1) * ECHELLE; map.panBy([dx / k, dy / k], { duration: 0 }); },
     echelle(x, y, f) { if (S) toucher(); else vue = 'libre'; const k = (devicePixelRatio || 1) * ECHELLE, z = map.getZoom() + Math.log2(Math.max(.2, f));

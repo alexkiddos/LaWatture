@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">LaWatture</string>
     <string name="canal_guidage">Guidage</string>
+    <string name="arreter">Arrêter</string>
 </resources>
