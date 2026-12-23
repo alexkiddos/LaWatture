@@ -65,7 +65,11 @@ limites des modèles d'Android Auto, qui placent eux-mêmes listes et bandeaux :
   (Revenir, Recalculer, Affichage, Fin hors du tracé) ; colonne de droite (4 boutons au plus) : déplacer, voix, vue
   (suivi → jusqu'à la prochaine étape → trajet complet, comme le site ; sans étape : suivi ↔ trajet complet), boussole (suivi 3D cap en haut ou 2D nord en haut, réglage partagé avec la
   boussole du site) ; en mode déplacement : déplacer, zoom +, zoom −, recentrer. Bulle de vitesse aux mêmes dimensions que
-  le site (cercle de 74 px, panneau de 40 px).
+  le site (cercle de 74 px, panneau de 40 px) ;
+- carte agrandie à une échelle d'au moins 1,3, sur l'écran central et le combiné (carte.js, `ECHELLE`) : les écrans de
+  voiture à 160 dpi (et le DHU) faisaient dessiner MapLibre à l'échelle 1, vue lointaine et noms minuscules. En suivi,
+  la vue ne recule vraiment qu'au-delà de 60 km/h ; la voiture est vers 83 % de la hauteur (78 % sur le combiné, avec
+  un léger recul en plus), comme Google Maps.
 
 ## Réglages dans la voiture
 
