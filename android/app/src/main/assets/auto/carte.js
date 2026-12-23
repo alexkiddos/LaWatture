@@ -30,6 +30,16 @@
   // position et mode nuit connus de l'application au chargement : pas de passage par la vue de la France ni par le jour
   const depart = (() => { const lon = parseFloat(Q.get('lon')), lat = parseFloat(Q.get('lat')); return isFinite(lon) && isFinite(lat) ? [lon, lat] : null; })();
   let nuit = combine || Q.get('nuit') === '1', fond = '', zone = { left: 0, top: 0, right: 0, bottom: 0 };
+  // Agrandissement de la carte de l'écran central. Beaucoup d'écrans de voiture (et le DHU) annoncent 160 dpi : MapLibre
+  // dessine alors à l'échelle 1, comme sur un ordinateur, et la vue paraît lointaine, noms de rues et tracé minuscules.
+  // La carte est donc dessinée dans un cadre plus petit puis agrandie (CSS), pour une échelle d'au moins 1,3 : noms,
+  // tracé, flèche et repères grossissent ensemble et la vue se rapproche d'autant, comme Google Maps sur la voiture.
+  // Le combiné garde l'échelle de l'écran. Les pastilles (vitesse, alerte) sont hors de la carte : non agrandies.
+  const ECHELLE = combine ? 1 : Math.max(1, 1.3 / (devicePixelRatio || 1));
+  document.documentElement.style.setProperty('--echelle', ECHELLE);
+  // zone libre en pixels de la carte (zone est en pixels CSS de l'écran) ; taille de la carte en pixels de la carte
+  let zc = { ...zone };
+  const largeur = () => innerWidth / ECHELLE, hauteur = () => innerHeight / ECHELLE;
   let trafic = [];                  // info trafic (écran central), envoyée par l'application
   let zonesVigil = null, vigilR = null, vigilL = [];  // zones de vigilance (vigilance.json), envoyées par l'application
   let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null, durees = [];
@@ -43,7 +53,7 @@
   let styleCourant = style();
   document.body.classList.toggle('nuit', estNuit());
   const map = new maplibregl.Map({ container: 'carte', style: styleCourant, center: depart || [2.4, 46.6], zoom: depart ? 14 : 5, attributionControl: false,
-    interactive: false, fadeDuration: 0, pixelRatio: Math.min(devicePixelRatio, combine ? 1.5 : 2), maxPitch: 60 });
+    interactive: false, fadeDuration: 0, pixelRatio: Math.min((devicePixelRatio || 1) * ECHELLE, combine ? 1.5 : 2), maxPitch: 60 });
   const couleurs = () => estNuit() ? { line: '#5f9dff', casing: '#1d2c40', alt: '#4d6f9e' } : { line: '#1f6fe5', casing: '#ffffff', alt: '#9cc0f0' };
 
   /* --- calques du tracé (mêmes largeurs et couleurs que le site) --- */
@@ -190,18 +200,19 @@
   }
 
   /* --- caméra --- */
-  // zone libre (hors bandeaux d'Android Auto) : la voiture y est placée aux 3/4 de la hauteur
+  // zone libre (hors bandeaux d'Android Auto) : la voiture y est placée vers 83 % de la hauteur sur l'écran central, pour
+  // voir loin devant comme Google Maps (aux 3/4 sur le combiné, plus petit)
   function marges() {
-    const H = innerHeight, h = Math.max(60, H - zone.top - zone.bottom);
-    return { left: zone.left, right: zone.right, bottom: zone.bottom, top: Math.min(H - zone.bottom - 50, zone.top + h * (combine ? .4 : .46)) };
+    const H = hauteur(), h = Math.max(60, H - zc.top - zc.bottom);
+    return { left: zc.left, right: zc.right, bottom: zc.bottom, top: Math.min(H - zc.bottom - 50, zc.top + h * (combine ? .4 : .66)) };
   }
   function cadrer(points, duree = 500) {
     if (points.length < 1) return;
     const b = points.reduce((a, p) => a.extend(p), new maplibregl.LngLatBounds(points[0], points[0]));
-    const m = { left: zone.left + 36, right: zone.right + 36, top: zone.top + 48, bottom: zone.bottom + 28 };
+    const e = ECHELLE, m = { left: zc.left + 36 / e, right: zc.right + 36 / e, top: zc.top + 48 / e, bottom: zc.bottom + 28 / e };   // marges : mêmes pixels d'écran qu'avant l'agrandissement
     // écran très bas : les marges ne doivent pas dépasser la place disponible
-    if (m.left + m.right > innerWidth - 60) m.left = m.right = 20;
-    if (m.top + m.bottom > innerHeight - 60) m.top = m.bottom = 12;
+    if (m.left + m.right > largeur() - 60) m.left = m.right = 20;
+    if (m.top + m.bottom > hauteur() - 60) m.top = m.bottom = 12;
     map.setPadding({ left: 0, right: 0, top: 0, bottom: 0 });
     map.fitBounds(b, { padding: m, bearing: 0, pitch: 0, duration: duree, maxZoom: 16 });
   }
@@ -209,7 +220,7 @@
     if (S) { if (vue === 'trajet') cadrer(S.R.c.slice(GD.segAt(S.R, S.sFix))); else if (vue === 'etape') cadrer(S.R.c.slice(GD.segAt(S.R, S.sFix), GD.segAt(S.R, finEtape) + 2)); else if (vue === 'suivi') map.setPadding(marges()); return; }
     if (variantes) return cadrer(variantes.flatMap(v => v.c));
     if (bornes.length) return cadrer([...bornes.map(b => [b.lon, b.lat]), ...(moi ? [[moi.lon, moi.lat]] : [])]);
-    if (moi) { map.setPadding({ ...zone }); map.easeTo({ center: [moi.lon, moi.lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, duration: 500 }); }
+    if (moi) { map.setPadding({ ...zc }); map.easeTo({ center: [moi.lon, moi.lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, duration: 500 }); }
   }
   const INTERVALLE = combine ? 1000 / 20 : 1000 / 30;     // deux cartes tournent ensemble : on ménage le téléphone
   function boucle(t) {
@@ -222,7 +233,8 @@
     if (libre && t > libre) { libre = 0; vue = 'suivi'; }
     if (vue !== 'suivi') return;
     const v = S.v, x = S.R.ins[S.mi], pres = x && x.d - S.sFix < 220 && !S.arrived;
-    let z = v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8;
+    // écran central : la vue ne recule vraiment qu'au-delà de 60 km/h (v en m/s), comme Google Maps ; combiné inchangé
+    let z = combine ? (v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8) : v > 25 ? 15.2 : v > 16.5 ? 15.8 : v > 8 ? 16.5 : 16.8;
     if (pres) z = Math.max(z, 16.8);
     if (combine) z -= .4;                                  // écran plus petit : un peu plus de recul
     zoomSuivi += (z - zoomSuivi) * Math.min(1, dt * .8);
@@ -233,11 +245,11 @@
     // (bon seulement si l'on roule vers le nord) : la caméra vise un point devant elle, au quart de la zone libre, dans le
     // sens de la marche (cap lissé de la caméra). La voiture glisse ainsi vers le bord opposé : en roulant vers le sud
     // elle est en haut et l'on voit la route en dessous.
-    const W = innerWidth - zone.left - zone.right, Hz = innerHeight - zone.top - zone.bottom;
+    const W = largeur() - zc.left - zc.right, Hz = hauteur() - zc.top - zc.bottom;
     const lat = D.ll[1] * Math.PI / 180, a = D.cam * Math.PI / 180;
     const m = .25 * Math.min(W, Hz) * 40075016.686 * Math.cos(lat) / (512 * 2 ** zoom);   // pixels → mètres à ce zoom
     const centre = [D.ll[0] + m * Math.sin(a) / (111320 * Math.cos(lat)), D.ll[1] + m * Math.cos(a) / 110540];
-    map.jumpTo({ center: centre, bearing: 0, pitch: 0, zoom, padding: { ...zone } });
+    map.jumpTo({ center: centre, bearing: 0, pitch: 0, zoom, padding: { ...zc } });
   }
   const toucher = () => { vue = 'libre'; libre = performance.now() + 10000; };
 
@@ -247,6 +259,7 @@
     theme(n, f = '') { nuit = !!n; fond = f; document.body.classList.toggle('nuit', estNuit()); const u = style(); if (u !== styleCourant) { styleCourant = u; pret = false; map.setStyle(u, { diff: false }); } },
     zone(l, h, d, b) {                                     // marges en pixels de l'écran
       const k = devicePixelRatio || 1; zone = { left: l / k, top: h / k, right: d / k, bottom: b / k };
+      const e = k * ECHELLE; zc = { left: l / e, top: h / e, right: d / e, bottom: b / e };
       const v = $('#vitesse'); v.style.left = zone.left + 12 + 'px'; v.style.bottom = zone.bottom + 12 + 'px';   // cercle de 74 px, même centre qu'à 66 px
       const a = $('#alerte'); a.style.left = zone.left + 16 + 'px'; a.style.top = zone.top + 16 + 'px';
       recadrer();
@@ -263,7 +276,7 @@
     fix(lon, lat, acc, speed, heading, t) {
       moi = { lon, lat };
       if (S) S.fix({ lon, lat, acc, speed, heading, t });
-      else { placerVoiture([lon, lat], heading); if (vue === 'suivi' && !variantes && !bornes.length) map.easeTo({ center: [lon, lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, padding: { ...zone }, duration: 900, easing: x => x }); }
+      else { placerVoiture([lon, lat], heading); if (vue === 'suivi' && !variantes && !bornes.length) map.easeTo({ center: [lon, lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, padding: { ...zc }, duration: 900, easing: x => x }); }
     },
     vitesse(kmh, limite) {
       const v = $('#vitesse'); v.classList.toggle('on', !combine && kmh >= 0); if (combine || kmh < 0) return;
@@ -296,12 +309,12 @@
     fin() { S = null; trait = null; variantes = null; placerReperes([]); placerDurees(); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
     vue(v, d) { vue = v; libre = 0; if (d != null) finEtape = d; if (S && v !== 'suivi') recadrer(); },
     zoom(d) { if (S && vue === 'suivi') zoomPlus = Math.max(-3, Math.min(3, zoomPlus + d)); else { if (S) toucher(); else vue = 'libre'; map.easeTo({ zoom: map.getZoom() + d, duration: 250 }); } },
-    glisser(dx, dy) { if (S) toucher(); else vue = 'libre'; const k = devicePixelRatio || 1; map.panBy([dx / k, dy / k], { duration: 0 }); },
-    echelle(x, y, f) { if (S) toucher(); else vue = 'libre'; const k = devicePixelRatio || 1, z = map.getZoom() + Math.log2(Math.max(.2, f));
+    glisser(dx, dy) { if (S) toucher(); else vue = 'libre'; const k = (devicePixelRatio || 1) * ECHELLE; map.panBy([dx / k, dy / k], { duration: 0 }); },
+    echelle(x, y, f) { if (S) toucher(); else vue = 'libre'; const k = (devicePixelRatio || 1) * ECHELLE, z = map.getZoom() + Math.log2(Math.max(.2, f));
       map.easeTo({ zoom: z, ...(x >= 0 && y >= 0 ? { around: map.unproject([x / k, y / k]) } : {}), duration: 0 }); },
     orient(o) { orient = o === '2d' ? '2d' : '3d'; },
     recentrer() { vue = 'suivi'; libre = 0; zoomPlus = 0; recadrer(); },
-    etat: () => ({ role: ROLE, vue, zone, pret, s: S ? S.sFix : null, semis: semis.length, trafic: trafic.length, vigil: vigilL.length, alerteVigil: $('#vigil').classList.contains('on') ? $('#vigil').textContent : null, alerte: $('#alerte').classList.contains('on') ? $('#alerte').textContent : null, style: styleCourant, i: S ? S.mi : null, zoom: map.getZoom(), centre: map.getCenter().toArray(), nuit: estNuit() }),
+    etat: () => ({ role: ROLE, vue, zone, echelle: ECHELLE, pret, s: S ? S.sFix : null, semis: semis.length, trafic: trafic.length, vigil: vigilL.length, alerteVigil: $('#vigil').classList.contains('on') ? $('#vigil').textContent : null, alerte: $('#alerte').classList.contains('on') ? $('#alerte').textContent : null, style: styleCourant, i: S ? S.mi : null, zoom: map.getZoom(), centre: map.getCenter().toArray(), nuit: estNuit() }),
   };
   addEventListener('resize', () => { map.resize(); recadrer(); });
   image = requestAnimationFrame(boucle);

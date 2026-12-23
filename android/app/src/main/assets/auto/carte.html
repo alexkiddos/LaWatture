@@ -8,6 +8,8 @@
 <style>
   @font-face { font-family: Inter; src: url(../assets/fonts/inter-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; }
   html, body, #carte { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #d7e7c4; }
+  /* carte agrandie d'un facteur --echelle (carte.js) : dessinée dans un cadre plus petit, puis mise à la taille de l'écran */
+  #carte { width: calc(100% / var(--echelle, 1)); height: calc(100% / var(--echelle, 1)); transform: scale(var(--echelle, 1)); transform-origin: 0 0; }
   body.nuit, body.nuit #carte { background: #296868; }
   .voiture { width: 46px; height: 46px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .35)); }
   body.combine .voiture { width: 40px; height: 40px; }
