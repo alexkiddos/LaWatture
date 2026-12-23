@@ -30,12 +30,12 @@
   // position et mode nuit connus de l'application au chargement : pas de passage par la vue de la France ni par le jour
   const depart = (() => { const lon = parseFloat(Q.get('lon')), lat = parseFloat(Q.get('lat')); return isFinite(lon) && isFinite(lat) ? [lon, lat] : null; })();
   let nuit = combine || Q.get('nuit') === '1', fond = '', zone = { left: 0, top: 0, right: 0, bottom: 0 };
-  // Agrandissement de la carte de l'écran central. Beaucoup d'écrans de voiture (et le DHU) annoncent 160 dpi : MapLibre
+  // Agrandissement de la carte (écran central et combiné). Beaucoup d'écrans de voiture (et le DHU) annoncent 160 dpi : MapLibre
   // dessine alors à l'échelle 1, comme sur un ordinateur, et la vue paraît lointaine, noms de rues et tracé minuscules.
   // La carte est donc dessinée dans un cadre plus petit puis agrandie (CSS), pour une échelle d'au moins 1,3 : noms,
   // tracé, flèche et repères grossissent ensemble et la vue se rapproche d'autant, comme Google Maps sur la voiture.
-  // Le combiné garde l'échelle de l'écran. Les pastilles (vitesse, alerte) sont hors de la carte : non agrandies.
-  const ECHELLE = combine ? 1 : Math.max(1, 1.3 / (devicePixelRatio || 1));
+  // Les pastilles (vitesse, alerte) sont hors de la carte : non agrandies.
+  const ECHELLE = Math.max(1, 1.3 / (devicePixelRatio || 1));
   document.documentElement.style.setProperty('--echelle', ECHELLE);
   // zone libre en pixels de la carte (zone est en pixels CSS de l'écran) ; taille de la carte en pixels de la carte
   let zc = { ...zone };
@@ -201,10 +201,10 @@
 
   /* --- caméra --- */
   // zone libre (hors bandeaux d'Android Auto) : la voiture y est placée vers 83 % de la hauteur sur l'écran central, pour
-  // voir loin devant comme Google Maps (aux 3/4 sur le combiné, plus petit)
+  // voir loin devant comme Google Maps (vers 78 % sur le combiné, plus petit, entre bandeau et pastille d'arrivée)
   function marges() {
     const H = hauteur(), h = Math.max(60, H - zc.top - zc.bottom);
-    return { left: zc.left, right: zc.right, bottom: zc.bottom, top: Math.min(H - zc.bottom - 50, zc.top + h * (combine ? .4 : .66)) };
+    return { left: zc.left, right: zc.right, bottom: zc.bottom, top: Math.min(H - zc.bottom - 50, zc.top + h * (combine ? .56 : .66)) };
   }
   function cadrer(points, duree = 500) {
     if (points.length < 1) return;
@@ -233,10 +233,10 @@
     if (libre && t > libre) { libre = 0; vue = 'suivi'; }
     if (vue !== 'suivi') return;
     const v = S.v, x = S.R.ins[S.mi], pres = x && x.d - S.sFix < 220 && !S.arrived;
-    // écran central : la vue ne recule vraiment qu'au-delà de 60 km/h (v en m/s), comme Google Maps ; combiné inchangé
-    let z = combine ? (v > 25 ? 14.6 : v > 15 ? 15.5 : v > 8 ? 16.3 : 16.8) : v > 25 ? 15.2 : v > 16.5 ? 15.8 : v > 8 ? 16.5 : 16.8;
+    // la vue ne recule vraiment qu'au-delà de 60 km/h (v en m/s), comme Google Maps
+    let z = v > 25 ? 15.2 : v > 16.5 ? 15.8 : v > 8 ? 16.5 : 16.8;
     if (pres) z = Math.max(z, 16.8);
-    if (combine) z -= .4;                                  // écran plus petit : un peu plus de recul
+    if (combine) z -= .2;                                  // écran plus petit : à peine plus de recul
     zoomSuivi += (z - zoomSuivi) * Math.min(1, dt * .8);
     const d3 = orient !== '2d';                          // 2D : nord en haut, à plat, un peu plus de recul (comme le site)
     const zoom = zoomSuivi + zoomPlus - (d3 ? 0 : .3);
