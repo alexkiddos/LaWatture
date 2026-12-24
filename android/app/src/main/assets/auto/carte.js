@@ -53,12 +53,15 @@
   let styleCourant = style();
   document.body.classList.toggle('nuit', estNuit());
   const map = new maplibregl.Map({ container: 'carte', style: styleCourant, center: depart || [2.4, 46.6], zoom: depart ? 14 : 5, attributionControl: false,
-    interactive: false, fadeDuration: 0, pixelRatio: Math.min((devicePixelRatio || 1) * ECHELLE, combine ? 1.5 : 2), maxPitch: 60 });
+    interactive: false, fadeDuration: 0, pixelRatio: Math.min((devicePixelRatio || 1) * ECHELLE, combine ? 1 : 2), maxPitch: 60 });
   const couleurs = () => estNuit() ? { line: '#5f9dff', casing: '#1d2c40', alt: '#4d6f9e' } : { line: '#1f6fe5', casing: '#ffffff', alt: '#9cc0f0' };
 
   /* --- calques du tracé (mêmes largeurs et couleurs que le site) --- */
   map.on('style.load', () => {
     pret = true;
+    // Sans transitions de style. Chaque mise à jour de la progression (line-gradient) lançait un fondu de 300 ms, et la
+    // suivante arrivait avant la fin : MapLibre se croyait toujours en animation et redessinait la carte à fond (55 images/s).
+    if (map.style && map.style.stylesheet) map.style.stylesheet.transition = { duration: 0, delay: 0 };
     // tracé sous les noms et numéros de routes, qui restent lisibles au volant
     const noms = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
     const C = couleurs(), w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 13, b];
@@ -191,7 +194,7 @@
       T.cur = k; T.s = -1;
     }
     const mpp = 156543.03 * Math.cos(R.c[0][1] * Math.PI / 180) / 2 ** map.getZoom();
-    if (T.s >= 0 && Math.abs(T.max - T.s) < Math.max(.5, 1.5 * mpp)) return;
+    if (T.s >= 0 && Math.abs(T.max - T.s) < Math.max(.5, 3 * mpp)) return;   // 3 px, sous la flèche de la voiture
     T.s = T.max;
     const P = GD.pointAt(R, T.max), i = Math.min(P.i, R.n - 2), L = R.cum[i + 1] - R.cum[i], t = L ? (T.max - R.cum[i]) / L : 0, b = T.blocs[k];
     const m = T.merc[i] + (T.merc[i + 1] - T.merc[i]) * t, m0 = T.merc[b.a], m1 = T.merc[b.b], f = m1 > m0 ? Math.max(0, Math.min(1, (m - m0) / (m1 - m0))) : 0, C = couleurs();
@@ -222,15 +225,40 @@
     if (bornes.length) return cadrer([...bornes.map(b => [b.lon, b.lat]), ...(moi ? [[moi.lon, moi.lat]] : [])]);
     if (moi) { map.setPadding({ ...zc }); map.easeTo({ center: [moi.lon, moi.lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, duration: 500 }); }
   }
-  const INTERVALLE = combine ? 1000 / 20 : 1000 / 30;     // deux cartes tournent ensemble : on ménage le téléphone
+  // Cadence (le téléphone dessine la carte pour la voiture, souvent deux à la fois avec le combiné, et chauffe) :
+  // en roulant, 24 images/s sur l'écran central et 15 au combiné ; à l'arrêt (moins de 1 m/s), la boucle ne regarde
+  // que 4 fois par seconde. Dans tous les cas, rien n'est redessiné si la flèche et la caméra n'ont pas bougé.
+  const CADENCE = combine ? 15 : 24;
+  // sans guidage, la boucle ne fait que vérifier deux fois par seconde si un guidage a commencé
+  const intervalle = () => (!S ? 500 : S.v > 1 ? 1000 / CADENCE : 250);
   let enPause = false;                                    // autre appli à l'écran : plus d'animation (LW.pause)
+  let cam = null, fleche = null;                          // dernière caméra et dernière flèche envoyées à MapLibre
+  const proche = (a, b, e) => Math.abs(a - b) < e;
+  const ecartCap = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+  // caméra inchangée à moins de 0,1 pixel près : pas de jumpTo, donc pas d'image
+  function viser(c) {
+    const k = JSON.stringify(c.padding || null);
+    if (cam && cam.k === k && proche(c.zoom, cam.zoom, .002) && ecartCap(c.bearing, cam.bearing) < .05 && proche(c.pitch, cam.pitch, .05)
+      && proche(c.center[0], cam.center[0], 1e-6) && proche(c.center[1], cam.center[1], 1e-6)) return;
+    cam = { ...c, k }; moiQuiBouge = true; map.jumpTo(c); moiQuiBouge = false;
+  }
+  // caméra déplacée ailleurs (aperçu, recentrage, doigt, redimensionnement) : la mémoire ne vaut plus
+  let moiQuiBouge = false;
+  map.on('move', () => { if (!moiQuiBouge) cam = null; });
+  addEventListener('resize', () => { cam = null; });
+  // La boucle dort entre deux images utiles (minuterie, puis image suivante de l'écran) au lieu d'être réveillée
+  // 60 fois par seconde pour rien.
+  let attente = 0;
+  function prochaine() { clearTimeout(attente); attente = setTimeout(() => { image = requestAnimationFrame(boucle); }, Math.max(0, intervalle() - 8)); }
   function boucle(t) {
     if (enPause) return;
-    image = requestAnimationFrame(boucle);
-    if (!S || t - dernier < INTERVALLE - 4) return;
-    const dt = Math.min(.1, (t - dernier) / 1000); dernier = t;
+    prochaine();
+    if (!S) { dernier = t; return; }
+    const dt = Math.min(.6, (t - dernier) / 1000); dernier = t;
     const D = S.display(dt);
-    placerVoiture(D.ll, D.brg);
+    if (!fleche || !proche(D.ll[0], fleche[0], 1e-6) || !proche(D.ll[1], fleche[1], 1e-6) || ecartCap(D.brg, fleche[2]) > .1) {
+      fleche = [D.ll[0], D.ll[1], D.brg]; placerVoiture(D.ll, D.brg);
+    }
     if (S.onRoute) effacer(D.s);
     if (libre && t > libre) { libre = 0; vue = 'suivi'; }
     if (vue !== 'suivi') return;
@@ -242,7 +270,7 @@
     zoomSuivi += (z - zoomSuivi) * Math.min(1, dt * .8);
     const d3 = orient !== '2d';                          // 2D : nord en haut, à plat, un peu plus de recul (comme le site)
     const zoom = zoomSuivi + zoomPlus - (d3 ? 0 : .3);
-    if (d3) { map.jumpTo({ center: D.ll, bearing: ((D.cam % 360) + 540) % 360 - 180, pitch: 52, zoom, padding: marges() }); return; }
+    if (d3) { viser({ center: D.ll, bearing: ((D.cam % 360) + 540) % 360 - 180, pitch: 52, zoom, padding: marges() }); return; }
     // 2D : le nord reste en haut, la route peut partir dans n'importe quel sens. La voiture n'est donc pas calée en bas
     // (bon seulement si l'on roule vers le nord) : la caméra vise un point devant elle, au quart de la zone libre, dans le
     // sens de la marche (cap lissé de la caméra). La voiture glisse ainsi vers le bord opposé : en roulant vers le sud
@@ -251,9 +279,19 @@
     const lat = D.ll[1] * Math.PI / 180, a = D.cam * Math.PI / 180;
     const m = .25 * Math.min(W, Hz) * 40075016.686 * Math.cos(lat) / (512 * 2 ** zoom);   // pixels → mètres à ce zoom
     const centre = [D.ll[0] + m * Math.sin(a) / (111320 * Math.cos(lat)), D.ll[1] + m * Math.cos(a) / 110540];
-    map.jumpTo({ center: centre, bearing: 0, pitch: 0, zoom, padding: { ...zc } });
+    viser({ center: centre, bearing: 0, pitch: 0, zoom, padding: { ...zc } });
   }
   const toucher = () => { vue = 'libre'; libre = performance.now() + 10000; };
+  // Hors guidage, la carte suit la voiture. Le GPS d'un téléphone immobile bouge de quelques centimètres à chaque
+  // position (toutes les 2 à 5 s) : chaque recentrage animé, c'était 0,9 s de dessin à pleine cadence pour rien.
+  // La caméra n'est donc déplacée que si la voiture est à plus de 2 pixels du centre, ou si zoom, cap ou marges changent.
+  function suivreRepos(lon, lat) {
+    const z = 14 + zoomPlus, c = map.getCenter(), p = map.getPadding(), cl = Math.cos(lat * Math.PI / 180);
+    const mpp = 156543.03 * cl / 2 ** z, ecart = Math.hypot((lon - c.lng) * 111320 * cl, (lat - c.lat) * 110540);
+    const memes = ['left', 'top', 'right', 'bottom'].every(k => Math.abs((p[k] || 0) - (zc[k] || 0)) < .5);
+    if (memes && Math.abs(map.getZoom() - z) < .01 && Math.abs(map.getBearing()) < .1 && map.getPitch() < .1 && ecart < 2 * mpp) return;
+    map.easeTo({ center: [lon, lat], zoom: z, bearing: 0, pitch: 0, padding: { ...zc }, duration: 900, easing: x => x });
+  }
 
   /* --- commandes de l'application --- */
   window.LW = {
@@ -279,7 +317,7 @@
       moi = { lon, lat };
       if (S) S.fix({ lon, lat, acc, speed, heading, t });
       else if (enPause) return;                              // au retour, l'application renvoie la dernière position
-      else { placerVoiture([lon, lat], heading); if (vue === 'suivi' && !variantes && !bornes.length) map.easeTo({ center: [lon, lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, padding: { ...zc }, duration: 900, easing: x => x }); }
+      else { placerVoiture([lon, lat], heading); if (vue === 'suivi' && !variantes && !bornes.length) suivreRepos(lon, lat); }
     },
     vitesse(kmh, limite) {
       const v = $('#vitesse'); v.classList.toggle('on', !combine && kmh >= 0); if (combine || kmh < 0) return;
@@ -313,7 +351,7 @@
     vue(v, d) { vue = v; libre = 0; if (d != null) finEtape = d; if (S && v !== 'suivi') recadrer(); },
     // carte cachée : boucle d'animation arrêtée ; au retour, la flèche repart de la position actuelle, sans rattrapage
     pause(oui) {
-      if (oui === enPause) return; enPause = oui; cancelAnimationFrame(image);
+      if (oui === enPause) return; enPause = oui; cancelAnimationFrame(image); clearTimeout(attente);
       if (oui) return map.stop();
       if (S) S.disp.s = S.sFix;
       dernier = performance.now(); image = requestAnimationFrame(boucle);
