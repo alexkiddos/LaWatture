@@ -26,6 +26,7 @@ object Fige {
         val det = (approche.details.keys + c.details.keys).associateWith { cle ->
             approche.details[cle].orEmpty() + c.details[cle].orEmpty().filter { it.b > k }.map { Detail(maxOf(it.a, k) - k + n0, it.b - k + n0, it.v) } }
         return Chemin(approche.coords + c.coords.drop(k + 1), approche.distance + cum.last() - cum[k], approche.temps + suite.sumOf { it.temps },
-            avant + suite, listOf(depart) + c.accroches.drop(1), det)
+            avant + suite, listOf(depart) + c.accroches.drop(1), det,
+            if (approche.alt != null && c.alt != null) approche.alt + c.alt.drop(k + 1) else null)
     }
 }

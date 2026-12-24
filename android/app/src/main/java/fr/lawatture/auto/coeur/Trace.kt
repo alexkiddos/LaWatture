@@ -18,11 +18,15 @@ data class Arret(
     val final: Boolean = false, val ci: Int = -1, val d: Double = 0.0, val t: Double = 0.0,
 )
 
-/** Réponse GraphHopper, déjà lue (voir Api.kt). Temps en millisecondes, distances en mètres. */
+/**
+ * Réponse GraphHopper, déjà lue (voir Api.kt). Temps en millisecondes, distances en mètres.
+ * [alt] : altitude de chaque point de [coords] (m), si le serveur l'a donnée (elevation: true) ; sinon null.
+ */
 class Chemin(
     val coords: List<LL>, val distance: Double, val temps: Double,
     val consignes: List<ConsigneBrute>, val accroches: List<LL>,
     val details: Map<String, List<Detail>>,
+    val alt: List<Double>? = null,
 )
 data class ConsigneBrute(val sign: Int, val rue: String, val ref: String, val sortie: Int, val a: Int, val b: Int, val distance: Double, val temps: Double)
 data class Detail(val a: Int, val b: Int, val v: String)

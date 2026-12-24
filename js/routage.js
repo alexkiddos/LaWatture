@@ -41,7 +41,7 @@
   function charge(points, o, profile) {
     return {
       points: points.map((x) => [x.lng, x.lat]), profile, points_encoded: false,
-      details: o.limite > 0 ? [...DETAILS, 'time'] : DETAILS, instructions: true, locale: 'fr', elevation: false,
+      details: o.limite > 0 ? [...DETAILS, 'time'] : DETAILS, instructions: true, locale: 'fr', elevation: true,
     };
   }
   async function post(payload) {
