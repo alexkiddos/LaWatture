@@ -21,6 +21,11 @@ class RoutageTest {
         assertSame(c, Lecture.plafonner(c, 0))
     }
 
+    @Test fun profilDuServeur() {
+        assertEquals(listOf("car", "car", "car_110", "car_110"), listOf(0, 120, 110, 90).map { Lecture.profil(OptionsTrajet(vmax = it)) })
+        assertEquals("car_sans_peage", Lecture.profil(OptionsTrajet(setOf("tolls"), 110)))
+    }
+
     @Test fun departContresens() {
         val sud = Chemin(listOf(nord(0.0), nord(-500.0)), 500.0, 30000.0, emptyList(), emptyList(), emptyMap())
         assertTrue(Lecture.aContresens(sud, 0.0)); assertTrue(Lecture.aContresens(sud, 350.0))

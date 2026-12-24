@@ -2,7 +2,7 @@
    routage.js — recherche d'adresses (Photon, BAN de la Géoplateforme IGN en repli) et calcul
    d'itinéraires GraphHopper (api.lawatture.fr), toujours en mode rapide (contraction hierarchies) :
    aucun réglage n'est envoyé avec la requête, seulement le nom d'un profil préparé sur le serveur,
-   « car » ou « car_sans_peage ». Jamais de custom_model, ch.disable, headings ni pass_through :
+   « car », « car_110 » ou « car_sans_peage ». Jamais de custom_model, ch.disable, headings ni pass_through :
    ils sortent du mode rapide (plusieurs secondes de calcul au lieu de quelques dizaines de ms).
    Issu de LaWatture_beta/js/routage.js ; LaWatture est autonome : ce fichier évolue ici seul.
    ========================================================================== */
@@ -35,9 +35,12 @@
 
   // points : [{lat, lng}] ; options : { eviterPeages, limite (km/h, 0 = aucune) }
   const DETAILS = ['street_ref', 'toll', 'max_speed', 'roundabout'];
-  function charge(points, o) {
+  // Profil du serveur. À 110 km/h ou moins, la route est choisie pour cette vitesse (une 2×2 voies peut battre l'autoroute).
+  // Pas de profil « 110 sans péage » : sans autoroute à péage, la limite change rarement la route.
+  const profil = (o) => o.eviterPeages ? 'car_sans_peage' : o.limite > 0 && o.limite <= 110 ? 'car_110' : 'car';
+  function charge(points, o, profile) {
     return {
-      points: points.map((x) => [x.lng, x.lat]), profile: o.eviterPeages ? 'car_sans_peage' : 'car', points_encoded: false,
+      points: points.map((x) => [x.lng, x.lat]), profile, points_encoded: false,
       details: o.limite > 0 ? [...DETAILS, 'time'] : DETAILS, instructions: true, locale: 'fr', elevation: false,
     };
   }
@@ -52,8 +55,8 @@
     const k = Math.PI / 180, s = Math.sin((b[1] - a[1]) * k / 2) ** 2 + Math.cos(a[1] * k) * Math.cos(b[1] * k) * Math.sin((b[0] - a[0]) * k / 2) ** 2;
     return 12742e3 * Math.asin(Math.sqrt(s));
   };
-  // Vitesse maximale : la route ne change pas, seules les durées sont allongées là où le serveur prévoit plus vite
-  // (détail « time » : durée de chaque portion). Corrige la durée totale et celle de chaque consigne.
+  // Vitesse maximale : durées allongées là où le profil prévoit plus vite (120, 100 et 90 km/h, ou trajet sans péage),
+  // d'après le détail « time » (durée de chaque portion). Corrige la durée totale et celle de chaque consigne.
   // Même calcul dans l'appli Android : Lecture.plafonner (Api.kt).
   function plafonner(path, limite) {
     const T = path.details && path.details.time;
@@ -75,11 +78,13 @@
   }
   // autres : plusieurs itinéraires (2 points seulement). Le premier est le plus rapide, les suivants passent par d'autres
   // couloirs : jusqu'à 60 % plus longs en temps, au plus 75 % de route commune avec le premier.
-  async function chemins(points, o = {}, autres = false) {
-    const p = charge(points, o);
+  async function chemins(points, o = {}, autres = false, profile = profil(o)) {
+    const p = charge(points, o, profile);
     let { ok, data } = await post(autres ? { ...p, algorithm: 'alternative_route', 'alternative_route.max_paths': 3,
       'alternative_route.max_weight_factor': 1.6, 'alternative_route.max_share_factor': 0.75 } : p);
     if (!ok && autres) ({ ok, data } = await post(p));
+    // « car_110 » absent du serveur : profil « car », durées corrigées
+    if (!ok && profile === 'car_110' && /does not exist/i.test(data.message)) return chemins(points, o, autres, 'car');
     if (!ok || !data.paths || !data.paths.length) throw new Error((data && data.message) || "Impossible de calculer l'itinéraire.");
     return data.paths.map((x) => plafonner(x, o.limite));
   }

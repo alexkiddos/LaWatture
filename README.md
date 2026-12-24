@@ -232,7 +232,7 @@ désormais ici seul ; le détail `max_speed` — limitations de vitesse pour le 
 
 **Toujours en mode rapide** (contraction hierarchies) : l'appli n'envoie aucun réglage, seulement un nom de profil. Pas de
 `custom_model`, `ch.disable`, `headings` ni `pass_through`, qui obligent le serveur à explorer tout le réseau (Paris → Marseille :
-7,1 s au lieu de 41 ms, mesuré le 24/12/2026). Le serveur doit donc avoir **deux profils préparés** (`config.yml`) :
+7,1 s au lieu de 41 ms, mesuré le 24/12/2026). Le serveur doit donc avoir **trois profils préparés** (`config.yml`) :
 
 ```yaml
 profiles:
@@ -240,23 +240,30 @@ profiles:
     custom_model_files: [car.json]
   - name: car_sans_peage
     custom_model_files: [car.json, sans_peage.json]
+  - name: car_110
+    custom_model_files: [car.json, v110.json]
 profiles_ch:
   - profile: car
   - profile: car_sans_peage
+  - profile: car_110
 custom_models.directory: custom_models
 ```
 
-`custom_models/sans_peage.json` : `{ "priority": [{ "if": "toll == ALL", "multiply_by": "0.02" }] }`
+- `custom_models/sans_peage.json` : `{ "priority": [{ "if": "toll == ALL", "multiply_by": "0.02" }] }`
+- `custom_models/v110.json` : `{ "speed": [{ "if": "true", "limit_to": "110" }] }`
+
+Ajouter ou modifier un profil oblige à reconstruire le graph (sinon le serveur refuse de démarrer : « Profiles do not match »).
 
 - **Éviter les péages** : profil `car_sans_peage`. S'il manque sur le serveur, la variante « sans péage » disparaît et
   l'option affiche un message.
-- **Vitesse maximale** : l'itinéraire ne change pas ; l'appli allonge les durées là où le serveur prévoit plus vite
-  (détail `time`, `plafonner` dans `js/routage.js`).
+- **Vitesse maximale** : profil `car_110` pour 110, 100 et 90 km/h, `car` pour 120 (`car_sans_peage` si les péages sont
+  évités). L'appli allonge les durées là où le profil prévoit plus vite (détail `time`, `plafonner` dans
+  `js/routage.js`). S'il manque sur le serveur, `car` le remplace, durées corrigées.
 - **Cap de la voiture** (recalcul en guidage) : si le tracé part à l'opposé, nouvel essai depuis un point décalé de 15 puis
   30 m vers la droite (chaussée d'en face d'une 2×2 voies) ; `route` dans `js/guidage.js`.
 - L'appli Android fait les mêmes calculs (`coeur/Api.kt`).
 
-Le **tracé estimé** ignore « Éviter les péages », qui ne sert qu'au calcul complet de « Planifier ».
+Le **tracé estimé** ignore les options (péages, vitesse maximale), qui ne servent qu'au calcul complet de « Planifier ».
 
 - **Fiche « Destinations »** (façon ABRP) : ouverte par un résultat de recherche, Domicile / Travail
   ou les boutons Itinéraire. Départ : ma position si elle est en France, sinon le domicile.
@@ -382,7 +389,7 @@ L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) es
   valeurs interpolées entre froid et doux ; puis Wh/km(v) = A + B·v², courbe qui passe par la valeur ville à 35 km/h
   et la valeur autoroute à 110 km/h (sous 35 km/h : valeur ville ; au-delà de 110 : la part aérodynamique continue de
   croître). Vitesse de chaque tronçon = durées GraphHopper, plafonnées par la **vitesse maximale** des options
-  (Libre / 120 / 110 / 100 / 90, `ve:plan.vmax`, les heures en tiennent compte, pas l'itinéraire).
+  (Libre / 120 / 110 / 100 / 90, `ve:plan.vmax`, les heures en tiennent compte, et l'itinéraire à 110 km/h ou moins).
   Sans durée : valeur mixte ; détours vers les bornes comptés à 50 km/h. Mêmes calculs pour les recharges proposées, la liste
   des bornes et le guidage (batterie actuelle = dernier niveau réglé − conso des tronçons parcourus).
 - **« Ajouter les recharges »** (fin du choix de l'itinéraire, dans l'alerte batterie du trajet calculé) : une fois, sur la

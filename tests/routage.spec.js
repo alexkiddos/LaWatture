@@ -26,10 +26,27 @@ const PTS = [{ lat: 48, lng: 2 }, { lat: 49, lng: 2 }];
 
 test('variantes : deux requêtes en mode rapide, avec ou sans vitesse maximale', async ({ page }) => {
   const recues = await ouvrir(page, (q) => q.algorithm ? [chemin([A, nord(900)]), chemin([A, nord(950)])] : [chemin([A, nord(990)])]);
-  const ids = await page.evaluate((p) => window.LW2.routage.variantes(p, { limite: 110 }).then((l) => l.map((v) => v.id)), PTS);
+  const ids = await page.evaluate((p) => window.LW2.routage.variantes(p, { limite: 120 }).then((l) => l.map((v) => v.id)), PTS);
   expect(ids).toEqual(['rapide', 'autre', 'eco']);
   expect(recues.map((q) => q.profile).sort()).toEqual(['car', 'car_sans_peage']);
   rapides(recues);
+});
+
+test('profil selon la vitesse maximale et les péages', async ({ page }) => {
+  const recues = await ouvrir(page, () => [chemin([A, nord(900)])]);
+  const essais = [[{}, 'car'], [{ limite: 120 }, 'car'], [{ limite: 110 }, 'car_110'], [{ limite: 90 }, 'car_110'], [{ limite: 110, eviterPeages: true }, 'car_sans_peage']];
+  for (const [o] of essais) await page.evaluate(([p, q]) => window.LW2.routage.calculer(p, q), [PTS, o]);
+  expect(recues.map((q) => q.profile)).toEqual(essais.map((e) => e[1]));
+  rapides(recues);
+});
+
+test('profil 110 absent du serveur : « car » avec les durées corrigées', async ({ page }) => {
+  // 11 km à 132 km/h (300 s) : 360 s à 110
+  await ouvrir(page, (q) => q.profile === 'car_110' ? { message: "The requested profile 'car_110' does not exist." }
+    : [chemin([A, nord(11000)], { time: 300000, details: { time: [[0, 1, 300000]] } })]);
+  const v = await page.evaluate((p) => window.LW2.routage.variantes(p, { limite: 110 }).then((l) => l.map((x) => [x.id, x.path.time])), PTS);
+  expect(v[0][0]).toBe('rapide');
+  expect(Math.abs(v[0][1] - 360000)).toBeLessThan(100);
 });
 
 test('éviter les péages : profil sans péage seulement', async ({ page }) => {

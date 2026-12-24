@@ -1910,7 +1910,7 @@
 
   // ---------- Itinéraire : fiche « Destinations », tracé estimé, points de passage ----------
   // Moteur : GraphHopper de LaWatture (js/routage.js), toujours en mode rapide (contraction hierarchies). Le tracé
-  // estimé ignore « Éviter les péages », qui ne sert qu'au calcul de « Planifier ». Le trajet est gardé en tronçons (un par paire de points consécutifs) :
+  // estimé ignore les options (péages, vitesse maximale), qui ne servent qu'au calcul de « Planifier ». Le trajet est gardé en tronçons (un par paire de points consécutifs) :
   // un changement ne recalcule que le tronçon touché, jamais tout le trajet.
   //   - glisser le tracé ou un point de passage : comme ABRP, le point blanc suit le doigt et le tracé
   //     se redessine à travers lui (une requête à la fois, sur le seul tronçon touché) ; appliqué au lâcher,
@@ -1925,7 +1925,7 @@
   var rt = null, rtDrag = null;      // var : lus par closeAll et l'appui long, déclarés plus haut
   const RT = window.LW2.routage;
   const rtCache = new Map();         // clé : points → tronçons (listes de coordonnées) du tracé estimé
-  const estOpts = () => ({ limite: saved.vmax || 0 });   // tracé estimé : péages compris (la vitesse maximale ne joue que sur les durées)
+  const estOpts = () => ({ limite: saved.vmax || 0 });   // variante « estimé » de « Planifier » : péages compris
   const rtMk = { pts: [], label: null, ask: null };
   const IN_FRANCE = p => p && p.lng > -5.6 && p.lng < 10 && p.lat > 41 && p.lat < 51.6;
   const rtOpts = () => ({ eviterPeages: saved.avoid.includes('tolls'), limite: saved.vmax || 0 });
@@ -1969,7 +1969,7 @@
     const key = keyOf(list);
     if (rtCache.has(key)) return rtCache.get(key);
     rt.nReq++;
-    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon })), estOpts());
+    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon })));      // sans options : le cache reste valable quand elles changent
     const legs = splitLegs(path, list);
     rtCache.set(key, legs);
     legs.forEach((l, j) => rtCache.set(keyOf([list[j], list[j + 1]]), [l]));   // chaque tronçon resservira (retrait d'un point)

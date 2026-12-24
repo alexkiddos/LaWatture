@@ -29,8 +29,8 @@ object Lecture {
             coords(p.optJSONObject("snapped_waypoints")), details)
     }
     /**
-     * Vitesse maximale : la route ne change pas, seules les durées sont allongées là où le serveur prévoit plus vite
-     * (détail « time » : durée de chaque portion), comme plafonner() dans js/routage.js.
+     * Vitesse maximale : durées allongées là où le profil prévoit plus vite, d'après le détail « time » (durée de chaque
+     * portion), comme plafonner() dans js/routage.js.
      */
     fun plafonner(p: Chemin, vmax: Int): Chemin {
         val t = p.details["time"]; if (t == null || vmax <= 0) return p
@@ -44,6 +44,8 @@ object Lecture {
         }
         return Chemin(p.coords, p.distance, p.temps + total, p.consignes.mapIndexed { i, c -> c.copy(temps = c.temps + plus[i]) }, p.accroches, p.details - "time")
     }
+    /** Profil du serveur, comme profil() dans js/routage.js : à 110 km/h ou moins, la route est choisie pour cette vitesse. */
+    fun profil(o: OptionsTrajet) = if ("tolls" in o.eviter) "car_sans_peage" else if (o.vmax in 1..110) "car_110" else "car"
     /** Le tracé part-il à l'opposé du cap de la voiture ? (comme aContresens() dans js/guidage.js) */
     fun aContresens(p: Chemin, cap: Double): Boolean {
         val c = p.coords; var d = 0.0; var i = 0
@@ -148,11 +150,16 @@ class Api {
      */
     private fun requete(pts: List<Demande>, o: OptionsTrajet): JSONObject {
         val details = listOf("street_ref", "toll", "max_speed", "roundabout") + if (o.vmax > 0) listOf("time") else emptyList()
-        return JSONObject().put("points", JSONArray(pts.map { JSONArray(listOf(it.lon, it.lat)) })).put("profile", if ("tolls" in o.eviter) "car_sans_peage" else "car")
+        return JSONObject().put("points", JSONArray(pts.map { JSONArray(listOf(it.lon, it.lat)) })).put("profile", Lecture.profil(o))
             .put("points_encoded", false).put("instructions", true).put("locale", "fr").put("elevation", false).put("details", JSONArray(details))
     }
     private fun chemins(p: JSONObject, o: OptionsTrajet): List<Chemin> {
-        val a = JSONObject(ouvrir(gh, p.toString())).optJSONArray("paths") ?: JSONArray()
+        val rep = try { ouvrir(gh, p.toString()) } catch (e: IOException) {
+            // « car_110 » absent du serveur : profil « car », durées corrigées
+            if (p.getString("profile") != "car_110" || e.message?.contains("does not exist") != true) throw e
+            ouvrir(gh, JSONObject(p.toString()).put("profile", "car").toString())
+        }
+        val a = JSONObject(rep).optJSONArray("paths") ?: JSONArray()
         if (a.length() == 0) throw IOException("Impossible de calculer l'itinéraire.")
         return List(a.length()) { Lecture.plafonner(Lecture.chemin(a.getJSONObject(it)), o.vmax) }
     }
