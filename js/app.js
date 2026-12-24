@@ -1286,6 +1286,7 @@
 
   // ---------- Options du trajet ----------
   const saved = store.get('plan', { stops: 'fewest', soc: 5, avoid: [] });
+  saved.avoid = (saved.avoid || []).filter(v => v === 'tolls');   // autoroutes, ferries, frontières : options retirées
   if (saved.vmax == null) saved.vmax = 0;              // vitesse maximale (km/h, 0 = libre)
   let plan = structuredClone(saved);
   function renderOpts() {
@@ -1908,14 +1909,12 @@
   });
 
   // ---------- Itinéraire : fiche « Destinations », tracé estimé, points de passage ----------
-  // Moteur : GraphHopper de LaWatture (js/routage.js). Le tracé estimé ignore
-  // les options du trajet (péages, autoroutes, ferries, vitesse) : profil voiture par défaut, sans
-  // custom_model, donc mode rapide de GraphHopper (contraction hierarchies), étapes et points de passage
-  // compris. Les options ne servent qu'au calcul de « Planifier ». Le trajet est gardé en tronçons (un par paire de points consécutifs) :
+  // Moteur : GraphHopper de LaWatture (js/routage.js), toujours en mode rapide (contraction hierarchies). Le tracé
+  // estimé ignore les options (péages, vitesse maximale), qui ne servent qu'au calcul de « Planifier ». Le trajet est gardé en tronçons (un par paire de points consécutifs) :
   // un changement ne recalcule que le tronçon touché, jamais tout le trajet.
   //   - glisser le tracé ou un point de passage : comme ABRP, le point blanc suit le doigt et le tracé
   //     se redessine à travers lui (une requête à la fois, sur le seul tronçon touché) ; appliqué au lâcher,
-  //     relancé en pass_through seulement si le tracé fait demi-tour au point de passage.
+  //     point décalé vers l'autre chaussée si le tracé fait demi-tour au point de passage.
   //   - cliquer un point de passage : retiré tout de suite, tronçon d'avant repris du cache (0 requête).
   //   - repère sur la carte : « Ajouter au trajet » insère une étape au meilleur endroit (1 requête courte).
   //   - étape (goutte blanche, comme ABRP) déplaçable comme un point de passage : le tracé la suit, appliqué au lâcher,
@@ -1926,11 +1925,10 @@
   var rt = null, rtDrag = null;      // var : lus par closeAll et l'appui long, déclarés plus haut
   const RT = window.LW2.routage;
   const rtCache = new Map();         // clé : points → tronçons (listes de coordonnées) du tracé estimé
-  const estOpts = () => ({ limite: saved.vmax || 0 });   // tracé estimé : mode rapide GraphHopper, sans rien éviter (vitesse maximale gardée)
+  const estOpts = () => ({ limite: saved.vmax || 0 });   // variante « estimé » de « Planifier » : péages compris
   const rtMk = { pts: [], label: null, ask: null };
   const IN_FRANCE = p => p && p.lng > -5.6 && p.lng < 10 && p.lat > 41 && p.lat < 51.6;
-  const rtOpts = () => ({ eviterPeages: saved.avoid.includes('tolls'), eviterAutoroutes: saved.avoid.includes('highways'),
-    eviterFerries: saved.avoid.includes('ferries'), limite: saved.vmax || 0 });
+  const rtOpts = () => ({ eviterPeages: saved.avoid.includes('tolls'), limite: saved.vmax || 0 });
   const fmtDur = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
   const hav = (a, b) => { const k = Math.PI / 180, s = Math.sin((b[1] - a[1]) * k / 2) ** 2 + Math.cos(a[1] * k) * Math.cos(b[1] * k) * Math.sin((b[0] - a[0]) * k / 2) ** 2;
     return 12742e3 * Math.asin(Math.sqrt(s)); };
@@ -1940,6 +1938,7 @@
     const m = (e && e.message) || '';
     if (/out of bounds/i.test(m)) return 'Un des lieux est hors de la zone couverte par le calcul d\'itinéraire.';
     if (/cannot find point|not find point|connection between locations not found|no path/i.test(m)) return 'Aucune route trouvée entre ces lieux.';
+    if (/profile .*does not exist/i.test(m)) return 'Le calcul sans péage n\'est pas disponible sur le serveur.';
     if (/failed to fetch|networkerror|load failed/i.test(m)) return 'Serveur d\'itinéraire injoignable : vérifiez la connexion.';
     // cause inconnue : on la montre (réponse du serveur ou erreur de l'appli), pour pouvoir la signaler
     const why = e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError ? `erreur de l'appli : ${m}` : m;
@@ -1970,7 +1969,7 @@
     const key = keyOf(list);
     if (rtCache.has(key)) return rtCache.get(key);
     rt.nReq++;
-    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon, kind: p.kind || 'stop' })), estOpts(), 'rapide');
+    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon })));      // sans options : le cache reste valable quand elles changent
     const legs = splitLegs(path, list);
     rtCache.set(key, legs);
     legs.forEach((l, j) => rtCache.set(keyOf([list[j], list[j + 1]]), [l]));   // chaque tronçon resservira (retrait d'un point)
@@ -2014,27 +2013,26 @@
   const lenOf = legs => legs.reduce((s, l) => s + l.reduce((t, c, k) => k ? t + hav(l[k - 1], c) : 0, 0), 0);
   // point à m mètres de p, dans la direction cap (degrés)
   const shiftBy = (p, cap, m) => { const k = Math.PI / 180; return [p[0] + m * Math.sin(cap * k) / (111320 * Math.cos(p[1] * k)), p[1] + m * Math.cos(cap * k) / 110540]; };
-  // tronçons [a → via → b] : mode rapide d'abord, pass_through seulement si demi-tour.
-  // Aller-retour (mauvaise chaussée) : le point est décalé vers l'autre chaussée, perpendiculairement à
+  // tronçons [a → via → b]. Demi-tour au point ou aller-retour (mauvaise chaussée) : le point est décalé vers l'autre chaussée, perpendiculairement à
   // l'axe de la route (60 m avant → 60 m après le point, une bretelle juste avant le point faussait un cap
   // mesuré d'un seul côté) : 30 m puis 50 m à gauche du sens où le tracé passe (= à droite du sens voulu),
-  // puis 40 m de l'autre côté ; gardé si l'aller-retour disparaît et que le tracé raccourcit. Le serveur
-  // ignore les caps imposés (headings) : essayé, tracé inchangé. Vérifié sur le vrai serveur : N 157, A84,
+  // puis 40 m de l'autre côté ; gardé si l'aller-retour disparaît et que le tracé raccourcit. Vérifié sur le vrai serveur : N 157, A84,
   // A11, A10, A13, A28 corrigées (un point sur un échangeur de l'A13 : non corrigé, alerte) ; pas de fausse
   // alerte sur une chaussée unique (N 12, départementale).
   async function legsThrough(a, via, b) {
     let legs = await legsFor([a, { ...via, kind: 'stop' }, b]);
-    if (via.via && uTurn(legs[0], legs[1])) { legs = await legsFor([a, { ...via, kind: 'pass' }, b]); via.kind = 'pass'; }
-    if (via.via && doubleBack(legs[0], legs[1])) {
-      const here = legs[1][0], travel = capOf(ptAlong(legs[0], true, 60), ptAlong(legs[1], false, 60));
+    const turns = l => uTurn(l[0], l[1]) || doubleBack(l[0], l[1]);
+    if (via.via && turns(legs)) {
+      // demi-tour au point même : les 60 m d'avant et d'après se superposent, seul le sens d'arrivée compte
+      const here = legs[1][0], travel = capOf(ptAlong(legs[0], true, 60), uTurn(legs[0], legs[1]) ? here : ptAlong(legs[1], false, 60));
       for (const [side, m] of [[-90, 30], [-90, 50], [90, 40]]) {
         const [lon, lat] = shiftBy(here, travel + side, m);
         try {
           const alt = await legsFor([a, { ...via, lon, lat, kind: 'stop' }, b]);
-          if (!doubleBack(alt[0], alt[1]) && lenOf(alt) < lenOf(legs) - 50) { legs = alt; Object.assign(via, { lon, lat, kind: 'stop' }); break; }
+          if (!turns(alt) && lenOf(alt) < lenOf(legs) - 50) { legs = alt; Object.assign(via, { lon, lat, kind: 'stop' }); break; }
         } catch {}
       }
-      if (doubleBack(legs[0], legs[1])) toast('Le tracé fait demi-tour près de ce point de passage : déplacez-le si ce n\'est pas voulu');
+      if (turns(legs)) toast('Le tracé fait demi-tour près de ce point de passage : déplacez-le si ce n\'est pas voulu');
     }
     return legs;
   }
@@ -2881,7 +2879,7 @@
   }
 
   // ---------- Trajet planifié (après « Planifier ») ----------
-  // Variantes GraphHopper (rapide, sans péage, plus courte, autres couloirs : voir routage.js), dédoublonnées,
+  // Variantes GraphHopper (rapide, sans péage, autres couloirs : voir routage.js), dédoublonnées,
   // triées par durée, 3 au plus. Fiche repliée : une carte par variante, on glisse pour changer ; sur la carte,
   // la variante choisie en bleu, les autres en bleu clair avec une bulle d'écart (toucher = choisir).
   // Fiche dépliée : frise des étapes (heures de passage, durée et routes de chaque tronçon), Bornes sur le
@@ -2983,16 +2981,15 @@
     enterPlanned(); setLines(rt.legs); renderPlan();
     try {
       rt.nReq++;
-      const pts = rt.pts.map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' }));
+      const pts = rt.pts.map(x => ({ lat: x.lat, lng: x.lon }));
       // avec des étapes, GraphHopper ne propose pas d'autres couloirs (alternative_route : 2 points seulement) :
       // on les demande tronçon par tronçon, puis chaque autre couloir remplace son tronçon dans le trajet le plus rapide
       const multi = pts.length > 2 && pts.length <= 6 && !rt.pts.some(x => x.via);
-      // le tracé estimé (mode rapide, sans les options du trajet) figure toujours parmi les variantes :
+      // le tracé estimé (péages compris) figure toujours parmi les variantes :
       // avec « Éviter les péages » activé, il serait sinon absent dès qu'il prend une autoroute à péage
-      const { limite, ...avoid } = rtOpts(), withOpts = Object.values(avoid).some(Boolean);
       const [res, perLeg, est] = await Promise.all([RT.variantes(pts, rtOpts()),
         multi ? Promise.all(pts.slice(0, -1).map((a, j) => RT.variantes([a, pts[j + 1]], rtOpts()).catch(() => []))) : null,
-        withOpts ? RT.calculer(pts, estOpts(), 'rapide').catch(() => null) : null]);
+        rtOpts().eviterPeages ? RT.calculer(pts, estOpts()).catch(() => null) : null]);
       if (!rt || seq !== rt.seq) return;
       const all = res.map(r => ({ id: r.id, path: r.path }));
       if (est) all.push({ id: 'estime', path: est });
@@ -3653,7 +3650,7 @@
     const end = splitIdx(path, rt.pts)[1];
     let k = 0, best = Infinity;
     for (let i = 0; i < end; i++) { const d = hav(c[i], from); if (d < best) { best = d; k = i; } }
-    const ap = await RT.calculer([{ lat: from[1], lng: from[0], kind: 'stop' }, { lat: c[k][1], lng: c[k][0], kind: 'stop' }], rtOpts(), 'rapide');
+    const ap = await RT.calculer([{ lat: from[1], lng: from[0] }, { lat: c[k][1], lng: c[k][0] }], rtOpts());
     const m = stitch([ap, cutPath(path, k, c.length - 1)], [0]);
     m.snapped_waypoints = { coordinates: [from, ...path.snapped_waypoints.coordinates.slice(1)] };
     return m;
@@ -3682,9 +3679,8 @@
     rt.plan = { vars: keep, sel: keep.length ? rt.plan.sel : 0, busy: true, fige: true }; enterPlanned(); setLines(rt.legs); renderPlan();
     try {
       rt.nReq++;
-      const list = rt.pts.slice(a, b + 1).map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' }));
-      list[0].kind = list[list.length - 1].kind = 'stop';
-      const fresh = await RT.calculer(list, rtOpts(), 'rapide');
+      const list = rt.pts.slice(a, b + 1).map(x => ({ lat: x.lat, lng: x.lon }));
+      const fresh = await RT.calculer(list, rtOpts());
       if (!rt || seq !== rt.seq) return;
       const op = F.v.path, last = op.points.coordinates.length - 1, pieces = [];
       if (a > 0) pieces.push(cutPath(op, 0, F.v.idx[a]));
@@ -5014,7 +5010,7 @@
     const span = Math.max(4000, c.off * 3);
     const dA = Math.min(Math.max(dMin, c.d - span), c.d), dB = Math.max(Math.min(dMax, c.d + span), c.d);
     const A = GD.pointAt(R, dA), B = GD.pointAt(R, dB);
-    const pr = GD.route([A.ll, [c.s.lon, c.s.lat], B.ll], [A.brg, null, B.brg], rtOpts()).then(p => {
+    const pr = GD.route([A.ll, [c.s.lon, c.s.lat], B.ll], A.brg, rtOpts()).then(p => {
       const D = GD.prepare(p, []), dc = D.c, lo = dA - 300, hi = dB + 300, TH = 15;
       const offAt = i => GD.project(R, dc[i], lo, hi).off;
       let e = 0; while (e < dc.length - 1 && offAt(e + 1) < TH) e++;              // sortie : dernier point encore sur le tracé
@@ -5361,7 +5357,7 @@
     const A = GD.pointAt(R, tb), hd = f.heading != null && !isNaN(f.heading) && S.v > 3 ? f.heading : null;
     nav.joining = true; renderBanner();
     try {
-      const path = await GD.route([[f.lon, f.lat], A.ll], [hd, A.brg], rtOpts());
+      const path = await GD.route([[f.lon, f.lat], A.ll], hd, rtOpts());
       if (!nav || nav.S !== S || nav.base !== B) return;
       const j = GD.segAt(R, tb);
       nav.join = { path, D: GD.prepare(path, []), mb: Math.min(R.n - 1, R.cum[j] >= tb - .5 ? j : j + 1) }; nav.joinDone = false;
