@@ -310,7 +310,7 @@ object Moteur {
             if (ici == null || Geo.dist(fige.coords.first(), ici.ll) < Fige.PROCHE) { calcul = false; variantes = listOf(Variante("enregistre", fige)); traceChange(); return }
             val k = Fige.raccord(fige, ici.ll); val o = options
             prevenir { it.carteChange() }
-            fond({ Fige.joindre(fige, k, api.depuis(listOf(Demande(ici.lon, ici.lat), Demande(fige.coords[k].lon, fige.coords[k].lat)), emptyList(), o), ici.ll) }) { r ->
+            fond({ Fige.joindre(fige, k, api.depuis(listOf(Demande(ici.lon, ici.lat), Demande(fige.coords[k].lon, fige.coords[k].lat)), null, o), ici.ll) }) { r ->
                 if (n != apercuN) return@fond
                 calcul = false; variantes = r.getOrNull()?.let { listOf(Variante("enregistre", it)) }.orEmpty(); erreurApercu = r.exceptionOrNull()?.let { it.message ?: "Calcul impossible" }
                 traceChange()
@@ -384,13 +384,13 @@ object Moteur {
         val r = g.trace; val a = g.arretsRestants; val p = r.projeter(f.ll, max(0.0, g.s - 60))
         val borne = min((a.firstOrNull()?.d ?: r.total) - 60, r.total - 60); val sj = min(max(p.s, g.s) + 1000, borne)
         if (sj <= g.s + 30) complet(g, f, a) else {
-            val j = r.pointA(sj); val c = api.depuis(listOf(Demande(f.lon, f.lat), Demande(j.ll.lon, j.ll.lat)), listOf(capDe(f, g.v), j.cap), options)
+            val j = r.pointA(sj); val c = api.depuis(listOf(Demande(f.lon, f.lat), Demande(j.ll.lon, j.ll.lat)), capDe(f, g.v), options)
             val i = min(r.n - 2, r.segment(sj) + 1)
             Trace(Recomposer.retour(c, r, sj), a.map { it.copy(ci = max(it.ci, i) - i + c.coords.size) })
         }
     }, fini)
     private fun complet(g: Guidage, f: Position, a: List<Arret>): Trace {
-        val c = api.depuis(listOf(Demande(f.lon, f.lat)) + a.map { Demande(it.lon, it.lat) }, listOf(capDe(f, g.v)), options)
+        val c = api.depuis(listOf(Demande(f.lon, f.lat)) + a.map { Demande(it.lon, it.lat) }, capDe(f, g.v), options)
         return Trace(c, a.map { it.copy(ci = -1) })
     }
     /** Nouveau trajet complet, seulement sur demande. */

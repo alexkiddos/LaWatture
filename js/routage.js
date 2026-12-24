@@ -1,7 +1,9 @@
 /* ============================================================================
    routage.js — recherche d'adresses (Photon, BAN de la Géoplateforme IGN en repli) et calcul
-   d'itinéraires GraphHopper (api.lawatture.fr), avec trois variantes :
-   « rapide » (par défaut), « eco » (évite les péages) et « court » (distance).
+   d'itinéraires GraphHopper (api.lawatture.fr), toujours en mode rapide (contraction hierarchies) :
+   aucun réglage n'est envoyé avec la requête, seulement le nom d'un profil préparé sur le serveur,
+   « car » ou « car_sans_peage ». Jamais de custom_model, ch.disable, headings ni pass_through :
+   ils sortent du mode rapide (plusieurs secondes de calcul au lieu de quelques dizaines de ms).
    Issu de LaWatture_beta/js/routage.js ; LaWatture est autonome : ce fichier évolue ici seul.
    ========================================================================== */
 (function (global) {
@@ -31,24 +33,13 @@
     }
   }
 
-  // points : [{lat, lng, kind}] ; options : { eviterPeages, eviterAutoroutes, eviterFerries, limite (km/h, 0 = aucune) }
-  function charge(points, o, variante) {
-    const priority = [], speed = [];
-    if (o.eviterPeages || variante === 'eco') priority.push({ if: 'toll == ALL', multiply_by: variante === 'eco' ? '0.02' : '0.1' });
-    if (o.eviterAutoroutes) priority.push({ if: 'road_class == MOTORWAY', multiply_by: '0.1' });
-    if (o.eviterFerries) priority.push({ if: 'road_environment == FERRY', multiply_by: '0' });
-    if (o.limite > 0) speed.push({ if: 'true', limit_to: String(o.limite) });   // plafond de vitesse sur toutes les routes
-    const p = {
-      points: points.map((x) => [x.lng, x.lat]), profile: 'car', points_encoded: false,
-      details: ['street_ref', 'toll', 'road_class', 'max_speed', 'roundabout'], instructions: true, locale: 'fr', elevation: false,
+  // points : [{lat, lng}] ; options : { eviterPeages, limite (km/h, 0 = aucune) }
+  const DETAILS = ['street_ref', 'toll', 'max_speed', 'roundabout'];
+  function charge(points, o) {
+    return {
+      points: points.map((x) => [x.lng, x.lat]), profile: o.eviterPeages ? 'car_sans_peage' : 'car', points_encoded: false,
+      details: o.limite > 0 ? [...DETAILS, 'time'] : DETAILS, instructions: true, locale: 'fr', elevation: false,
     };
-    const cm = {};
-    if (priority.length) cm.priority = priority;
-    if (speed.length) cm.speed = speed;
-    if (variante === 'court') cm.distance_influence = 200;
-    if (Object.keys(cm).length) { p.custom_model = cm; p['ch.disable'] = true; }
-    if (points.slice(1, -1).some((x) => x.kind === 'pass')) { p.pass_through = true; p['ch.disable'] = true; }
-    return p;
   }
   async function post(payload) {
     const r = await fetch(GH + '/route', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -57,34 +48,51 @@
     if (!r.ok && !(data && data.message)) data = { ...data, message: `réponse du serveur ${r.status}` };
     return { ok: r.ok, data };
   }
-  async function chemins(points, o = {}, variante = 'rapide') {
-    const p = charge(points, o, variante);
-    if (variante === 'autres') {
-      // Itinéraires par d'autres couloirs (comme GraphHopper Maps) : jusqu'à 60 % plus longs en temps,
-      // au plus 75 % de route commune avec le principal ; seulement sans étape intermédiaire
-      Object.assign(p, { algorithm: 'alternative_route', 'alternative_route.max_paths': 3,
-        'alternative_route.max_weight_factor': 1.6, 'alternative_route.max_share_factor': 0.75 });
+  const metres = (a, b) => {
+    const k = Math.PI / 180, s = Math.sin((b[1] - a[1]) * k / 2) ** 2 + Math.cos(a[1] * k) * Math.cos(b[1] * k) * Math.sin((b[0] - a[0]) * k / 2) ** 2;
+    return 12742e3 * Math.asin(Math.sqrt(s));
+  };
+  // Vitesse maximale : la route ne change pas, seules les durées sont allongées là où le serveur prévoit plus vite
+  // (détail « time » : durée de chaque portion). Corrige la durée totale et celle de chaque consigne.
+  // Même calcul dans l'appli Android : Lecture.plafonner (Api.kt).
+  function plafonner(path, limite) {
+    const T = path.details && path.details.time;
+    if (!T || !(limite > 0)) return path;
+    const c = path.points.coordinates, ins = path.instructions || [];
+    let k = 0, plus = 0;
+    for (const [a, b, ms] of T) {
+      let m = 0;
+      for (let i = a; i < b; i++) m += metres(c[i], c[i + 1]);
+      const d = m * 3600 / limite - ms;
+      if (!(d > 0)) continue;
+      while (k < ins.length - 1 && ins[k + 1].interval[0] <= a) k++;
+      if (ins[k]) ins[k].time += d;
+      plus += d;
     }
-    let { ok, data } = await post(p);
-    if (!ok && variante === 'autres' && !p['ch.disable']) { p['ch.disable'] = true; ({ ok, data } = await post(p)); }
-    if (!ok && /detail/i.test((data && data.message) || '')) { p.details = ['street_ref', 'toll']; ({ ok, data } = await post(p)); }
-    if (!ok || !data.paths || !data.paths.length) throw new Error((data && data.message) || "Impossible de calculer l'itinéraire.");
-    return data.paths;
+    path.time += plus;
+    delete path.details.time;             // utile à ce calcul seulement
+    return path;
   }
-  const calculer = async (points, o, variante) => (await chemins(points, o, variante))[0];
-  // Variantes en parallèle ; celles qui échouent sont ignorées (au moins une doit réussir).
-  // « autres » (sans étape) renvoie plusieurs tracés : le premier est le principal, les suivants passent ailleurs.
+  // autres : plusieurs itinéraires (2 points seulement). Le premier est le plus rapide, les suivants passent par d'autres
+  // couloirs : jusqu'à 60 % plus longs en temps, au plus 75 % de route commune avec le premier.
+  async function chemins(points, o = {}, autres = false) {
+    const p = charge(points, o);
+    let { ok, data } = await post(autres ? { ...p, algorithm: 'alternative_route', 'alternative_route.max_paths': 3,
+      'alternative_route.max_weight_factor': 1.6, 'alternative_route.max_share_factor': 0.75 } : p);
+    if (!ok && autres) ({ ok, data } = await post(p));
+    if (!ok || !data.paths || !data.paths.length) throw new Error((data && data.message) || "Impossible de calculer l'itinéraire.");
+    return data.paths.map((x) => plafonner(x, o.limite));
+  }
+  const calculer = async (points, o) => (await chemins(points, o))[0];
+  // Variantes : le plus rapide et ses autres couloirs (sans étape), et le trajet sans péage. En parallèle ; celles qui
+  // échouent sont ignorées (au moins une doit réussir). « Éviter les péages » : tout est calculé sans péage.
   async function variantes(points, o = {}) {
-    const ids = o.eviterPeages ? ['rapide', 'court'] : ['rapide', 'eco', 'court'];
-    if (points.length === 2) ids.push('autres');
-    const res = await Promise.allSettled(ids.map((v) => chemins(points, o, v)));
+    const res = await Promise.allSettled([chemins(points, o, points.length === 2),
+      ...(o.eviterPeages ? [] : [chemins(points, { ...o, eviterPeages: true })])]);
     const ok = [];
-    res.forEach((r, i) => {
-      if (r.status !== 'fulfilled') return;
-      if (ids[i] === 'autres') r.value.slice(1).forEach((path) => ok.push({ id: 'autre', path }));
-      else ok.push({ id: ids[i], path: r.value[0] });
-    });
-    if (!ok.length) throw (res.find((r) => r.status === 'rejected') || {}).reason || new Error("Impossible de calculer l'itinéraire.");
+    if (res[0].status === 'fulfilled') res[0].value.forEach((path, i) => ok.push({ id: i ? 'autre' : 'rapide', path }));
+    if (res[1] && res[1].status === 'fulfilled') ok.push({ id: 'eco', path: res[1].value[0] });
+    if (!ok.length) throw res[0].reason || new Error("Impossible de calculer l'itinéraire.");
     return ok;
   }
 

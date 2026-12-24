@@ -21,12 +21,34 @@ object Lecture {
     fun chemin(p: JSONObject): Chemin {
         val ins = p.optJSONArray("instructions") ?: JSONArray()
         val det = p.optJSONObject("details"); val details = HashMap<String, List<Detail>>()
-        for (k in listOf("street_ref", "toll", "max_speed", "roundabout")) det?.optJSONArray(k)?.let { a ->
+        for (k in listOf("street_ref", "toll", "max_speed", "roundabout", "time")) det?.optJSONArray(k)?.let { a ->
             details[k] = List(a.length()) { i -> a.getJSONArray(i).let { Detail(it.getInt(0), it.getInt(1), if (it.isNull(2)) "" else it.get(2).toString()) } } }
         return Chemin(coords(p.getJSONObject("points")), p.optDouble("distance", 0.0), p.optDouble("time", 0.0),
             List(ins.length()) { i -> ins.getJSONObject(i).let { x -> val v = x.getJSONArray("interval")
                 ConsigneBrute(x.getInt("sign"), texte(x, "street_name"), texte(x, "street_ref"), x.optInt("exit_number", 0), v.getInt(0), v.getInt(1), x.optDouble("distance", 0.0), x.optDouble("time", 0.0)) } },
             coords(p.optJSONObject("snapped_waypoints")), details)
+    }
+    /**
+     * Vitesse maximale : la route ne change pas, seules les durées sont allongées là où le serveur prévoit plus vite
+     * (détail « time » : durée de chaque portion), comme plafonner() dans js/routage.js.
+     */
+    fun plafonner(p: Chemin, vmax: Int): Chemin {
+        val t = p.details["time"]; if (t == null || vmax <= 0) return p
+        val plus = DoubleArray(p.consignes.size); var total = 0.0; var k = 0
+        for (x in t) {
+            val m = (x.a until x.b).sumOf { Geo.dist(p.coords[it], p.coords[it + 1]) }
+            val d = m * 3600 / vmax - (x.v.toDoubleOrNull() ?: continue); if (d <= 0) continue
+            while (k < plus.size - 1 && p.consignes[k + 1].a <= x.a) k++
+            if (k < plus.size) plus[k] += d
+            total += d
+        }
+        return Chemin(p.coords, p.distance, p.temps + total, p.consignes.mapIndexed { i, c -> c.copy(temps = c.temps + plus[i]) }, p.accroches, p.details - "time")
+    }
+    /** Le tracé part-il à l'opposé du cap de la voiture ? (comme aContresens() dans js/guidage.js) */
+    fun aContresens(p: Chemin, cap: Double): Boolean {
+        val c = p.coords; var d = 0.0; var i = 0
+        while (i < c.size - 1 && d < 40) { d += Geo.dist(c[i], c[i + 1]); i++ }
+        return d >= 40 && Geo.ecartCap(Geo.cap(c[0], c[i]), cap) > 120
     }
     /** Polyligne (format Google/GraphHopper, précision 1e-5) → points, comme poly.dec dans app.js. */
     fun polyligne(t: String): List<LL> {
@@ -120,42 +142,40 @@ class Api {
     fun sansDoublons(l: List<Lieu>): List<Lieu> = l.fold(ArrayList()) { acc, x ->
         if (acc.none { it.nom == x.nom && it.detail == x.detail && Geo.dist(it.ll, x.ll) < 2000 }) acc += x; acc }
 
-    private fun regle(si: String, vararg v: Pair<String, Any>) = JSONObject().put("if", si).apply { v.forEach { put(it.first, it.second) } }
-    private fun requete(pts: List<Demande>, o: OptionsTrajet, variante: String, details: List<String>): JSONObject {
-        val prio = JSONArray(); val vit = JSONArray()
-        if ("tolls" in o.eviter || variante == "eco") prio.put(regle("toll == ALL", "multiply_by" to if (variante == "eco") "0.02" else "0.1"))
-        if ("highways" in o.eviter) prio.put(regle("road_class == MOTORWAY", "multiply_by" to "0.1"))
-        if ("ferries" in o.eviter) prio.put(regle("road_environment == FERRY", "multiply_by" to "0"))
-        if (o.vmax > 0) vit.put(regle("true", "limit_to" to o.vmax.toString()))
-        val cm = JSONObject()
-        if (prio.length() > 0) cm.put("priority", prio)
-        if (vit.length() > 0) cm.put("speed", vit)
-        if (variante == "court") cm.put("distance_influence", 200)
-        val p = JSONObject().put("points", JSONArray(pts.map { JSONArray(listOf(it.lon, it.lat)) })).put("profile", "car")
+    /**
+     * Toujours le mode rapide de GraphHopper, comme js/routage.js : un profil préparé sur le serveur et aucun réglage dans la
+     * requête (ni custom_model, ni ch.disable, ni headings, ni pass_through).
+     */
+    private fun requete(pts: List<Demande>, o: OptionsTrajet): JSONObject {
+        val details = listOf("street_ref", "toll", "max_speed", "roundabout") + if (o.vmax > 0) listOf("time") else emptyList()
+        return JSONObject().put("points", JSONArray(pts.map { JSONArray(listOf(it.lon, it.lat)) })).put("profile", if ("tolls" in o.eviter) "car_sans_peage" else "car")
             .put("points_encoded", false).put("instructions", true).put("locale", "fr").put("elevation", false).put("details", JSONArray(details))
-        if (cm.length() > 0) p.put("custom_model", cm).put("ch.disable", true)
-        if (pts.drop(1).dropLast(1).any { it.passage }) p.put("pass_through", true).put("ch.disable", true)
-        if (variante == "autres") p.put("algorithm", "alternative_route").put("alternative_route.max_paths", 3)
-            .put("alternative_route.max_weight_factor", 1.6).put("alternative_route.max_share_factor", 0.75)
-        return p
     }
-    private val complets = listOf("street_ref", "toll", "max_speed", "roundabout")
-    private fun chemins(p: JSONObject): List<Chemin> {
+    private fun chemins(p: JSONObject, o: OptionsTrajet): List<Chemin> {
         val a = JSONObject(ouvrir(gh, p.toString())).optJSONArray("paths") ?: JSONArray()
         if (a.length() == 0) throw IOException("Impossible de calculer l'itinéraire.")
-        return List(a.length()) { Lecture.chemin(a.getJSONObject(it)) }
+        return List(a.length()) { Lecture.plafonner(Lecture.chemin(a.getJSONObject(it)), o.vmax) }
+    }
+    /** Le plus rapide, puis (sans étape) les autres couloirs. */
+    private fun rapides(pts: List<Demande>, o: OptionsTrajet): List<Variante> {
+        val p = requete(pts, o)
+        val l = if (pts.size != 2) chemins(p, o) else try {
+            chemins(JSONObject(p.toString()).put("algorithm", "alternative_route").put("alternative_route.max_paths", 3)
+                .put("alternative_route.max_weight_factor", 1.6).put("alternative_route.max_share_factor", 0.75), o)
+        } catch (_: IOException) { chemins(p, o) }
+        return l.mapIndexed { i, c -> Variante(if (i == 0) "rapide" else "autres", c) }
     }
 
     /** Variantes triées par durée, doublons retirés (1 % en distance et 1,5 min), 3 au plus, comme sur le site. */
     fun variantes(pts: List<Demande>, o: OptionsTrajet): List<Variante> {
-        val ids = buildList { add("rapide"); if ("tolls" !in o.eviter) add("eco"); add("court"); if (pts.size == 2) add("autres") }
-        val ex = java.util.concurrent.Executors.newFixedThreadPool(ids.size)
+        val ex = java.util.concurrent.Executors.newFixedThreadPool(2)
         try {
+            val taches = buildList {
+                add(ex.submit<List<Variante>> { rapides(pts, o) })
+                if ("tolls" !in o.eviter) add(ex.submit<List<Variante>> { val s = o.copy(eviter = o.eviter + "tolls"); listOf(Variante("eco", chemins(requete(pts, s), s).first())) })
+            }
             var erreur: Throwable? = null
-            val tout = ids.map { id -> id to ex.submit<List<Chemin>> {
-                try { chemins(requete(pts, o, id, complets)) }
-                catch (e: IOException) { if (id == "autres") chemins(requete(pts, o, id, complets).put("ch.disable", true)) else chemins(requete(pts, o, id, complets.take(2))) }
-            } }.flatMap { (id, f) -> try { f.get().let { l -> if (id == "autres") l.drop(1) else l.take(1) }.map { Variante(id, it) } } catch (e: java.util.concurrent.ExecutionException) { erreur = e.cause; emptyList() } }
+            val tout = taches.flatMap { f -> try { f.get() } catch (e: java.util.concurrent.ExecutionException) { if (erreur == null) erreur = e.cause; emptyList() } }
             if (tout.isEmpty()) throw erreur ?: IOException("Impossible de calculer l'itinéraire.")
             return tri(tout)
         } finally { ex.shutdown() }
@@ -163,14 +183,20 @@ class Api {
     fun tri(l: List<Variante>) = l.sortedBy { it.chemin.temps }.fold(listOf<Variante>()) { r, v ->
         if (r.any { Math.abs(it.chemin.distance - v.chemin.distance) < it.chemin.distance * .01 && Math.abs(it.chemin.temps - v.chemin.temps) < 90000 }) r else r + v }.take(3)
 
-    /** Un seul tracé, avec le cap au départ (et à l'arrivée) pour éviter les demi-tours. */
-    fun depuis(pts: List<Demande>, caps: List<Double?>, o: OptionsTrajet): Chemin {
-        val base = requete(pts, o, "rapide", complets).put("ch.disable", true)
-        if (caps.any { it != null }) try {
-            val h = JSONArray(); pts.indices.forEach { i -> val c = caps.getOrNull(i); if (c != null) h.put(Phrases.rond(c) % 360) else h.put("NaN") }
-            return chemins(JSONObject(base.toString()).put("headings", h).put("heading_penalty", 300)).first()
-        } catch (_: IOException) { /* caps refusés par le serveur : second essai sans eux */ }
-        return chemins(base).first()
+    /**
+     * Un seul tracé. Si [cap] (celui de la voiture) est à l'opposé du départ du tracé, le départ a sans doute été accroché à la
+     * chaussée d'en face : nouvel essai 15 puis 30 m plus à droite, comme route() dans js/guidage.js.
+     */
+    fun depuis(pts: List<Demande>, cap: Double?, o: OptionsTrajet): Chemin {
+        val c = chemins(requete(pts, o), o).first()
+        if (cap == null || !Lecture.aContresens(c, cap)) return c
+        val p = pts.first(); val a = (cap + 90) * Geo.RAD
+        for (m in listOf(15.0, 30.0)) try {
+            val q = Demande(p.lon + m * Math.sin(a) / (111195 * Math.cos(p.lat * Geo.RAD)), p.lat + m * Math.cos(a) / 111195)
+            val r = chemins(requete(listOf(q) + pts.drop(1), o), o).first()
+            if (!Lecture.aContresens(r, cap)) return r
+        } catch (_: IOException) { /* essai suivant */ }
+        return c
     }
 
     fun bornes(): Pair<String, List<Borne>> = JSONObject(ouvrir(data + "stations.json")).let { it.getString("v") to Lecture.bornes(it) }
