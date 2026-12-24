@@ -287,7 +287,7 @@
   /* --------------------------- Recalcul (serveur) --------------------------- */
   // points : [[lon, lat], …] ; heading : cap au départ (degrés), ou un cap par point (null = libre) ; o : options du trajet
   async function route(points, heading, o = {}) {
-    const p = { points, profile: 'car', points_encoded: false, instructions: true, locale: 'fr', elevation: false,
+    const p = { points, profile: 'car', points_encoded: false, instructions: true, locale: 'fr', elevation: true,
       details: ['street_ref', 'toll', 'max_speed', 'roundabout'], 'ch.disable': true };
     const priority = [];
     if (o.eviterPeages) priority.push({ if: 'toll == ALL', multiply_by: '0.1' });

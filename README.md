@@ -229,6 +229,10 @@ Source : [Liste des radars fixes en France](https://www.data.gouv.fr/datasets/li
 
 Moteur : GraphHopper de LaWatture (`api.lawatture.fr`) via `js/routage.js` (issu de LaWatture_beta, il évolue
 désormais ici seul ; le détail `max_speed` — limitations de vitesse pour le guidage — y est demandé en plus).
+Les tracés sont demandés **avec l'altitude** (`elevation: true`, SRTM lissé côté serveur) : 3e coordonnée de chaque
+point, dénivelé positif affiché sur chaque variante (icône montagne, « +1 230 m »), pris en compte dans la conso.
+Le serveur applique les interdictions de tourner OSM (turn costs) et a des landmarks : les variantes avec options
+(`custom_model`, `ch.disable`) et les recalculs restent rapides, jusqu'à 1 500 km à vol d'oiseau entre deux points.
 Le **tracé estimé** ignore les options du trajet (péages, autoroutes, ferries) : profil voiture par
 défaut, mode le plus rapide de GraphHopper, étapes et points de passage compris. Les options ne
 servent qu'au calcul complet de « Planifier ».
@@ -315,7 +319,8 @@ Choisis sur l'accueil (carte sous les favoris, à la place du choix de véhicule
 L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) est supprimé : `ve:mode = plan` devient Électrique.
 
 - **Profils véhicule** (`ve:cars`, comme l'ancienne LaWatture) : un bouton par voiture, « Nouveau » (copie du profil affiché),
-  nom modifiable, suppression en deux appuis (un profil au moins). Chaque profil : batterie utile (kWh), courbe de recharge
+  nom modifiable, suppression en deux appuis (un profil au moins). Chaque profil : batterie utile (kWh), masse (kg,
+  conducteur compris, 1 900 kg par défaut : sert au dénivelé), courbe de recharge
   et le tableau **« Real Energy Consumption »** d'[EV Database](https://ev-database.org/) (Wh/km) : ville,
   autoroute (110 km/h), mixte, par temps froid (−10 °C, chauffage) et doux (23 °C, sans clim). Demandé au premier
   passage en mode VE ; l'ancien réglage unique (`ve:car`, kWh/100 km) devient le premier profil.
@@ -360,6 +365,12 @@ L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) es
   (Libre / 120 / 110 / 100 / 90, `ve:plan.vmax`, aussi envoyée au routage : itinéraire et heures en tiennent compte).
   Sans durée : valeur mixte ; détours vers les bornes comptés à 50 km/h. Mêmes calculs pour les recharges proposées, la liste
   des bornes et le guidage (batterie actuelle = dernier niveau réglé − conso des tronçons parcourus).
+- **Dénivelé** (tracés avec altitude) : en montée, m·g·Δh / 0,9 en plus du tronçon à plat (m = masse du profil) ; en
+  descente, l'énergie potentielle couvre d'abord le tronçon à plat, le surplus est récupéré à 65 % (tronçon alors
+  négatif : la batterie remonte). Le facteur de calibrage s'applique aussi à cette part. Sans altitude (anciens trajets
+  enregistrés, détours) : tronçon à plat. La portée cherche le premier point où la batterie atteint le seuil, une
+  descente plus loin ne la rallonge pas. Trajets enregistrés : altitudes au décimètre dans le champ `ele` du tracé
+  (même codage par différences que la polyligne), relu par l'appli Android. Même modèle dans `Energie.kt`.
 - **« Ajouter les recharges »** (fin du choix de l'itinéraire, dans l'alerte batterie du trajet calculé) : une fois, sur la
   variante choisie, roule tant que la batterie suffit, sinon choisit parmi les bornes rapides (≥ 50 kW, filtres de
   réseaux respectés) à moins de 3 km du tracé et atteignables avec 10 % la plus lointaine, en favorisant 150 kW et plus et

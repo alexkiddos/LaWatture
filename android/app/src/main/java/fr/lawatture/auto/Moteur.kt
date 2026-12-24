@@ -332,7 +332,7 @@ object Moteur {
     fun oublierApercu() { apercuN++; calcul = false; variantes = emptyList(); arretsApercu = emptyList(); passagesApercu = emptyList(); figeApercu = null; erreurApercu = null; bornesAffichees = emptyList(); traceChange() }
     fun montrerBornes(b: List<Borne>) { bornesAffichees = b; prevenir { it.carteChange() } }
     /** Tracé d'une variante, arrêts recalés dessus : chacun au point le plus proche, dans l'ordre (utile avec des points de passage). */
-    fun traceDe(v: Variante) = v.chemin.let { c -> Trace(Chemin(c.coords, c.distance, c.temps, c.consignes, emptyList(), c.details), arretsApercu) }
+    fun traceDe(v: Variante) = v.chemin.let { c -> Trace(Chemin(c.coords, c.distance, c.temps, c.consignes, emptyList(), c.details, c.alt), arretsApercu) }
 
     fun demarrer() {
         val v = variantes.getOrNull(choisie) ?: return

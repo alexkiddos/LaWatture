@@ -17,6 +17,9 @@ class Variante(val id: String, val chemin: Chemin)
 object Lecture {
     private fun JSONArray.ll(i: Int) = getJSONArray(i).let { LL(it.getDouble(0), it.getDouble(1)) }
     private fun coords(o: JSONObject?) = o?.optJSONArray("coordinates")?.let { a -> List(a.length()) { a.ll(it) } }.orEmpty()
+    /** 3e coordonnée de chaque point (altitude), seulement si tous les points l'ont. */
+    private fun alts(o: JSONObject?): List<Double>? = o?.optJSONArray("coordinates")?.let { a ->
+        if (a.length() == 0 || (0 until a.length()).any { a.getJSONArray(it).length() < 3 }) null else List(a.length()) { a.getJSONArray(it).getDouble(2) } }
     private fun texte(o: JSONObject, k: String) = if (o.isNull(k)) "" else o.optString(k, "")
     fun chemin(p: JSONObject): Chemin {
         val ins = p.optJSONArray("instructions") ?: JSONArray()
@@ -26,7 +29,7 @@ object Lecture {
         return Chemin(coords(p.getJSONObject("points")), p.optDouble("distance", 0.0), p.optDouble("time", 0.0),
             List(ins.length()) { i -> ins.getJSONObject(i).let { x -> val v = x.getJSONArray("interval")
                 ConsigneBrute(x.getInt("sign"), texte(x, "street_name"), texte(x, "street_ref"), x.optInt("exit_number", 0), v.getInt(0), v.getInt(1), x.optDouble("distance", 0.0), x.optDouble("time", 0.0)) } },
-            coords(p.optJSONObject("snapped_waypoints")), details)
+            coords(p.optJSONObject("snapped_waypoints")), details, alts(p.getJSONObject("points")))
     }
     /** Polyligne (format Google/GraphHopper, précision 1e-5) → points, comme poly.dec dans app.js. */
     fun polyligne(t: String): List<LL> {
@@ -35,9 +38,17 @@ object Lecture {
         while (i < t.length) { y += d(); x += d(); r += LL(x / 1e5, y / 1e5) }
         return r
     }
+    /** Altitudes d'un tracé enregistré (champ « ele », au décimètre, par différences), comme poly.decZ dans app.js. */
+    fun altitudes(t: String): List<Double> {
+        val r = ArrayList<Double>(); var i = 0; var z = 0
+        fun d(): Int { var v = 0; var sh = 0; var b: Int; do { b = t[i++].code - 63; v = v or ((b and 0x1f) shl sh); sh += 5 } while (b >= 0x20); return if (v and 1 != 0) (v shr 1).inv() else v shr 1 }
+        while (i < t.length) { z += d(); r += z / 10.0 }
+        return r
+    }
     /** Tracé figé d'un trajet enregistré (« trace » de ve:plans, voir packPath dans app.js) : réponse GraphHopper, géométrie en polyligne. */
     fun trace(t: JSONObject): Chemin {
-        val c = JSONArray(); polyligne(t.getString("points")).forEach { c.put(JSONArray().put(it.lon).put(it.lat)) }
+        val pts = polyligne(t.getString("points")); val z = t.optString("ele", "").takeIf { it.isNotEmpty() }?.let(::altitudes)?.takeIf { it.size == pts.size }
+        val c = JSONArray(); pts.forEachIndexed { k, it -> c.put(JSONArray().put(it.lon).put(it.lat).apply { if (z != null) put(z[k]) }) }
         val p = JSONObject(t.toString()).put("points", JSONObject().put("coordinates", c))
             .put("snapped_waypoints", JSONObject().put("coordinates", t.optJSONArray("snapped_waypoints") ?: JSONArray()))
         return chemin(p)
@@ -132,7 +143,7 @@ class Api {
         if (vit.length() > 0) cm.put("speed", vit)
         if (variante == "court") cm.put("distance_influence", 200)
         val p = JSONObject().put("points", JSONArray(pts.map { JSONArray(listOf(it.lon, it.lat)) })).put("profile", "car")
-            .put("points_encoded", false).put("instructions", true).put("locale", "fr").put("elevation", false).put("details", JSONArray(details))
+            .put("points_encoded", false).put("instructions", true).put("locale", "fr").put("elevation", true).put("details", JSONArray(details))
         if (cm.length() > 0) p.put("custom_model", cm).put("ch.disable", true)
         if (pts.drop(1).dropLast(1).any { it.passage }) p.put("pass_through", true).put("ch.disable", true)
         if (variante == "autres") p.put("algorithm", "alternative_route").put("alternative_route.max_paths", 3)

@@ -145,6 +145,7 @@ object Recomposer {
         val details = (retour.details.keys + p.details.keys).associateWith { k ->
             retour.details[k].orEmpty() + p.details[k].orEmpty().filter { it.b > i }.map { Detail(max(it.a, i) + dec, it.b + dec, it.v) }
         }
-        return Chemin(coords, ins.sumOf { it.distance }, ins.sumOf { it.temps }, ins, emptyList(), details)
+        val alt = if (retour.alt != null && p.alt != null) retour.alt + p.alt.subList(i, p.alt.size) else null
+        return Chemin(coords, ins.sumOf { it.distance }, ins.sumOf { it.temps }, ins, emptyList(), details, alt)
     }
 }

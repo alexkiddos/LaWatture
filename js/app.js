@@ -43,16 +43,18 @@
   const isEV = () => appMode !== 'nav';
   // pourcentage de batterie prévu : négatif si l'autonomie ne suffit pas (« −12 % » : il manque 12 % pour y arriver)
   const pct = p => { const r = Math.round(p); return (r < 0 ? '−' + -r : r) + '\u00a0%'; };
-  // Profils véhicule (ve:cars = { active, list }) : nom, batterie utile (kWh), puissance de charge max (kW) et
+  // Profils véhicule (ve:cars = { active, list }) : nom, batterie utile (kWh), masse (kg, conducteur compris : sert au
+  // dénivelé), puissance de charge max (kW) et
   // consommation réelle relevée sur EV Database (Wh/km) : ville, autoroute (110 km/h), mixte, par temps froid
   // (−10 °C, chauffage) et doux (23 °C, sans clim). Ancien réglage unique (ve:car, kWh/100 km) repris au 1er lancement.
   const WH_KEYS = ['cityC', 'hwyC', 'combC', 'cityM', 'hwyM', 'combM'];
   const WH_DEF = { cityC: 160, hwyC: 220, combC: 190, cityM: 110, hwyM: 170, combM: 140 };
+  const KG_DEF = 1900;
   // courbe de charge : puissance acceptée (kW) à 0, 10, … 100 % (relevée sur EVKX) ; par défaut, tirée d'une puissance max
   const curveFromKw = kw => [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(x =>
     Math.round(kw * (x <= 50 ? .95 : x <= 80 ? .95 - (x - 50) * .012 : Math.max(.15, .59 - (x - 80) * .022))));
   const newCar = (name, o = {}) => ({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name,
-    kwh: 52, ...o, wh: { ...WH_DEF, ...(o.wh || {}) }, curve: o.curve ? [...o.curve] : curveFromKw(o.kw || 100) });
+    kwh: 52, kg: KG_DEF, ...o, wh: { ...WH_DEF, ...(o.wh || {}) }, curve: o.curve ? [...o.curve] : curveFromKw(o.kw || 100) });
   let cars = store.get('cars', null);
   if (!cars?.list?.length) {
     const old = store.get('car', null), c = newCar('Ma voiture');
@@ -63,7 +65,7 @@
     cars = { active: c.id, list: [c] };
     if (old) store.set('cars', cars);
   }
-  cars.list.forEach(c => { if (!c.curve) c.curve = curveFromKw(c.kw || 100); delete c.kw; });
+  cars.list.forEach(c => { if (!c.curve) c.curve = curveFromKw(c.kw || 100); delete c.kw; if (!(c.kg > 0)) c.kg = KG_DEF; });
   let veh = cars.list.find(c => c.id === cars.active) || cars.list[0];
   const saveCars = () => { cars.active = veh.id; store.set('cars', cars); };
   // température extérieure (°C) : entre froid (−10 °C) et doux (23 °C), conso interpolée
@@ -86,7 +88,24 @@
     return { city, hwy, comb, at: v => v <= V_CITY ? city : A + B * v * v };
   }
   const vmaxKmh = () => saved.vmax || 0;
-  const eSig = () => JSON.stringify([veh.wh, calF(), tempC, vmaxKmh()]);
+  const eSig = () => JSON.stringify([veh.wh, calF(), tempC, vmaxKmh(), kgOf()]);
+
+  // ----- Dénivelé -----
+  // Altitude de chaque point : 3e coordonnée des tracés GraphHopper (elevation: true). En montée, l'énergie
+  // potentielle m·g·Δh passe par la traction (rendement ETA_DRIVE). En descente, elle couvre d'abord ce que le
+  // tronçon aurait coûté à plat ; le surplus est récupéré au freinage régénératif (ETA_REGEN), tronçon alors négatif.
+  // Le facteur de calibrage s'applique aussi à cette part : la conso prévue reste proportionnelle à calF (calCheck).
+  // Sans altitude (anciens tracés, détours) : tronçon compté à plat.
+  const G = 9.81, ETA_DRIVE = .9, ETA_REGEN = .65;
+  const kgOf = (c = veh) => c.kg > 0 ? c.kg : KG_DEF;
+  function slopeWh(flat, dh, F) {          // flat : Wh du tronçon à plat (déjà × F) ; dh : dénivelé en m
+    if (!dh) return flat;
+    const p = F * kgOf() * G * Math.abs(dh) / 3600;
+    if (dh > 0) return flat + p / ETA_DRIVE;
+    const w = flat * ETA_DRIVE;              // énergie demandée aux roues sur le plat
+    return w >= p ? (w - p) / ETA_DRIVE : -(p - w) * ETA_REGEN;
+  }
+  const zOf = q => (q && Number.isFinite(q[2]) ? q[2] : NaN);
 
   // ----- Conso de référence calibrée (comme ABRP) -----
   // Référence = Wh/km à 110 km/h par temps doux (« Highway - Mild Weather » d'EV Database) × facteur appris.
@@ -98,15 +117,16 @@
   function calF(c = veh) { return c.cal ? Math.max(.6, Math.min(1.6, c.cal.r / c.cal.e)) : 1; }
   const refWh = () => Math.round(veh.wh.hwyM * calF());
   const eCache = new WeakMap();
-  // énergie cumulée (Wh) depuis le début du tracé R, point par point
+  // énergie cumulée (Wh) depuis le début du tracé R, point par point ; avec le dénivelé, elle peut redescendre
   function eArr(R) {
     const sig = eSig(), hit = eCache.get(R); if (hit?.sig === sig) return hit.e;
-    const m = consModel(), vm = vmaxKmh(), e = new Float64Array(R.n);
+    const m = consModel(), F = calF(), vm = vmaxKmh(), c = R.c || [], e = new Float64Array(R.n);
     for (let i = 1; i < R.n; i++) {
       const dd = R.cum[i] - R.cum[i - 1], dt = R.tcum[i] - R.tcum[i - 1];
       let wh = m.comb;
       if (dt > 0 && dd > 0) { let v = dd / dt * 3.6; if (vm) v = Math.min(v, vm); wh = m.at(Math.max(5, Math.min(200, v))); }
-      e[i] = e[i - 1] + dd / 1000 * wh;
+      const dh = zOf(c[i]) - zOf(c[i - 1]);
+      e[i] = e[i - 1] + (Number.isFinite(dh) ? slopeWh(dd / 1000 * wh, dh, F) : dd / 1000 * wh);
     }
     eCache.set(R, { sig, e });
     return e;
@@ -122,14 +142,24 @@
   const whToPct = wh => wh / (veh.kwh * 10);
   const pctR = (R, a, b) => b > a ? whToPct(eAt(R, b) - eAt(R, a)) : 0;        // % de batterie de a à b sur le tracé
   const pctOff = m => whToPct(m / 1000 * consModel().at(50));                  // % pour m mètres de détour
-  // distance où l'on a dépensé p % depuis a (première batterie vide, portée)
+  // distance où l'on a dépensé p % depuis a (première batterie vide, portée) : premier passage après a, l'énergie
+  // cumulée n'étant plus croissante avec le dénivelé (une descente ne rend pas la batterie vidée avant elle)
   function dAfter(R, a, p) {
     const e = eArr(R), goal = eAt(R, a) + p * veh.kwh * 10;
-    if (goal >= e[R.n - 1]) return R.total + (goal - e[R.n - 1]) / consModel().comb * 1000;
-    let lo = 0, hi = R.n - 1;
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (e[mid] < goal) lo = mid; else hi = mid; }
-    const de = e[hi] - e[lo];
-    return Math.max(a, R.cum[lo] + (de > 0 ? (goal - e[lo]) / de * (R.cum[hi] - R.cum[lo]) : 0));
+    for (let i = Math.max(1, a > 0 ? GD.segAt(R, Math.min(a, R.total)) + 1 : 1); i < R.n; i++) {
+      if (e[i] < goal) continue;
+      const de = e[i] - e[i - 1];
+      return Math.max(a, R.cum[i - 1] + (de > 0 ? (goal - e[i - 1]) / de * (R.cum[i] - R.cum[i - 1]) : 0));
+    }
+    return R.total + Math.max(0, goal - e[R.n - 1]) / consModel().comb * 1000;
+  }
+  // dénivelé positif et négatif (m) d'un tracé préparé, là où l'altitude est connue ; null sans altitude
+  const climbCache = new WeakMap();
+  function climb(R) {
+    if (climbCache.has(R)) return climbCache.get(R);
+    let up = 0, down = 0, ok = false; const c = R.c || [];
+    for (let i = 1; i < R.n; i++) { const dh = zOf(c[i]) - zOf(c[i - 1]); if (!Number.isFinite(dh)) continue; ok = true; if (dh > 0) up += dh; else down -= dh; }
+    const r = ok ? { up, down } : null; climbCache.set(R, r); return r;
   }
   let socStart = store.get('navSoc', 100);                  // batterie au départ (même réglage que pendant le guidage)
   document.body.classList.add('m-' + appMode);
@@ -3221,9 +3251,11 @@
   const tollTag = v => { if (!v.toll) return ''; const e = tollSum(v); return `<span class="pl-tag">Péages${e > 0 ? ' ≈ ' + eurUp(e) : ''}</span>`; };
   function varHead(v, s, k, extra = '') {
     const P = rt.plan, d = Math.round((v.time - P.vars[0].time) / 60000), last = s[s.length - 1], via = topRefs(v.refs, 1)[0];
+    const cl = v.path ? climb(vR(v)) : null, m = x => `${Math.round(x).toLocaleString('fr-FR')} m`;
+    const relief = cl && cl.up >= 1 ? `<span title="Dénivelé : ${m(cl.up)} de montée, ${m(cl.down)} de descente"><svg class="i"><use href="#i-climb"/></svg>+${m(cl.up)}</span>` : '';
     const badge = v.id === 'enregistre' ? '<span class="pl-badge">Tracé enregistré</span>' : k === 0 ? '<span class="pl-badge">Le plus rapide</span>' : `<span class="pl-badge grey">${d < 1 ? 'Même durée' : '+' + d + ' min'}</span>`;
     return `<div class="pl-top"><span class="pl-dur">${fmtLong(last.arr - s[0].dep)}</span>${badge}</div>
-      <div class="pl-meta"><span><svg class="i"><use href="#i-route"/></svg>${fmtKm(v.dist)}</span><span><svg class="i"><use href="#i-flag"/></svg>Arrivée ${hhmm(last.arr)}</span>${via ? `<span>par ${esc(via)}</span>` : ''}${extra}${trafficTag(v)}</div>`;
+      <div class="pl-meta"><span><svg class="i"><use href="#i-route"/></svg>${fmtKm(v.dist)}</span><span><svg class="i"><use href="#i-flag"/></svg>Arrivée ${hhmm(last.arr)}</span>${relief}${via ? `<span>par ${esc(via)}</span>` : ''}${extra}${trafficTag(v)}</div>`;
   }
   const car = $('#plCar'); let carT = null, carLock = false;
   const carStep = () => (car.firstElementChild?.offsetWidth || 1) + 10;
@@ -3613,6 +3645,19 @@
       while (i < t.length) { y += d(); x += d(); c.push([x / 1e5, y / 1e5]); }
       return c;
     },
+    // altitudes (m), au décimètre, même codage par différences : champ « ele » du tracé, absent sans altitude
+    encZ(c) {
+      let o = '', pz = 0;
+      const e = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { o += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } o += String.fromCharCode(v + 63); };
+      for (const q of c) { const Z = Math.round(q[2] * 10); e(Z - pz); pz = Z; }
+      return o;
+    },
+    decZ(t) {
+      const z = []; let i = 0, v = 0;
+      const d = () => { let r = 0, sh = 0, b; do { b = t.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20); return r & 1 ? ~(r >> 1) : r >> 1; };
+      while (i < t.length) { v += d(); z.push(v / 10); }
+      return z;
+    },
   };
   const INS_KEYS = ['sign', 'interval', 'distance', 'time', 'text', 'street_name', 'street_ref', 'exit_number'];
   function packPath(p) {
@@ -3620,11 +3665,16 @@
       .map(k => [k, k === 'distance' || k === 'time' ? Math.round(x[k]) : x[k]])));
     const det = {}; for (const k of ['street_ref', 'toll', 'max_speed']) if (p.details?.[k]?.length) det[k] = p.details[k];
     const rings = (p.details?.roundabout || []).filter(q => q[2] === true); if (rings.length) det.roundabout = rings;
-    return { v: 1, time: Math.round(p.time), distance: Math.round(p.distance), points: poly.enc(p.points.coordinates), instructions: ins,
+    const c = p.points.coordinates, z = c.length && c.every(q => Number.isFinite(q[2]));
+    return { v: 1, time: Math.round(p.time), distance: Math.round(p.distance), points: poly.enc(c), ...(z ? { ele: poly.encZ(c) } : {}), instructions: ins,
       details: det, snapped_waypoints: (p.snapped_waypoints?.coordinates || []).map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]) };
   }
-  const unpackPath = t => ({ time: t.time, distance: t.distance, points: { coordinates: poly.dec(t.points) }, instructions: t.instructions || [],
-    details: t.details || {}, snapped_waypoints: { coordinates: t.snapped_waypoints || [] } });
+  function unpackPath(t) {
+    const c = poly.dec(t.points), z = t.ele ? poly.decZ(t.ele) : null;
+    if (z?.length === c.length) c.forEach((q, i) => q.push(z[i]));
+    return { time: t.time, distance: t.distance, points: { coordinates: c }, instructions: t.instructions || [],
+      details: t.details || {}, snapped_waypoints: { coordinates: t.snapped_waypoints || [] } };
+  }
   // morceau [a, b] d'un tracé (indices de points), par slicePath (plus bas) : il lui faut les distances cumulées
   const cutPath = (p, a, b) => { const c = p.points.coordinates, cum = [0]; for (let k = 1; k < c.length; k++) cum.push(cum[k - 1] + hav(c[k - 1], c[k])); return slicePath(p, { cum }, a, b); };
   // morceaux bout à bout. L'arrivée (4) d'un morceau qui n'est pas le dernier serait annoncée comme la destination :
@@ -4719,6 +4769,7 @@
   // ----- Véhicule -----
   const VEH_F = [
     { k: 'kwh', lb: 'Batterie utile', sub: 'capacité réellement utilisable', u: 'kWh', step: 1, min: 10, max: 200 },
+    { k: 'kg', lb: 'Masse', sub: 'conducteur compris, pour le dénivelé', u: 'kg', step: 50, min: 600, max: 4000 },
   ];
   const num = v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
   const WH_MIN = 50, WH_MAX = 600;
@@ -5787,7 +5838,7 @@
       setTimeout(go, 800);
     }
   }
-  if (SIM) window.__dbg = { rt: () => rt, detDone, detourFor, GD, vR, map: () => map };       // simulation : accès pour les tests
+  if (SIM) window.__dbg = { rt: () => rt, detDone, detourFor, GD, vR, map: () => map, eArr, dAfter, climb, packPath, unpackPath };   // simulation : accès pour les tests
 
   renderBookmarks();
 
