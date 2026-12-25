@@ -226,11 +226,24 @@
     if (moi) { map.setPadding({ ...zc }); map.easeTo({ center: [moi.lon, moi.lat], zoom: 14 + zoomPlus, bearing: 0, pitch: 0, duration: 500 }); }
   }
   // Cadence (le téléphone dessine la carte pour la voiture, souvent deux à la fois avec le combiné, et chauffe) :
-  // en roulant, 24 images/s sur l'écran central et 15 au combiné ; à l'arrêt (moins de 1 m/s), la boucle ne regarde
-  // que 4 fois par seconde. Dans tous les cas, rien n'est redessiné si la flèche et la caméra n'ont pas bougé.
-  const CADENCE = combine ? 15 : 24;
+  // en roulant, assez d'images pour que la carte ne glisse pas de plus de PAS pixels de l'une à l'autre, entre MINI et
+  // CADENCE images/s. En ligne droite la carte défile lentement (une dizaine d'images/s suffisent) ; dans un virage ou un
+  // rond-point elle tourne vite et la cadence remonte aussitôt. À l'arrêt (moins de 1 m/s), 4 vérifications par seconde.
+  // Dans tous les cas, rien n'est redessiné si la flèche et la caméra n'ont pas bougé.
+  const CADENCE = combine ? 10 : 24, MINI = combine ? 4 : 8, PAS = 2;
+  let ecran = 0, capPrec = null, zPrec = null;          // défilement estimé, en pixels de la carte par seconde
+  // translation (vitesse / mètres par pixel, plus forte en bas de la vue inclinée), rotation au bord de la carte, zoom
+  function defilement(dt, D, zoom, d3) {
+    const R = .5 * Math.hypot(largeur(), hauteur()), mpp = 156543.03 * Math.cos(D.ll[1] * Math.PI / 180) / 2 ** zoom;
+    const tr = S.v / mpp * (d3 ? 1.8 : 1);
+    const rot = d3 && capPrec != null ? ecartCap(D.cam, capPrec) * Math.PI / 180 * R / dt : 0;
+    const zm = zPrec != null ? Math.abs(zoom - zPrec) * Math.LN2 * R / dt : 0;
+    capPrec = d3 ? D.cam : null; zPrec = zoom;
+    ecran = Math.max(tr + rot + zm, ecran * Math.exp(-dt / .5));   // monte tout de suite, redescend en une demi-seconde
+  }
+  const cadence = () => Math.max(MINI, Math.min(CADENCE, ecran / PAS));
   // sans guidage, la boucle ne fait que vérifier deux fois par seconde si un guidage a commencé
-  const intervalle = () => (!S ? 500 : S.v > 1 ? 1000 / CADENCE : 250);
+  const intervalle = () => (!S ? 500 : S.v > 1 ? 1000 / cadence() : 250);
   let enPause = false;                                    // autre appli à l'écran : plus d'animation (LW.pause)
   let cam = null, fleche = null;                          // dernière caméra et dernière flèche envoyées à MapLibre
   const proche = (a, b, e) => Math.abs(a - b) < e;
@@ -261,7 +274,8 @@
     }
     if (S.onRoute) effacer(D.s);
     if (libre && t > libre) { libre = 0; vue = 'suivi'; }
-    if (vue !== 'suivi') return;
+    if (dt <= 0) return;
+    if (vue !== 'suivi') { capPrec = zPrec = null; return defilement(dt, D, map.getZoom(), false); }
     const v = S.v, x = S.R.ins[S.mi], pres = x && x.d - S.sFix < 220 && !S.arrived;
     // la vue ne recule vraiment qu'au-delà de 60 km/h (v en m/s), comme Google Maps
     let z = v > 25 ? 15.2 : v > 16.5 ? 15.8 : v > 8 ? 16.5 : 16.8;
@@ -270,6 +284,7 @@
     zoomSuivi += (z - zoomSuivi) * Math.min(1, dt * .8);
     const d3 = orient !== '2d';                          // 2D : nord en haut, à plat, un peu plus de recul (comme le site)
     const zoom = zoomSuivi + zoomPlus - (d3 ? 0 : .3);
+    defilement(dt, D, zoom, d3);
     if (d3) { viser({ center: D.ll, bearing: ((D.cam % 360) + 540) % 360 - 180, pitch: 52, zoom, padding: marges() }); return; }
     // 2D : le nord reste en haut, la route peut partir dans n'importe quel sens. La voiture n'est donc pas calée en bas
     // (bon seulement si l'on roule vers le nord) : la caméra vise un point devant elle, au quart de la zone libre, dans le
