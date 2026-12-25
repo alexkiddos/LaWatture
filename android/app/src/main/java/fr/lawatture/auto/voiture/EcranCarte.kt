@@ -22,6 +22,9 @@ import fr.lawatture.auto.coeur.Phrases
 import fr.lawatture.auto.coeur.Position
 import fr.lawatture.auto.coeur.SurTrajet
 import fr.lawatture.auto.coeur.Trace
+import fr.lawatture.auto.carte.CarteNative
+import org.maplibre.android.MapLibre
+import org.maplibre.android.maps.MapView
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,6 +41,10 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     private var surface: SurfaceContainer? = null
     private var visible: Rect? = null
     private var traceEnvoye: Trace? = null
+    // PROTOTYPE : carte native (MapLibre C++) au lieu de la page web ; « adb shell setprop debug.lawatture.web 1 » rend la page web
+    private val natif = runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.lawatture.web") != "1" }.getOrDefault(true)
+    private var vueNative: MapView? = null
+    private var carteNative: CarteNative? = null
 
     init { vie.addObserver(this); car.getCarService(AppManager::class.java).setSurfaceCallback(this); Moteur.abonner(this) }
     override fun onDestroy(owner: LifecycleOwner) { Moteur.desabonner(this); fermer() }
@@ -61,6 +68,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     override fun onSurfaceDestroyed(c: SurfaceContainer) { runCatching { virtuel?.setSurface(null) }; surface = null; pause(true) }
     /** Autre appli à l'écran : la carte ne se dessine plus pour rien. Elle continue de recevoir les positions. */
     private fun pause(oui: Boolean) {
+        carteNative?.let { it.pause(oui); if (oui) vueNative?.onPause() else vueNative?.onResume(); return }
         if (!pret) return                       // page en cours de chargement : onPageFinished s'en chargera
         js("LW.pause($oui)"); if (oui) page?.onPause() else page?.onResume()
     }
@@ -75,6 +83,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         val dm = car.getSystemService(DisplayManager::class.java) ?: return
         val v = dm.createVirtualDisplay(if (combine) "LaWatture-combine" else "LaWatture-central", c.width, c.height, c.dpi, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY) ?: return
         virtuel = v
+        if (natif) { ouvrirNatif(v); return }
         val p = Presentation(car, v.display); val w = creerPage(p)
         p.setContentView(w)
         try { p.show() } catch (e: RuntimeException) { Log.e("LaWatture", "Carte impossible à afficher", e); fermer(); return }
@@ -96,7 +105,18 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { if (v === page) v.post { fermer(); ouvrir() }; return true }
         }
     }
+    private fun ouvrirNatif(v: VirtualDisplay) {
+        MapLibre.getInstance(car)
+        val p = Presentation(car, v.display); val m = MapView(p.context); m.onCreate(null)
+        val nuit = combine || when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
+        p.setContentView(m)
+        try { p.show() } catch (e: RuntimeException) { Log.e("LaWatture", "Carte impossible à afficher", e); fermer(); return }
+        m.onStart(); m.onResume()
+        fenetre = p; vueNative = m; carteNative = CarteNative(m, nuit, combine); zone()
+    }
     private fun fermer() {
+        carteNative?.fermer(); carteNative = null
+        vueNative?.let { it.onPause(); it.onStop(); it.onDestroy() }; vueNative = null
         pret = false; traceEnvoye = null
         page?.destroy(); page = null
         runCatching { fenetre?.dismiss() }; fenetre = null
@@ -133,6 +153,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     override fun alerteVigil(texte: String?) { if (!combine) js("LW.alerteVigil(${texte?.let { JSONObject.quote(it) } ?: "null"})") }
     private fun bornes(l: List<fr.lawatture.auto.coeur.Borne>) = JSONArray(l.map { JSONObject().put("lon", it.lon).put("lat", it.lat).put("e", it.etat) })
     private fun zone() { val c = surface ?: return; val r = visible ?: return
+        carteNative?.let { if (!r.isEmpty) it.marges = intArrayOf(r.left, r.top, c.width - r.right, c.height - r.bottom); return }
         if (!r.isEmpty) js("LW.zone(${r.left},${r.top},${c.width - r.right},${c.height - r.bottom})") }
 
     override fun position(f: Position) {
