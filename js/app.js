@@ -198,6 +198,9 @@
   const map = new maplibregl.Map({
     container: 'map', style: currentStyle, center: start.center, zoom: start.zoom,
     attributionControl: false, pitchWithRotate: false, dragRotate: false,
+    // noms affichés sans fondu (comme la carte Android Auto) : en guidage la caméra bouge à chaque image et chaque fondu de
+    // 300 ms faisait redessiner la carte à fond entre deux images, quelle que soit la cadence du guidage
+    fadeDuration: 0,
   });
   map.touchZoomRotate.disableRotation();
   map.on('moveend', () => { if (!nav) store.set('view', { center: map.getCenter().toArray(), zoom: map.getZoom() }); });   // pas pendant le guidage (caméra déplacée à chaque image)
@@ -1509,10 +1512,27 @@
     if (sp) { const x = savedPlans().find(y => y.key === sp.dataset.plan); exitSearch(); if (x) openSavedPlan(x); return; }
     const b = e.target.closest('[data-h]'); const hx = b && recent()[+b.dataset.h]; if (hx) goTo(hx);
   });
+  // « lat, lon » ou « lat lon », suivi ou non d'un nom entre parenthèses ; null si ce n'est pas un point valable
+  function coords(t) {
+    const m = t.match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*(?:\((.*)\))?$/);
+    if (!m) return null;
+    const lat = +m[1], lon = +m[2], nom = (m[3] || '').trim();
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || (!lat && !lon)) return null;
+    const xy = `${+lat.toFixed(6)}, ${+lon.toFixed(6)}`;
+    return { name: nom || 'Point GPS', label: nom ? `${nom} (${xy})` : `Point GPS ${xy}`, lon, lat };
+  }
   q.addEventListener('input', () => {
     clearTimeout(searchT); const text = q.value.trim();
     $('#btnQClear').hidden = !q.value; renderExtra();
     if (text.length < 2) { $('#results').innerHTML = ''; return; }
+    // coordonnées tapées ou reçues d'une autre appli (« 48.8656, 2.3212 », « 48.85,2.35 (Nom) ») : le point lui-même, pas une
+    // recherche de texte (qui donnait des adresses au hasard, en Serbie ou au Japon)
+    const pt = coords(text);
+    if (pt) {
+      searchCtl?.abort(); $('#results').innerHTML = row('pin', pt.label, 'data-i="0"', '');
+      $('#results').onclick = ev => { if (ev.target.closest('[data-i]')) goTo(pt); };
+      return;
+    }
     searchT = setTimeout(async () => {
       searchCtl?.abort(); searchCtl = new AbortController();
       const ctl = searchCtl;
@@ -3932,14 +3952,14 @@
     voiceBtn(); viewUi(); compassUi(); navLine(); navMarkers(); wake(); placeEvTags();
     // simulation : le dire tout de suite (sinon une page en cache sans ?sim=auto suivrait le GPS sans prévenir)
     if (SIM) toast(SIM.auto ? `Simulation : vitesse réelle aux manœuvres, ×${SIM.fast} ailleurs` : `Simulation ×${SIM}`);
-    nav.S.start();
+    nav.S.start(); navTrans();
     setTimeout(() => { if (nav) { navPad(); nav.raf = requestAnimationFrame(navFrame); } }, 50);
   }
   function stopNav() {
     if (!nav) return;
     try { localStorage.removeItem('ve:navSave'); } catch {}
-    const N = nav; nav = null;
-    N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.freeT); clearTimeout(N.ovT); clearTimeout(N.rpT); N.car.remove(); N.marks?.forEach(m => m.remove());
+    const N = nav; nav = null; navTrans();
+    N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.cadT); clearTimeout(N.freeT); clearTimeout(N.ovT); clearTimeout(N.rpT); N.car.remove(); N.marks?.forEach(m => m.remove());
     closeLayers();
     N.lock?.release?.().catch(() => {});
     navTraceData = FC([]); map.getSource('nav-trace')?.setData(navTraceData);
@@ -3961,6 +3981,7 @@
   // marge de la carte : la voiture est placée bas, sous le bandeau, au-dessus du panneau
   function navPad() {
     if (!nav) return;
+    nav.cam = null;                                  // marges changées : la caméra sera recalée à l'image suivante
     const H = map.getContainer().clientHeight, bottom = sheetH() + 10;
     // panneau déplié : moins de marge en haut, pour que la voiture reste visible entre le bandeau et le panneau
     // 3D : voiture basse (on voit loin devant, comme Google Maps et l'écran Android Auto) ; 2D nord en haut : un peu sous le
@@ -3976,12 +3997,49 @@
     return { top: Math.round(nav.padT2 + (nav.padT3 - nav.padT2) * k), bottom: nav.padB, left: nav.padL || 0, right: 0 };
   }
   addEventListener('resize', () => { if (nav) navPad(); });
+  // Pas de fondus de style pendant le guidage. Chaque avancée de la trace parcourue (line-gradient, plusieurs fois par
+  // seconde) lançait un fondu de 300 ms, et la suivante arrivait avant la fin : MapLibre se croyait toujours en animation et
+  // redessinait la carte à fond (60 images/s et plus), quelle que soit la cadence ci-dessous. Hors guidage : fondus d'origine.
+  const navTrans = () => {
+    const st = map.style?.stylesheet; if (!st) return;
+    if (!('lwTrans' in map.style)) map.style.lwTrans = st.transition;           // celle du style chargé
+    st.transition = nav ? { duration: 0, delay: 0 } : map.style.lwTrans;
+  };
+  map.on('style.load', navTrans);
+  // Cadence du guidage, comme la carte Android Auto (android/…/assets/auto/carte.js) : la carte n'est redessinée qu'au
+  // rythme où elle défile vraiment à l'écran (avance, rotation de la caméra en 3D, zoom), pas plus de NAV_PAS pixels entre
+  // deux images, de NAV_MINI à NAV_MAX images/s ; 4 images/s à l'arrêt. Avant : à chaque rafraîchissement de l'écran
+  // (≈ 60 images/s), même en ligne droite. Le rythme remonte aussitôt dans un virage ou un zoom, puis redescend en ≈ 0,5 s.
+  const NAV_MAX = 30, NAV_MINI = 8, NAV_PAS = 2;
+  const ecartCap = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+  function navDefil(dt, D, zoom, d3) {
+    const el = map.getContainer(), R = .5 * Math.hypot(el.clientWidth, el.clientHeight);
+    const mpp = 156543.03 * Math.cos(D.ll[1] * Math.PI / 180) / 2 ** zoom;          // mètres par pixel à ce zoom
+    const tr = nav.S.v / mpp * (d3 ? 1.8 : 1);                                     // 3D : le bas de l'écran défile plus vite
+    const rot = d3 && nav.capPrec != null ? ecartCap(D.cam, nav.capPrec) * Math.PI / 180 * R / dt : 0;
+    const zm = nav.zPrec != null ? Math.abs(zoom - nav.zPrec) * Math.LN2 * R / dt : 0;
+    nav.capPrec = d3 ? D.cam : null; nav.zPrec = zoom;
+    nav.ecran = Math.max(tr + rot + zm, (nav.ecran || 0) * Math.exp(-dt / .5));    // pixels/s à l'écran
+  }
+  const navDelai = () => nav.S.v > 1 ? 1000 / Math.max(NAV_MINI, Math.min(NAV_MAX, (nav.ecran || 0) / NAV_PAS)) : 250;
+  // plein : image suivante dès le prochain rafraîchissement (passage 3D ↔ 2D)
+  function navNext(plein) {
+    clearTimeout(nav.cadT);
+    if (plein) { nav.raf = requestAnimationFrame(navFrame); return; }
+    nav.cadT = setTimeout(() => { if (nav) nav.raf = requestAnimationFrame(navFrame); }, Math.max(0, navDelai() - 8));
+  }
+  // caméra inchangée (à l'arrêt) : pas de jumpTo, donc pas d'image
+  const memeCam = (a, b) => b && Math.abs(a.zoom - b.zoom) < .002 && ecartCap(a.bearing, b.bearing) < .05 && Math.abs(a.pitch - b.pitch) < .05
+    && Math.abs(a.center[0] - b.center[0]) < 1e-7 && Math.abs(a.center[1] - b.center[1]) < 1e-7 && !a.padding;
   // caméra et flèche, à chaque image
   function navFrame(t) {
     if (!nav) return;
-    const dt = Math.min(.1, (t - nav.last) / 1000); nav.last = t;
+    const dt = Math.min(.6, (t - nav.last) / 1000); nav.last = t;
     const D = nav.S.display(dt);
-    nav.car.setLngLat(D.ll).setRotation(D.brg);
+    const f = nav.fleche;
+    if (!f || Math.abs(D.ll[0] - f[0]) > 1e-7 || Math.abs(D.ll[1] - f[1]) > 1e-7 || ecartCap(D.brg, f[2]) > .1) {
+      nav.fleche = [D.ll[0], D.ll[1], D.brg]; nav.car.setLngLat(D.ll).setRotation(D.brg);
+    }
     navTrail(D);                      // coupure calée sur la trace principale elle-même (aussi hors du tracé suivi)
     detTrail(D);                      // détour vert en cours, coupé de la même façon
     if (nav.view === 'follow' && nav.follow && !nav.hold) {
@@ -4005,9 +4063,14 @@
         cm.center = [D.ll[0] + m * Math.sin(a) / (111320 * Math.cos(lat)), D.ll[1] + m * Math.cos(a) / 110540];
       }
       if (moving || nav.padT3 == null) { if (nav.padT3 == null) navPad(); cm.padding = navFollowPad(); }
-      map.jumpTo(cm);
+      if (dt > 0) navDefil(dt, D, cm.zoom, k > .5);
+      if (!memeCam(cm, nav.cam)) { nav.cam = cm; map.jumpTo(cm); }
+      return navNext(moving);
     }
-    nav.raf = requestAnimationFrame(navFrame);
+    // aperçu ou caméra libre : seule la flèche bouge sur la carte
+    nav.capPrec = nav.zPrec = null; nav.cam = null;
+    if (dt > 0) navDefil(dt, D, map.getZoom(), false);
+    navNext(false);
   }
   // suivi 2D seulement : geste sur la carte (glisser, pincer, molette) = caméra libre, « Recentrer » ; retour seul au suivi 10 s
   // après le dernier geste. En suivi 3D, la caméra reste calée sur la voiture.

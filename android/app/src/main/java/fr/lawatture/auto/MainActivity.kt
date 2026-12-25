@@ -63,7 +63,8 @@ class MainActivity : ComponentActivity() {
     /** « Ouvrir avec LaWatture » depuis une autre appli : l'adresse est placée dans la recherche du site. */
     private fun chercher(i: Intent?) {
         val d = Destination.lire(i) ?: return; setIntent(Intent())
-        val t = d.lieu?.let { if (it.nom != "Destination") it.nom else "${it.lat}, ${it.lon}" } ?: d.recherche
+        // point reçu : ses coordonnées (et son nom), que la page reconnaît telles quelles au lieu de chercher le nom
+        val t = d.lieu?.let { "${it.lat}, ${it.lon}" + if (it.nom != "Destination") " (${it.nom})" else "" } ?: d.recherche
         page.evaluateJavascript("(q=>{q.focus();q.value=${JSONObject.quote(t)};q.dispatchEvent(new Event('input',{bubbles:true}))})(document.querySelector('#q'))", null)
     }
     override fun onPause() { copierReglages(); super.onPause() }
