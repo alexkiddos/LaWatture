@@ -43,16 +43,18 @@
   const isEV = () => appMode !== 'nav';
   // pourcentage de batterie prévu : négatif si l'autonomie ne suffit pas (« −12 % » : il manque 12 % pour y arriver)
   const pct = p => { const r = Math.round(p); return (r < 0 ? '−' + -r : r) + '\u00a0%'; };
-  // Profils véhicule (ve:cars = { active, list }) : nom, batterie utile (kWh), puissance de charge max (kW) et
+  // Profils véhicule (ve:cars = { active, list }) : nom, batterie utile (kWh), masse (kg, conducteur compris : sert au
+  // dénivelé), puissance de charge max (kW) et
   // consommation réelle relevée sur EV Database (Wh/km) : ville, autoroute (110 km/h), mixte, par temps froid
   // (−10 °C, chauffage) et doux (23 °C, sans clim). Ancien réglage unique (ve:car, kWh/100 km) repris au 1er lancement.
   const WH_KEYS = ['cityC', 'hwyC', 'combC', 'cityM', 'hwyM', 'combM'];
   const WH_DEF = { cityC: 160, hwyC: 220, combC: 190, cityM: 110, hwyM: 170, combM: 140 };
+  const KG_DEF = 1900;
   // courbe de charge : puissance acceptée (kW) à 0, 10, … 100 % (relevée sur EVKX) ; par défaut, tirée d'une puissance max
   const curveFromKw = kw => [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(x =>
     Math.round(kw * (x <= 50 ? .95 : x <= 80 ? .95 - (x - 50) * .012 : Math.max(.15, .59 - (x - 80) * .022))));
   const newCar = (name, o = {}) => ({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name,
-    kwh: 52, ...o, wh: { ...WH_DEF, ...(o.wh || {}) }, curve: o.curve ? [...o.curve] : curveFromKw(o.kw || 100) });
+    kwh: 52, kg: KG_DEF, ...o, wh: { ...WH_DEF, ...(o.wh || {}) }, curve: o.curve ? [...o.curve] : curveFromKw(o.kw || 100) });
   let cars = store.get('cars', null);
   if (!cars?.list?.length) {
     const old = store.get('car', null), c = newCar('Ma voiture');
@@ -63,7 +65,7 @@
     cars = { active: c.id, list: [c] };
     if (old) store.set('cars', cars);
   }
-  cars.list.forEach(c => { if (!c.curve) c.curve = curveFromKw(c.kw || 100); delete c.kw; });
+  cars.list.forEach(c => { if (!c.curve) c.curve = curveFromKw(c.kw || 100); delete c.kw; if (!(c.kg > 0)) c.kg = KG_DEF; });
   let veh = cars.list.find(c => c.id === cars.active) || cars.list[0];
   const saveCars = () => { cars.active = veh.id; store.set('cars', cars); };
   // température extérieure (°C) : entre froid (−10 °C) et doux (23 °C), conso interpolée
@@ -86,7 +88,24 @@
     return { city, hwy, comb, at: v => v <= V_CITY ? city : A + B * v * v };
   }
   const vmaxKmh = () => saved.vmax || 0;
-  const eSig = () => JSON.stringify([veh.wh, calF(), tempC, vmaxKmh()]);
+  const eSig = () => JSON.stringify([veh.wh, calF(), tempC, vmaxKmh(), kgOf()]);
+
+  // ----- Dénivelé -----
+  // Altitude de chaque point : 3e coordonnée des tracés GraphHopper (elevation: true). En montée, l'énergie
+  // potentielle m·g·Δh passe par la traction (rendement ETA_DRIVE). En descente, elle couvre d'abord ce que le
+  // tronçon aurait coûté à plat ; le surplus est récupéré au freinage régénératif (ETA_REGEN), tronçon alors négatif.
+  // Le facteur de calibrage s'applique aussi à cette part : la conso prévue reste proportionnelle à calF (calCheck).
+  // Sans altitude (anciens tracés, détours) : tronçon compté à plat.
+  const G = 9.81, ETA_DRIVE = .9, ETA_REGEN = .65;
+  const kgOf = (c = veh) => c.kg > 0 ? c.kg : KG_DEF;
+  function slopeWh(flat, dh, F) {          // flat : Wh du tronçon à plat (déjà × F) ; dh : dénivelé en m
+    if (!dh) return flat;
+    const p = F * kgOf() * G * Math.abs(dh) / 3600;
+    if (dh > 0) return flat + p / ETA_DRIVE;
+    const w = flat * ETA_DRIVE;              // énergie demandée aux roues sur le plat
+    return w >= p ? (w - p) / ETA_DRIVE : -(p - w) * ETA_REGEN;
+  }
+  const zOf = q => (q && Number.isFinite(q[2]) ? q[2] : NaN);
 
   // ----- Conso de référence calibrée (comme ABRP) -----
   // Référence = Wh/km à 110 km/h par temps doux (« Highway - Mild Weather » d'EV Database) × facteur appris.
@@ -98,15 +117,16 @@
   function calF(c = veh) { return c.cal ? Math.max(.6, Math.min(1.6, c.cal.r / c.cal.e)) : 1; }
   const refWh = () => Math.round(veh.wh.hwyM * calF());
   const eCache = new WeakMap();
-  // énergie cumulée (Wh) depuis le début du tracé R, point par point
+  // énergie cumulée (Wh) depuis le début du tracé R, point par point ; avec le dénivelé, elle peut redescendre
   function eArr(R) {
     const sig = eSig(), hit = eCache.get(R); if (hit?.sig === sig) return hit.e;
-    const m = consModel(), vm = vmaxKmh(), e = new Float64Array(R.n);
+    const m = consModel(), F = calF(), vm = vmaxKmh(), c = R.c || [], e = new Float64Array(R.n);
     for (let i = 1; i < R.n; i++) {
       const dd = R.cum[i] - R.cum[i - 1], dt = R.tcum[i] - R.tcum[i - 1];
       let wh = m.comb;
       if (dt > 0 && dd > 0) { let v = dd / dt * 3.6; if (vm) v = Math.min(v, vm); wh = m.at(Math.max(5, Math.min(200, v))); }
-      e[i] = e[i - 1] + dd / 1000 * wh;
+      const dh = zOf(c[i]) - zOf(c[i - 1]);
+      e[i] = e[i - 1] + (Number.isFinite(dh) ? slopeWh(dd / 1000 * wh, dh, F) : dd / 1000 * wh);
     }
     eCache.set(R, { sig, e });
     return e;
@@ -122,14 +142,24 @@
   const whToPct = wh => wh / (veh.kwh * 10);
   const pctR = (R, a, b) => b > a ? whToPct(eAt(R, b) - eAt(R, a)) : 0;        // % de batterie de a à b sur le tracé
   const pctOff = m => whToPct(m / 1000 * consModel().at(50));                  // % pour m mètres de détour
-  // distance où l'on a dépensé p % depuis a (première batterie vide, portée)
+  // distance où l'on a dépensé p % depuis a (première batterie vide, portée) : premier passage après a, l'énergie
+  // cumulée n'étant plus croissante avec le dénivelé (une descente ne rend pas la batterie vidée avant elle)
   function dAfter(R, a, p) {
     const e = eArr(R), goal = eAt(R, a) + p * veh.kwh * 10;
-    if (goal >= e[R.n - 1]) return R.total + (goal - e[R.n - 1]) / consModel().comb * 1000;
-    let lo = 0, hi = R.n - 1;
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (e[mid] < goal) lo = mid; else hi = mid; }
-    const de = e[hi] - e[lo];
-    return Math.max(a, R.cum[lo] + (de > 0 ? (goal - e[lo]) / de * (R.cum[hi] - R.cum[lo]) : 0));
+    for (let i = Math.max(1, a > 0 ? GD.segAt(R, Math.min(a, R.total)) + 1 : 1); i < R.n; i++) {
+      if (e[i] < goal) continue;
+      const de = e[i] - e[i - 1];
+      return Math.max(a, R.cum[i - 1] + (de > 0 ? (goal - e[i - 1]) / de * (R.cum[i] - R.cum[i - 1]) : 0));
+    }
+    return R.total + Math.max(0, goal - e[R.n - 1]) / consModel().comb * 1000;
+  }
+  // dénivelé positif et négatif (m) d'un tracé préparé, là où l'altitude est connue ; null sans altitude
+  const climbCache = new WeakMap();
+  function climb(R) {
+    if (climbCache.has(R)) return climbCache.get(R);
+    let up = 0, down = 0, ok = false; const c = R.c || [];
+    for (let i = 1; i < R.n; i++) { const dh = zOf(c[i]) - zOf(c[i - 1]); if (!Number.isFinite(dh)) continue; ok = true; if (dh > 0) up += dh; else down -= dh; }
+    const r = ok ? { up, down } : null; climbCache.set(R, r); return r;
   }
   let socStart = store.get('navSoc', 100);                  // batterie au départ (même réglage que pendant le guidage)
   document.body.classList.add('m-' + appMode);
@@ -1286,6 +1316,7 @@
 
   // ---------- Options du trajet ----------
   const saved = store.get('plan', { stops: 'fewest', soc: 5, avoid: [] });
+  saved.avoid = (saved.avoid || []).filter(v => v === 'tolls');   // autoroutes, ferries, frontières : options retirées
   if (saved.vmax == null) saved.vmax = 0;              // vitesse maximale (km/h, 0 = libre)
   let plan = structuredClone(saved);
   function renderOpts() {
@@ -1908,14 +1939,12 @@
   });
 
   // ---------- Itinéraire : fiche « Destinations », tracé estimé, points de passage ----------
-  // Moteur : GraphHopper de LaWatture (js/routage.js). Le tracé estimé ignore
-  // les options du trajet (péages, autoroutes, ferries, vitesse) : profil voiture par défaut, sans
-  // custom_model, donc mode rapide de GraphHopper (contraction hierarchies), étapes et points de passage
-  // compris. Les options ne servent qu'au calcul de « Planifier ». Le trajet est gardé en tronçons (un par paire de points consécutifs) :
+  // Moteur : GraphHopper de LaWatture (js/routage.js), toujours en mode rapide (contraction hierarchies). Le tracé
+  // estimé ignore les options (péages, vitesse maximale), qui ne servent qu'au calcul de « Planifier ». Le trajet est gardé en tronçons (un par paire de points consécutifs) :
   // un changement ne recalcule que le tronçon touché, jamais tout le trajet.
   //   - glisser le tracé ou un point de passage : comme ABRP, le point blanc suit le doigt et le tracé
   //     se redessine à travers lui (une requête à la fois, sur le seul tronçon touché) ; appliqué au lâcher,
-  //     relancé en pass_through seulement si le tracé fait demi-tour au point de passage.
+  //     point décalé vers l'autre chaussée si le tracé fait demi-tour au point de passage.
   //   - cliquer un point de passage : retiré tout de suite, tronçon d'avant repris du cache (0 requête).
   //   - repère sur la carte : « Ajouter au trajet » insère une étape au meilleur endroit (1 requête courte).
   //   - étape (goutte blanche, comme ABRP) déplaçable comme un point de passage : le tracé la suit, appliqué au lâcher,
@@ -1926,11 +1955,10 @@
   var rt = null, rtDrag = null;      // var : lus par closeAll et l'appui long, déclarés plus haut
   const RT = window.LW2.routage;
   const rtCache = new Map();         // clé : points → tronçons (listes de coordonnées) du tracé estimé
-  const estOpts = () => ({ limite: saved.vmax || 0 });   // tracé estimé : mode rapide GraphHopper, sans rien éviter (vitesse maximale gardée)
+  const estOpts = () => ({ limite: saved.vmax || 0 });   // variante « estimé » de « Planifier » : péages compris
   const rtMk = { pts: [], label: null, ask: null };
   const IN_FRANCE = p => p && p.lng > -5.6 && p.lng < 10 && p.lat > 41 && p.lat < 51.6;
-  const rtOpts = () => ({ eviterPeages: saved.avoid.includes('tolls'), eviterAutoroutes: saved.avoid.includes('highways'),
-    eviterFerries: saved.avoid.includes('ferries'), limite: saved.vmax || 0 });
+  const rtOpts = () => ({ eviterPeages: saved.avoid.includes('tolls'), limite: saved.vmax || 0 });
   const fmtDur = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
   const hav = (a, b) => { const k = Math.PI / 180, s = Math.sin((b[1] - a[1]) * k / 2) ** 2 + Math.cos(a[1] * k) * Math.cos(b[1] * k) * Math.sin((b[0] - a[0]) * k / 2) ** 2;
     return 12742e3 * Math.asin(Math.sqrt(s)); };
@@ -1940,6 +1968,7 @@
     const m = (e && e.message) || '';
     if (/out of bounds/i.test(m)) return 'Un des lieux est hors de la zone couverte par le calcul d\'itinéraire.';
     if (/cannot find point|not find point|connection between locations not found|no path/i.test(m)) return 'Aucune route trouvée entre ces lieux.';
+    if (/profile .*does not exist/i.test(m)) return 'Le calcul sans péage n\'est pas disponible sur le serveur.';
     if (/failed to fetch|networkerror|load failed/i.test(m)) return 'Serveur d\'itinéraire injoignable : vérifiez la connexion.';
     // cause inconnue : on la montre (réponse du serveur ou erreur de l'appli), pour pouvoir la signaler
     const why = e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError ? `erreur de l'appli : ${m}` : m;
@@ -1970,7 +1999,7 @@
     const key = keyOf(list);
     if (rtCache.has(key)) return rtCache.get(key);
     rt.nReq++;
-    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon, kind: p.kind || 'stop' })), estOpts(), 'rapide');
+    const path = await RT.calculer(list.map(p => ({ lat: p.lat, lng: p.lon })));      // sans options : le cache reste valable quand elles changent
     const legs = splitLegs(path, list);
     rtCache.set(key, legs);
     legs.forEach((l, j) => rtCache.set(keyOf([list[j], list[j + 1]]), [l]));   // chaque tronçon resservira (retrait d'un point)
@@ -2014,27 +2043,26 @@
   const lenOf = legs => legs.reduce((s, l) => s + l.reduce((t, c, k) => k ? t + hav(l[k - 1], c) : 0, 0), 0);
   // point à m mètres de p, dans la direction cap (degrés)
   const shiftBy = (p, cap, m) => { const k = Math.PI / 180; return [p[0] + m * Math.sin(cap * k) / (111320 * Math.cos(p[1] * k)), p[1] + m * Math.cos(cap * k) / 110540]; };
-  // tronçons [a → via → b] : mode rapide d'abord, pass_through seulement si demi-tour.
-  // Aller-retour (mauvaise chaussée) : le point est décalé vers l'autre chaussée, perpendiculairement à
+  // tronçons [a → via → b]. Demi-tour au point ou aller-retour (mauvaise chaussée) : le point est décalé vers l'autre chaussée, perpendiculairement à
   // l'axe de la route (60 m avant → 60 m après le point, une bretelle juste avant le point faussait un cap
   // mesuré d'un seul côté) : 30 m puis 50 m à gauche du sens où le tracé passe (= à droite du sens voulu),
-  // puis 40 m de l'autre côté ; gardé si l'aller-retour disparaît et que le tracé raccourcit. Le serveur
-  // ignore les caps imposés (headings) : essayé, tracé inchangé. Vérifié sur le vrai serveur : N 157, A84,
+  // puis 40 m de l'autre côté ; gardé si l'aller-retour disparaît et que le tracé raccourcit. Vérifié sur le vrai serveur : N 157, A84,
   // A11, A10, A13, A28 corrigées (un point sur un échangeur de l'A13 : non corrigé, alerte) ; pas de fausse
   // alerte sur une chaussée unique (N 12, départementale).
   async function legsThrough(a, via, b) {
     let legs = await legsFor([a, { ...via, kind: 'stop' }, b]);
-    if (via.via && uTurn(legs[0], legs[1])) { legs = await legsFor([a, { ...via, kind: 'pass' }, b]); via.kind = 'pass'; }
-    if (via.via && doubleBack(legs[0], legs[1])) {
-      const here = legs[1][0], travel = capOf(ptAlong(legs[0], true, 60), ptAlong(legs[1], false, 60));
+    const turns = l => uTurn(l[0], l[1]) || doubleBack(l[0], l[1]);
+    if (via.via && turns(legs)) {
+      // demi-tour au point même : les 60 m d'avant et d'après se superposent, seul le sens d'arrivée compte
+      const here = legs[1][0], travel = capOf(ptAlong(legs[0], true, 60), uTurn(legs[0], legs[1]) ? here : ptAlong(legs[1], false, 60));
       for (const [side, m] of [[-90, 30], [-90, 50], [90, 40]]) {
         const [lon, lat] = shiftBy(here, travel + side, m);
         try {
           const alt = await legsFor([a, { ...via, lon, lat, kind: 'stop' }, b]);
-          if (!doubleBack(alt[0], alt[1]) && lenOf(alt) < lenOf(legs) - 50) { legs = alt; Object.assign(via, { lon, lat, kind: 'stop' }); break; }
+          if (!turns(alt) && lenOf(alt) < lenOf(legs) - 50) { legs = alt; Object.assign(via, { lon, lat, kind: 'stop' }); break; }
         } catch {}
       }
-      if (doubleBack(legs[0], legs[1])) toast('Le tracé fait demi-tour près de ce point de passage : déplacez-le si ce n\'est pas voulu');
+      if (turns(legs)) toast('Le tracé fait demi-tour près de ce point de passage : déplacez-le si ce n\'est pas voulu');
     }
     return legs;
   }
@@ -2881,7 +2909,7 @@
   }
 
   // ---------- Trajet planifié (après « Planifier ») ----------
-  // Variantes GraphHopper (rapide, sans péage, plus courte, autres couloirs : voir routage.js), dédoublonnées,
+  // Variantes GraphHopper (rapide, sans péage, autres couloirs : voir routage.js), dédoublonnées,
   // triées par durée, 3 au plus. Fiche repliée : une carte par variante, on glisse pour changer ; sur la carte,
   // la variante choisie en bleu, les autres en bleu clair avec une bulle d'écart (toucher = choisir).
   // Fiche dépliée : frise des étapes (heures de passage, durée et routes de chaque tronçon), Bornes sur le
@@ -2983,23 +3011,14 @@
     enterPlanned(); setLines(rt.legs); renderPlan();
     try {
       rt.nReq++;
-      const pts = rt.pts.map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' }));
-      // avec des étapes, GraphHopper ne propose pas d'autres couloirs (alternative_route : 2 points seulement) :
-      // on les demande tronçon par tronçon, puis chaque autre couloir remplace son tronçon dans le trajet le plus rapide
-      const multi = pts.length > 2 && pts.length <= 6 && !rt.pts.some(x => x.via);
-      // le tracé estimé (mode rapide, sans les options du trajet) figure toujours parmi les variantes :
+      const pts = rt.pts.map(x => ({ lat: x.lat, lng: x.lon }));
+      // le tracé estimé (péages compris) figure toujours parmi les variantes :
       // avec « Éviter les péages » activé, il serait sinon absent dès qu'il prend une autoroute à péage
-      const { limite, ...avoid } = rtOpts(), withOpts = Object.values(avoid).some(Boolean);
-      const [res, perLeg, est] = await Promise.all([RT.variantes(pts, rtOpts()),
-        multi ? Promise.all(pts.slice(0, -1).map((a, j) => RT.variantes([a, pts[j + 1]], rtOpts()).catch(() => []))) : null,
-        withOpts ? RT.calculer(pts, estOpts(), 'rapide').catch(() => null) : null]);
+      const [res, est] = await Promise.all([RT.variantes(pts, rtOpts()),
+        rtOpts().eviterPeages ? RT.calculer(pts, estOpts()).catch(() => null) : null]);
       if (!rt || seq !== rt.seq) return;
       const all = res.map(r => ({ id: r.id, path: r.path }));
       if (est) all.push({ id: 'estime', path: est });
-      if (perLeg && perLeg.every(l => l.length)) {
-        const base = perLeg.map(l => l.reduce((m, r) => r.path.time < m.time ? r.path : m, l[0].path));
-        perLeg.forEach((l, j) => l.forEach((r, n) => { if (r.path !== base[j]) all.push({ id: `t${j}-${n}`, path: mergePaths(base.map((b, k) => k === j ? r.path : b)) }); }));
-      }
       let vars = all.map(r => makeVar(r.id, r.path)).sort((a, b) => a.time - b.time);
       const same = (v, w) => Math.abs(w.dist - v.dist) < Math.max(500, v.dist * .01) && Math.abs(w.time - v.time) < 90000;
       const E = vars.find(v => v.id === 'estime');
@@ -3221,9 +3240,11 @@
   const tollTag = v => { if (!v.toll) return ''; const e = tollSum(v); return `<span class="pl-tag">Péages${e > 0 ? ' ≈ ' + eurUp(e) : ''}</span>`; };
   function varHead(v, s, k, extra = '') {
     const P = rt.plan, d = Math.round((v.time - P.vars[0].time) / 60000), last = s[s.length - 1], via = topRefs(v.refs, 1)[0];
+    const cl = v.path ? climb(vR(v)) : null, m = x => `${Math.round(x).toLocaleString('fr-FR')} m`;
+    const relief = cl && cl.up >= 1 ? `<span title="Dénivelé : ${m(cl.up)} de montée, ${m(cl.down)} de descente"><svg class="i"><use href="#i-climb"/></svg>+${m(cl.up)}</span>` : '';
     const badge = v.id === 'enregistre' ? '<span class="pl-badge">Tracé enregistré</span>' : k === 0 ? '<span class="pl-badge">Le plus rapide</span>' : `<span class="pl-badge grey">${d < 1 ? 'Même durée' : '+' + d + ' min'}</span>`;
     return `<div class="pl-top"><span class="pl-dur">${fmtLong(last.arr - s[0].dep)}</span>${badge}</div>
-      <div class="pl-meta"><span><svg class="i"><use href="#i-route"/></svg>${fmtKm(v.dist)}</span><span><svg class="i"><use href="#i-flag"/></svg>Arrivée ${hhmm(last.arr)}</span>${via ? `<span>par ${esc(via)}</span>` : ''}${extra}${trafficTag(v)}</div>`;
+      <div class="pl-meta"><span><svg class="i"><use href="#i-route"/></svg>${fmtKm(v.dist)}</span><span><svg class="i"><use href="#i-flag"/></svg>Arrivée ${hhmm(last.arr)}</span>${relief}${via ? `<span>par ${esc(via)}</span>` : ''}${extra}${trafficTag(v)}</div>`;
   }
   const car = $('#plCar'); let carT = null, carLock = false;
   const carStep = () => (car.firstElementChild?.offsetWidth || 1) + 10;
@@ -3613,6 +3634,19 @@
       while (i < t.length) { y += d(); x += d(); c.push([x / 1e5, y / 1e5]); }
       return c;
     },
+    // altitudes (m), au décimètre, même codage par différences : champ « ele » du tracé, absent sans altitude
+    encZ(c) {
+      let o = '', pz = 0;
+      const e = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { o += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } o += String.fromCharCode(v + 63); };
+      for (const q of c) { const Z = Math.round(q[2] * 10); e(Z - pz); pz = Z; }
+      return o;
+    },
+    decZ(t) {
+      const z = []; let i = 0, v = 0;
+      const d = () => { let r = 0, sh = 0, b; do { b = t.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20); return r & 1 ? ~(r >> 1) : r >> 1; };
+      while (i < t.length) { v += d(); z.push(v / 10); }
+      return z;
+    },
   };
   const INS_KEYS = ['sign', 'interval', 'distance', 'time', 'text', 'street_name', 'street_ref', 'exit_number'];
   function packPath(p) {
@@ -3620,11 +3654,16 @@
       .map(k => [k, k === 'distance' || k === 'time' ? Math.round(x[k]) : x[k]])));
     const det = {}; for (const k of ['street_ref', 'toll', 'max_speed']) if (p.details?.[k]?.length) det[k] = p.details[k];
     const rings = (p.details?.roundabout || []).filter(q => q[2] === true); if (rings.length) det.roundabout = rings;
-    return { v: 1, time: Math.round(p.time), distance: Math.round(p.distance), points: poly.enc(p.points.coordinates), instructions: ins,
+    const c = p.points.coordinates, z = c.length && c.every(q => Number.isFinite(q[2]));
+    return { v: 1, time: Math.round(p.time), distance: Math.round(p.distance), points: poly.enc(c), ...(z ? { ele: poly.encZ(c) } : {}), instructions: ins,
       details: det, snapped_waypoints: (p.snapped_waypoints?.coordinates || []).map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]) };
   }
-  const unpackPath = t => ({ time: t.time, distance: t.distance, points: { coordinates: poly.dec(t.points) }, instructions: t.instructions || [],
-    details: t.details || {}, snapped_waypoints: { coordinates: t.snapped_waypoints || [] } });
+  function unpackPath(t) {
+    const c = poly.dec(t.points), z = t.ele ? poly.decZ(t.ele) : null;
+    if (z?.length === c.length) c.forEach((q, i) => q.push(z[i]));
+    return { time: t.time, distance: t.distance, points: { coordinates: c }, instructions: t.instructions || [],
+      details: t.details || {}, snapped_waypoints: { coordinates: t.snapped_waypoints || [] } };
+  }
   // morceau [a, b] d'un tracé (indices de points), par slicePath (plus bas) : il lui faut les distances cumulées
   const cutPath = (p, a, b) => { const c = p.points.coordinates, cum = [0]; for (let k = 1; k < c.length; k++) cum.push(cum[k - 1] + hav(c[k - 1], c[k])); return slicePath(p, { cum }, a, b); };
   // morceaux bout à bout. L'arrivée (4) d'un morceau qui n'est pas le dernier serait annoncée comme la destination :
@@ -3653,7 +3692,7 @@
     const end = splitIdx(path, rt.pts)[1];
     let k = 0, best = Infinity;
     for (let i = 0; i < end; i++) { const d = hav(c[i], from); if (d < best) { best = d; k = i; } }
-    const ap = await RT.calculer([{ lat: from[1], lng: from[0], kind: 'stop' }, { lat: c[k][1], lng: c[k][0], kind: 'stop' }], rtOpts(), 'rapide');
+    const ap = await RT.calculer([{ lat: from[1], lng: from[0] }, { lat: c[k][1], lng: c[k][0] }], rtOpts());
     const m = stitch([ap, cutPath(path, k, c.length - 1)], [0]);
     m.snapped_waypoints = { coordinates: [from, ...path.snapped_waypoints.coordinates.slice(1)] };
     return m;
@@ -3682,9 +3721,8 @@
     rt.plan = { vars: keep, sel: keep.length ? rt.plan.sel : 0, busy: true, fige: true }; enterPlanned(); setLines(rt.legs); renderPlan();
     try {
       rt.nReq++;
-      const list = rt.pts.slice(a, b + 1).map(x => ({ lat: x.lat, lng: x.lon, kind: x.kind || 'stop' }));
-      list[0].kind = list[list.length - 1].kind = 'stop';
-      const fresh = await RT.calculer(list, rtOpts(), 'rapide');
+      const list = rt.pts.slice(a, b + 1).map(x => ({ lat: x.lat, lng: x.lon }));
+      const fresh = await RT.calculer(list, rtOpts());
       if (!rt || seq !== rt.seq) return;
       const op = F.v.path, last = op.points.coordinates.length - 1, pieces = [];
       if (a > 0) pieces.push(cutPath(op, 0, F.v.idx[a]));
@@ -4719,6 +4757,7 @@
   // ----- Véhicule -----
   const VEH_F = [
     { k: 'kwh', lb: 'Batterie utile', sub: 'capacité réellement utilisable', u: 'kWh', step: 1, min: 10, max: 200 },
+    { k: 'kg', lb: 'Masse', sub: 'conducteur compris, pour le dénivelé', u: 'kg', step: 50, min: 600, max: 4000 },
   ];
   const num = v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
   const WH_MIN = 50, WH_MAX = 600;
@@ -5014,7 +5053,7 @@
     const span = Math.max(4000, c.off * 3);
     const dA = Math.min(Math.max(dMin, c.d - span), c.d), dB = Math.max(Math.min(dMax, c.d + span), c.d);
     const A = GD.pointAt(R, dA), B = GD.pointAt(R, dB);
-    const pr = GD.route([A.ll, [c.s.lon, c.s.lat], B.ll], [A.brg, null, B.brg], rtOpts()).then(p => {
+    const pr = GD.route([A.ll, [c.s.lon, c.s.lat], B.ll], A.brg, rtOpts()).then(p => {
       const D = GD.prepare(p, []), dc = D.c, lo = dA - 300, hi = dB + 300, TH = 15;
       const offAt = i => GD.project(R, dc[i], lo, hi).off;
       let e = 0; while (e < dc.length - 1 && offAt(e + 1) < TH) e++;              // sortie : dernier point encore sur le tracé
@@ -5361,7 +5400,7 @@
     const A = GD.pointAt(R, tb), hd = f.heading != null && !isNaN(f.heading) && S.v > 3 ? f.heading : null;
     nav.joining = true; renderBanner();
     try {
-      const path = await GD.route([[f.lon, f.lat], A.ll], [hd, A.brg], rtOpts());
+      const path = await GD.route([[f.lon, f.lat], A.ll], hd, rtOpts());
       if (!nav || nav.S !== S || nav.base !== B) return;
       const j = GD.segAt(R, tb);
       nav.join = { path, D: GD.prepare(path, []), mb: Math.min(R.n - 1, R.cum[j] >= tb - .5 ? j : j + 1) }; nav.joinDone = false;
@@ -5787,7 +5826,7 @@
       setTimeout(go, 800);
     }
   }
-  if (SIM) window.__dbg = { rt: () => rt, detDone, detourFor, GD, vR, map: () => map };       // simulation : accès pour les tests
+  if (SIM) window.__dbg = { rt: () => rt, detDone, detourFor, GD, vR, map: () => map, eArr, dAfter, climb, packPath, unpackPath };   // simulation : accès pour les tests
 
   renderBookmarks();
 

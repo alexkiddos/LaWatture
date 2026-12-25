@@ -12,7 +12,7 @@
        → annonces vocales (une seule fois chacune, plus tôt quand on roule vite)
        → hors du tracé quelques secondes ou à contresens : signalé (événement 'lost'), jamais de recalcul
          automatique ; l'interface propose de guider vers le tracé (restart). Recalcul complet seulement
-         sur demande (reroute : étape ajoutée / retirée, options), avec le cap (headings).
+         sur demande (reroute : étape ajoutée / retirée, options), avec le cap de la voiture.
 
    Entre deux positions (1 par seconde), la flèche avance le long du tracé à la vitesse
    mesurée : le mouvement reste fluide (display()).
@@ -23,7 +23,6 @@
 (function (global) {
   'use strict';
   global.LW2 = global.LW2 || {};
-  const GH = 'https://api.lawatture.fr';
   const RAD = Math.PI / 180;
 
   /* ----------------------------- Géométrie ----------------------------- */
@@ -285,27 +284,26 @@
   };
 
   /* --------------------------- Recalcul (serveur) --------------------------- */
-  // points : [[lon, lat], …] ; heading : cap au départ (degrés), ou un cap par point (null = libre) ; o : options du trajet
+  // Toujours en mode rapide (js/routage.js) : le serveur n'y accepte pas de cap au départ. Si le tracé part à l'opposé du
+  // cap de la voiture, le départ a sans doute été accroché à la chaussée d'en face : on réessaie depuis un point décalé
+  // vers la droite (15 puis 30 m), gardé s'il part dans le bon sens. Sinon le demi-tour est réel (rue à double sens).
+  // Même règle dans l'appli Android : Api.depuis.
+  const aContresens = (path, cap) => {
+    const c = path.points.coordinates; let d = 0, i = 0;
+    while (i < c.length - 1 && d < 40) { d += hav(c[i], c[i + 1]); i++; }
+    return d >= 40 && angDiff(bearing(c[0], c[i]), cap) > 120;
+  };
+  // points : [[lon, lat], …] ; heading : cap au départ (degrés, null = libre) ; o : options du trajet
   async function route(points, heading, o = {}) {
-    const p = { points, profile: 'car', points_encoded: false, instructions: true, locale: 'fr', elevation: false,
-      details: ['street_ref', 'toll', 'max_speed', 'roundabout'], 'ch.disable': true };
-    const priority = [];
-    if (o.eviterPeages) priority.push({ if: 'toll == ALL', multiply_by: '0.1' });
-    if (o.eviterAutoroutes) priority.push({ if: 'road_class == MOTORWAY', multiply_by: '0.1' });
-    if (o.eviterFerries) priority.push({ if: 'road_environment == FERRY', multiply_by: '0' });
-    const cm = {};
-    if (priority.length) cm.priority = priority;
-    if (o.limite > 0) cm.speed = [{ if: 'true', limit_to: String(o.limite) }];   // vitesse maximale des options
-    if (cm.priority || cm.speed) p.custom_model = cm;
-    const post = async q => { const r = await fetch(GH + '/route', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) });
-      let d = {}; try { d = await r.json(); } catch (e) {} return { ok: r.ok && d.paths?.length, d }; };
-    // cap au départ : évite le demi-tour (le serveur peut refuser les caps : on réessaie sans)
-    const hs = Array.isArray(heading) ? heading : heading != null ? [heading] : [];
-    let res = hs.some(h => h != null) ? await post({ ...p, headings: points.map((_, k) => hs[k] != null ? Math.round(hs[k]) : 'NaN'), heading_penalty: 300 }) : { ok: false };
-    if (!res.ok) res = await post(p);
-    if (!res.ok) { const q = { ...p, details: ['street_ref', 'toll'] }; res = await post(q); }
-    if (!res.ok) throw new Error(res.d?.message || 'Recalcul impossible');
-    return res.d.paths[0];
+    const calculer = (p0) => global.LW2.routage.calculer([p0, ...points.slice(1)].map(([lng, lat]) => ({ lng, lat })), o);
+    const path = await calculer(points[0]);
+    if (heading == null || !aContresens(path, heading)) return path;
+    const [lon, lat] = points[0], a = (heading + 90) * RAD;
+    for (const m of [15, 30]) {
+      const p = await calculer([lon + m * Math.sin(a) / (111195 * Math.cos(lat * RAD)), lat + m * Math.cos(a) / 111195]).catch(() => null);
+      if (p && !aContresens(p, heading)) return p;
+    }
+    return path;
   }
 
   /* ------------------------------ Simulation ------------------------------ */

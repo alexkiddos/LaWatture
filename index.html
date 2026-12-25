@@ -170,14 +170,11 @@
 
     <div class="section-title">Vitesse maximale</div>
     <div class="seg" id="segVmax"><button data-v="0">Libre</button><button data-v="120">120</button><button data-v="110">110</button><button data-v="100">100</button><button data-v="90">90</button></div>
-    <div class="opt-note">Plafond appliqué à toutes les routes : itinéraire, heures d'arrivée et consommation en tiennent compte.</div>
+    <div class="opt-note">Heures d'arrivée et consommation en tiennent compte. À 110 km/h ou moins, l'itinéraire est aussi choisi pour cette vitesse, sauf si vous évitez les péages.</div>
 
     <div class="section-title">Éviter sur le trajet</div>
     <div class="opt-rows" id="avoid">
       <button class="chip" data-v="tolls" role="switch"><svg class="i sm"><use href="#i-toll"/></svg><span>Péages</span><span class="sw" aria-hidden="true"></span></button>
-      <button class="chip" data-v="highways" role="switch"><svg class="i sm"><use href="#i-highway"/></svg><span>Autoroutes</span><span class="sw" aria-hidden="true"></span></button>
-      <button class="chip" data-v="ferries" role="switch"><svg class="i sm"><use href="#i-ship"/></svg><span>Ferries et trains autos</span><span class="sw" aria-hidden="true"></span></button>
-      <button class="chip" data-v="borders" role="switch"><svg class="i sm"><use href="#i-passport"/></svg><span>Frontières</span><span class="sw" aria-hidden="true"></span></button>
     </div>
 
     <div class="section-title">Affichage en conduite</div>
@@ -757,6 +754,7 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="5" r="2.2"/><path d="M8.2 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.8"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="i-climb" viewBox="0 0 24 24"><path d="M2 20l6.5-10 4 5.5L15.5 11 22 20z"/></symbol>
   <symbol id="i-fork" viewBox="0 0 24 24"><path d="M12 21v-7M12 14 6 8M12 14l6-6M6 8V3.5M6 3.5 3.5 6M6 3.5 8.5 6M18 8V3.5M18 3.5 15.5 6M18 3.5 20.5 6"/></symbol>
   <symbol id="i-vert" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18" r="1.3" fill="currentColor"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></symbol>

@@ -73,8 +73,8 @@ limites des modèles d'Android Auto, qui placent eux-mêmes listes et bandeaux :
 
 ## Réglages dans la voiture
 
-Bouton « Réglages » de l'accueil : **Mode** (Guidage / Électrique), **Options du trajet** (péages, autoroutes, ferries
-évités, vitesse maximale), **Véhicule** et température (mode Électrique), **Voix**, **Affichage** (fond de carte,
+Bouton « Réglages » de l'accueil : **Mode** (Guidage / Électrique), **Options du trajet** (péages évités,
+vitesse maximale), **Véhicule** et température (mode Électrique), **Voix**, **Affichage** (fond de carte,
 jour / nuit, info trafic, travaux, zones de vigilance, bornes, filtres). Chaque réglage reprend celui du téléphone tant qu'il n'a pas été
 changé dans la voiture ; changé ensuite sur le téléphone, c'est le téléphone qui l'emporte (`Moteur.synchroniser`).
 « Reprendre les réglages du téléphone » oublie tout ce qui a été changé dans la voiture. Les options s'appliquent au

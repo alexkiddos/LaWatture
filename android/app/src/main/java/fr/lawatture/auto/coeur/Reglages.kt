@@ -67,7 +67,8 @@ class Reglages(json: String?) {
             DEFAUT.mapValues { (k, d) -> wh?.optDouble(k, d) ?: d },
             if (cb != null && cb.length() == 11) List(11) { cb.getDouble(it) } else List(11) { i -> val x = i * 10
                 Phrases.rond(kw * if (x <= 50) .95 else if (x <= 80) .95 - (x - 50) * .012 else maxOf(.15, .59 - (x - 80) * .022)).toDouble() },
-            cal?.let { val e = it.optDouble("e", 0.0); if (e > 0) (it.optDouble("r", e) / e).coerceIn(.6, 1.6) else null } ?: 1.0)
+            cal?.let { val e = it.optDouble("e", 0.0); if (e > 0) (it.optDouble("r", e) / e).coerceIn(.6, 1.6) else null } ?: 1.0,
+            c?.optDouble("kg", MASSE_DEFAUT)?.takeIf { it > 0 } ?: MASSE_DEFAUT)
     }
     /** Modèle d'énergie du téléphone (la voiture utilise Moteur.modeleEnergie, qui tient compte de ses propres réglages). */
     val energie get() = Energie(vehicule, temperature, options.vmax)
