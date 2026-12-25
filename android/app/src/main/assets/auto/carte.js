@@ -253,7 +253,7 @@
     const k = JSON.stringify(c.padding || null);
     if (cam && cam.k === k && proche(c.zoom, cam.zoom, .002) && ecartCap(c.bearing, cam.bearing) < .05 && proche(c.pitch, cam.pitch, .05)
       && proche(c.center[0], cam.center[0], 1e-6) && proche(c.center[1], cam.center[1], 1e-6)) return;
-    cam = { ...c, k }; moiQuiBouge = true; map.jumpTo(c); moiQuiBouge = false;
+    cam = { ...c, k }; moiQuiBouge = true; map.jumpTo(c); moiQuiBouge = false; redessiner = true;
   }
   // caméra déplacée ailleurs (aperçu, recentrage, doigt, redimensionnement) : la mémoire ne vaut plus
   let moiQuiBouge = false;
@@ -263,14 +263,18 @@
   // 60 fois par seconde pour rien.
   let attente = 0;
   function prochaine() { clearTimeout(attente); attente = setTimeout(() => { image = requestAnimationFrame(boucle); }, Math.max(0, intervalle() - 8)); }
-  function boucle(t) {
+  // Voiture (élément posé sur la carte) et caméra déplacées dans cette image-ci : la carte est redessinée tout de suite,
+  // dans la même image, et non à la suivante (sinon deux images envoyées à la voiture par déplacement, carte en retard)
+  let redessiner = false;
+  function boucle(t) { redessiner = false; etape(t); if (redessiner) map.redraw(); }
+  function etape(t) {
     if (enPause) return;
     prochaine();
     if (!S) { dernier = t; return; }
     const dt = Math.min(.6, (t - dernier) / 1000); dernier = t;
     const D = S.display(dt);
     if (!fleche || !proche(D.ll[0], fleche[0], 1e-6) || !proche(D.ll[1], fleche[1], 1e-6) || ecartCap(D.brg, fleche[2]) > .1) {
-      fleche = [D.ll[0], D.ll[1], D.brg]; placerVoiture(D.ll, D.brg);
+      fleche = [D.ll[0], D.ll[1], D.brg]; placerVoiture(D.ll, D.brg); redessiner = true;
     }
     if (S.onRoute) effacer(D.s);
     if (libre && t > libre) { libre = 0; vue = 'suivi'; }

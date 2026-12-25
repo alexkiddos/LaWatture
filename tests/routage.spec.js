@@ -98,3 +98,24 @@ test('recalcul : départ décalé à droite si le tracé part à l\'opposé du c
   expect(recues).toHaveLength(5);
   rapides(recues);
 });
+
+test('réseau qui décroche : nouvel essai automatique, puis erreur après 3 échecs', async ({ page }) => {
+  await preparer(page);
+  let n = 0, panne = 2;
+  await page.route('https://api.lawatture.fr/**', (r) => {
+    n++;
+    if (n <= panne) return n % 2 ? r.abort('internetdisconnected') : r.fulfill({ status: 503, body: 'redémarrage' });
+    return r.fulfill({ json: { paths: [chemin([A, nord(900)])] }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto('index.html');
+  await page.waitForFunction(() => window.LW2?.routage);
+  // coupure puis serveur indisponible : le 3e essai aboutit
+  const ok = await page.evaluate((p) => window.LW2.routage.calculer(p, {}).then(() => true, (e) => String(e)), PTS);
+  expect(ok).toBe(true);
+  expect(n).toBe(3);
+  // panne durable : 3 essais en tout, puis l'erreur remonte
+  n = 0; panne = 99;
+  const err = await page.evaluate((p) => window.LW2.routage.calculer(p, {}).then(() => 'ok', () => 'erreur'), PTS);
+  expect(err).toBe('erreur');
+  expect(n).toBe(3);
+});
