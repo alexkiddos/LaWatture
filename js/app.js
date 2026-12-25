@@ -1512,10 +1512,27 @@
     if (sp) { const x = savedPlans().find(y => y.key === sp.dataset.plan); exitSearch(); if (x) openSavedPlan(x); return; }
     const b = e.target.closest('[data-h]'); const hx = b && recent()[+b.dataset.h]; if (hx) goTo(hx);
   });
+  // « lat, lon » ou « lat lon », suivi ou non d'un nom entre parenthèses ; null si ce n'est pas un point valable
+  function coords(t) {
+    const m = t.match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*(?:\((.*)\))?$/);
+    if (!m) return null;
+    const lat = +m[1], lon = +m[2], nom = (m[3] || '').trim();
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || (!lat && !lon)) return null;
+    const xy = `${+lat.toFixed(6)}, ${+lon.toFixed(6)}`;
+    return { name: nom || 'Point GPS', label: nom ? `${nom} (${xy})` : `Point GPS ${xy}`, lon, lat };
+  }
   q.addEventListener('input', () => {
     clearTimeout(searchT); const text = q.value.trim();
     $('#btnQClear').hidden = !q.value; renderExtra();
     if (text.length < 2) { $('#results').innerHTML = ''; return; }
+    // coordonnées tapées ou reçues d'une autre appli (« 48.8656, 2.3212 », « 48.85,2.35 (Nom) ») : le point lui-même, pas une
+    // recherche de texte (qui donnait des adresses au hasard, en Serbie ou au Japon)
+    const pt = coords(text);
+    if (pt) {
+      searchCtl?.abort(); $('#results').innerHTML = row('pin', pt.label, 'data-i="0"', '');
+      $('#results').onclick = ev => { if (ev.target.closest('[data-i]')) goTo(pt); };
+      return;
+    }
     searchT = setTimeout(async () => {
       searchCtl?.abort(); searchCtl = new AbortController();
       const ctl = searchCtl;

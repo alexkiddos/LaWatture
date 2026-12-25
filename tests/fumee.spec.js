@@ -144,3 +144,22 @@ test('fiche d\'une borne : positions basse et haute, croix toujours visible en d
   await expect(fiche).toHaveClass(/hidden/);
   expect(erreurs).toEqual([]);
 });
+
+test('coordonnées dans la recherche : le point lui-même, sans recherche de texte', async ({ page }) => {
+  await preparer(page);
+  const demandes = [];
+  page.on('request', (r) => demandes.push(r.url()));
+  await page.goto('index.html');
+  // telles que l'appli Android les transmet pour un lien geo: ou google.navigation: d'une autre appli
+  await page.locator('#q').fill('48.8656, 2.3212 (Concorde)');
+  const lignes = page.locator('#results [data-i]');
+  await expect(lignes).toHaveCount(1);
+  await expect(lignes.first()).toContainText('Concorde (48.8656, 2.3212)');
+  await page.locator('#q').fill('48.8656, 2.3212');
+  await expect(lignes.first()).toContainText('Point GPS 48.8656, 2.3212');
+  await page.waitForTimeout(600);                         // au-delà du délai de frappe de la recherche
+  expect(demandes.some((u) => /photon\.komoot|geocodage\/search/.test(u))).toBe(false);
+  // une adresse qui commence par un numéro reste une recherche de texte
+  await page.locator('#q').fill('48 rue de Rivoli');
+  await expect.poll(() => demandes.some((u) => /photon\.komoot|geocodage\/search/.test(u)), { timeout: 5000 }).toBe(true);
+});
