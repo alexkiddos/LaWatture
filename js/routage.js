@@ -44,8 +44,8 @@
       details: o.limite > 0 ? [...DETAILS, 'time'] : DETAILS, instructions: true, locale: 'fr', elevation: true,
     };
   }
-  async function post(payload) {
-    const r = await fetch(GH + '/route', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  async function post(payload, signal) {
+    const r = await fetch(GH + '/route', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal });
     let data = {};
     try { data = await r.json(); } catch (e) {}
     if (!r.ok && !(data && data.message)) data = { ...data, message: `réponse du serveur ${r.status}` };
@@ -78,11 +78,25 @@
   }
   // autres : plusieurs itinéraires (2 points seulement). Le premier est le plus rapide, les suivants passent par d'autres
   // couloirs : jusqu'à 60 % plus longs en temps, au plus 75 % de route commune avec le premier.
+  // Les autres couloirs coûtent cher au serveur (Lille → Marseille : 15 à 30 s, contre 0,3 s pour le seul plus rapide) :
+  // les deux requêtes partent ensemble et on n'attend les autres couloirs que AUTRES_MS de plus que le plus rapide.
+  const AUTRES_MS = 3000;
   async function chemins(points, o = {}, autres = false, profile = profil(o)) {
     const p = charge(points, o, profile);
-    let { ok, data } = await post(autres ? { ...p, algorithm: 'alternative_route', 'alternative_route.max_paths': 3,
-      'alternative_route.max_weight_factor': 1.6, 'alternative_route.max_share_factor': 0.75 } : p);
-    if (!ok && autres) ({ ok, data } = await post(p));
+    let ok, data;
+    if (autres) {
+      const stop = new AbortController();
+      const alt = post({ ...p, algorithm: 'alternative_route', 'alternative_route.max_paths': 3,
+        'alternative_route.max_weight_factor': 1.6, 'alternative_route.max_share_factor': 0.75 }, stop.signal).catch(() => ({ ok: false, data: {} }));
+      ({ ok, data } = await post(p));
+      if (ok) {
+        let minuterie;
+        const r = await Promise.race([alt, new Promise((res) => { minuterie = setTimeout(() => res(null), AUTRES_MS); })]);
+        clearTimeout(minuterie);
+        if (r && r.ok && r.data.paths && r.data.paths.length) ({ ok, data } = r);
+        else stop.abort();
+      } else stop.abort();
+    } else ({ ok, data } = await post(p));
     // « car_110 » absent du serveur : profil « car », durées corrigées
     if (!ok && profile === 'car_110' && /does not exist/i.test(data.message)) return chemins(points, o, autres, 'car');
     if (!ok || !data.paths || !data.paths.length) throw new Error((data && data.message) || "Impossible de calculer l'itinéraire.");

@@ -24,12 +24,30 @@ const chemin = (coords, plus = {}) => ({ distance: 1000, time: 60000, points: { 
 const rapides = (recues) => { for (const q of recues) for (const k of LENT) expect(q).not.toHaveProperty(k); };
 const PTS = [{ lat: 48, lng: 2 }, { lat: 49, lng: 2 }];
 
-test('variantes : deux requêtes en mode rapide, avec ou sans vitesse maximale', async ({ page }) => {
+test('variantes : trois requêtes en mode rapide, avec ou sans vitesse maximale', async ({ page }) => {
+  // le plus rapide seul et le même avec les autres couloirs partent ensemble, plus le trajet sans péage
   const recues = await ouvrir(page, (q) => q.algorithm ? [chemin([A, nord(900)]), chemin([A, nord(950)])] : [chemin([A, nord(990)])]);
   const ids = await page.evaluate((p) => window.LW2.routage.variantes(p, { limite: 120 }).then((l) => l.map((v) => v.id)), PTS);
   expect(ids).toEqual(['rapide', 'autre', 'eco']);
-  expect(recues.map((q) => q.profile).sort()).toEqual(['car', 'car_sans_peage']);
+  expect(recues.map((q) => q.profile).sort()).toEqual(['car', 'car', 'car_sans_peage']);
   rapides(recues);
+});
+
+test('autres couloirs trop lents : le plus rapide est rendu sans les attendre', async ({ page }) => {
+  await preparer(page);
+  await page.route('https://api.lawatture.fr/**', async (r) => {
+    const q = JSON.parse(r.request().postData());
+    if (q.algorithm) await new Promise((ok) => setTimeout(ok, 8000));     // Lille → Marseille sur le VPS : 15 à 30 s
+    return r.fulfill({ json: { paths: q.algorithm ? [chemin([A, nord(900)]), chemin([A, nord(950)])] : [chemin([A, nord(990)])] },
+      headers: { 'access-control-allow-origin': '*' } }).catch(() => {});
+  });
+  await page.goto('index.html');
+  await page.waitForFunction(() => window.LW2?.routage);
+  const r = await page.evaluate(async (p) => { const t = performance.now(); const l = await window.LW2.routage.variantes(p);
+    return { ids: l.map((v) => v.id), ms: performance.now() - t }; }, PTS);
+  expect(r.ids).toEqual(['rapide', 'eco']);
+  expect(r.ms).toBeGreaterThan(2900);
+  expect(r.ms).toBeLessThan(5000);
 });
 
 test('profil selon la vitesse maximale et les péages', async ({ page }) => {
