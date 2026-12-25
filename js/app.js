@@ -3240,7 +3240,7 @@
       for (const q of step(geom(v.legs), 200)) { const d = Math.min(...ref.map(r => d2(q, r))); if (d > far) { far = d; best = q; } }
       const m = Math.round((v.time - sel.time) / 60000);
       const el = document.createElement('div'); el.className = 'rt-alt-tag';
-      // écart de durée seul (« Le plus rapide », « Péages » sont sur les cartes de la fiche) : bulles courtes
+      // écart de durée seul (« Recommandé », « Péages » sont sur les cartes de la fiche) : bulles courtes
       el.textContent = m === 0 ? '≈ même durée' : (m > 0 ? '+' : '−') + Math.abs(m) + ' min';
       el.addEventListener('click', e => { e.stopPropagation(); navigator.vibrate?.(15); applyVar(k); });
       altTags.push(new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 3] }).setLngLat(best).addTo(map));
@@ -3262,7 +3262,9 @@
     const P = rt.plan, d = Math.round((v.time - P.vars[0].time) / 60000), last = s[s.length - 1], via = topRefs(v.refs, 1)[0];
     const cl = v.path ? climb(vR(v)) : null, m = x => `${Math.round(x).toLocaleString('fr-FR')} m`;
     const relief = cl && cl.up >= 1 ? `<span title="Dénivelé : ${m(cl.up)} de montée, ${m(cl.down)} de descente"><svg class="i"><use href="#i-climb"/></svg>+${m(cl.up)}</span>` : '';
-    const badge = v.id === 'enregistre' ? '<span class="pl-badge">Tracé enregistré</span>' : k === 0 ? '<span class="pl-badge">Le plus rapide</span>' : `<span class="pl-badge grey">${d < 1 ? 'Même durée' : '+' + d + ' min'}</span>`;
+    // « Recommandé », pas « Le plus rapide » : le profil « car » du serveur pèse aussi la distance (90 s par km,
+    // modèle par défaut de GraphHopper) et peut préférer une route plus courte mais plus lente
+    const badge = v.id === 'enregistre' ? '<span class="pl-badge">Tracé enregistré</span>' : k === 0 ? '<span class="pl-badge">Recommandé</span>' : `<span class="pl-badge grey">${d < 1 ? 'Même durée' : '+' + d + ' min'}</span>`;
     return `<div class="pl-top"><span class="pl-dur">${fmtLong(last.arr - s[0].dep)}</span>${badge}</div>
       <div class="pl-meta"><span><svg class="i"><use href="#i-route"/></svg>${fmtKm(v.dist)}</span><span><svg class="i"><use href="#i-flag"/></svg>Arrivée ${hhmm(last.arr)}</span>${relief}${via ? `<span>par ${esc(via)}</span>` : ''}${extra}${trafficTag(v)}</div>`;
   }

@@ -183,7 +183,7 @@ class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String,
         v.take(limiteListe).forEach { x ->
             val plan = Moteur.planDe(x); val r = plan.trace; val peage = x.chemin.details["toll"].orEmpty().filter { it.v == "all" }.sumOf { r.cum[it.b] - r.cum[it.a] }
             val route = principale(x, r); val arrivee = heure(x.chemin.temps / 1000 + if (elec) plan.charge else 0.0)
-            val nom = when (x.id) { "enregistre" -> "Tracé enregistré"; "rapide" -> "Le plus rapide"; "eco" -> "Sans péage"; else -> "Autre route" }
+            val nom = when (x.id) { "enregistre" -> "Tracé enregistré"; "rapide" -> "Recommandé"; "eco" -> "Sans péage"; else -> "Autre route" }
             val n = plan.arrets.count { it.recharge }
             val soc = if (elec) " · ${Modeles.pct(plan.etapes.last().soc)} à l'arrivée" + (if (n > 0) " · $n recharge${if (n > 1) "s" else ""}" else "") else ""
             val trafic = Trafic.resume(Moteur.traficSur(x)).let { if (it.isNotEmpty()) " · ⚠ $it" else "" }

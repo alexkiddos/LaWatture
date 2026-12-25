@@ -316,8 +316,11 @@ Batterie et recharges selon le mode (voir « Modes » plus haut).
   voir le tracé ; elles se densifient en zoomant.
 - **Fiche repliée** : une carte par variante (durée, distance, arrivée, route principale) ;
   glisser la carte = changer de variante. Sur la carte, la variante choisie en bleu, les autres en
-  bleu clair avec une bulle d'écart relative à la variante choisie (« −8 min · Le plus rapide »,
-  « +3 min »). **Toucher un tracé bleu clair ou sa bulle** le choisit.
+  bleu clair avec une bulle d'écart relative à la variante choisie (« −8 min », « +3 min »).
+  Badge de la première carte : « Recommandé » (pas « Le plus rapide » : le profil `car` du serveur pèse aussi la
+  distance, 90 s par km, et peut préférer une route plus courte mais plus lente) ; les autres : « +12 min »,
+  « Même durée ». Les péages sont une étiquette à part (« Péages ≈ 37 € », « Sans péage »). Android Auto :
+  « Recommandé », « Sans péage ». **Toucher un tracé bleu clair ou sa bulle** le choisit.
 - **Fiche dépliée** (poignée vers le haut, ou toucher la carte de variante) : frise des étapes avec
   les heures de passage, la durée, la distance et les routes de chaque tronçon (`street_ref`),
   « Péages » / « Sans péage » (`toll`).
