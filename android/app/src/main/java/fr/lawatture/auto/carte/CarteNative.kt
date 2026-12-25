@@ -42,7 +42,7 @@ import kotlin.math.pow
  * à une cadence calée sur le défilement réel (environ 2 px par image, de 8 à 24 images/s) ; à l'arrêt, plus aucune image.
  * Ce que carte.js fait en plus (bornes, trafic, vigilance, variantes, aperçu, gestes) n'est pas repris ici.
  */
-class CarteNative(private val vue: MapView, private val nuit: Boolean, private val combine: Boolean = false) : Moteur.Ecouteur {
+class CarteNative(private val vue: MapView, private val nuit: Boolean, private val combine: Boolean = false, private val ipsMax: Double = if (combine) 10.0 else 24.0) : Moteur.Ecouteur {
     private var carte: MapLibreMap? = null
     private var style: Style? = null
     private var trace: Trace? = null
@@ -58,10 +58,13 @@ class CarteNative(private val vue: MapView, private val nuit: Boolean, private v
 
     /** Nombre d'images demandées depuis l'ouverture (mesures). */
     var images = 0L; private set
+    private var rendues = 0L
+    private var plafondFps = -1
 
     init {
         vue.getMapAsync { m ->
             carte = m
+            vue.addOnDidFinishRenderingFrameListener { _, _, _ -> rendues++ }
             m.uiSettings.apply { isCompassEnabled = false; isLogoEnabled = false; isAttributionEnabled = false; isRotateGesturesEnabled = false; isTiltGesturesEnabled = false }
             m.setStyle(Style.Builder().fromUri("asset://styles/${if (nuit || combine) "night" else "day"}.json")) { s ->
                 style = s; couches(s); actif = true
@@ -155,12 +158,15 @@ class CarteNative(private val vue: MapView, private val nuit: Boolean, private v
             (style?.getSource("voiture") as? GeoJsonSource)?.setGeoJson(Feature.fromGeometry(Point.fromLngLat(ici[0], ici[1])).apply { addNumberProperty("cap", capCam) })
             m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(ici[1], ici[0])).bearing(capCam).tilt(52.0).zoom(zoom).padding(padding()).build()))
             images++
-            if (images % 60 == 0L) android.util.Log.i("LWNatif", "img=$images cam=${m.cameraPosition} ips=")
+            if (images % 60 == 0L) android.util.Log.i("LWNatif", "img=$images rendues=$rendues")
         }
         // cadence : environ 2 px de défilement par image (mètres par pixel au zoom courant, plus en bas de la vue inclinée)
         val mpp = 156543.03 * cos(ici[1] * PI / 180) / 2.0.pow(zoom) / vue.resources.displayMetrics.density
         val pxs = v / mpp * 1.6
-        val ips = if (v < .5 && !bouge) 0.0 else (pxs / 2).coerceIn(if (combine) 4.0 else 8.0, if (combine) 10.0 else 24.0)
+        val ips = if (v < .5 && !bouge) 0.0 else (pxs / 2).coerceIn(min(ipsMax, if (combine) 4.0 else 8.0), ipsMax)
+        // le moteur redessine de lui-même (fondu des étiquettes, tuiles) jusqu'à 60 i/s après chaque déplacement : on le plafonne à notre cadence
+        val plafond = if (ips > 0) kotlin.math.ceil(ips).toInt() + 1 else 30
+        if (plafond != plafondFps) { plafondFps = plafond; vue.setMaximumFps(plafond) }
         if (ips > 0 || (r != null && sFix >= 0 && vFix > .5)) { prochaine = t + (1000 / max(ips, 4.0)).toLong() - 4; demander() }
     }
     private fun padding(): DoubleArray {
