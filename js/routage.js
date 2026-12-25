@@ -44,8 +44,23 @@
       details: o.limite > 0 ? [...DETAILS, 'time'] : DETAILS, instructions: true, locale: 'fr', elevation: true,
     };
   }
+  // Réseau qui décroche (en voiture surtout) ou serveur qui redémarre : 2 nouveaux essais, après 1 s puis 3 s, avant l'erreur.
+  // Chaque essai a 12 s au plus (sans délai, une connexion bloquée attend parfois plus d'une minute).
+  const ATTENTES = [1000, 3000];
+  async function envoyer(payload) {
+    for (let k = 0; ; k++) {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
+      try {
+        const r = await fetch(GH + '/route', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctl.signal });
+        if (![502, 503, 504].includes(r.status) || k >= ATTENTES.length) return r;
+      } catch (e) {
+        if (k >= ATTENTES.length) throw e;
+      } finally { clearTimeout(t); }
+      await new Promise((ok) => setTimeout(ok, ATTENTES[k]));
+    }
+  }
   async function post(payload) {
-    const r = await fetch(GH + '/route', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const r = await envoyer(payload);
     let data = {};
     try { data = await r.json(); } catch (e) {}
     if (!r.ok && !(data && data.message)) data = { ...data, message: `réponse du serveur ${r.status}` };

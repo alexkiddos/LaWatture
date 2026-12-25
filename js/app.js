@@ -4031,14 +4031,19 @@
   // caméra inchangée (à l'arrêt) : pas de jumpTo, donc pas d'image
   const memeCam = (a, b) => b && Math.abs(a.zoom - b.zoom) < .002 && ecartCap(a.bearing, b.bearing) < .05 && Math.abs(a.pitch - b.pitch) < .05
     && Math.abs(a.center[0] - b.center[0]) < 1e-7 && Math.abs(a.center[1] - b.center[1]) < 1e-7 && !a.padding;
+  // Voiture (élément posé sur la carte) ou caméra déplacées dans cette image-ci : la carte est redessinée tout de suite
+  // (on est dans requestAnimationFrame), dans la même image, et non à la suivante. Sinon deux images affichées par
+  // déplacement (voiture et aiguille, puis carte), la carte en retard d'une image. Comme dans la voiture (carte.js).
+  let navRedraw = false;
+  function navFrame(t) { navRedraw = false; navEtape(t); if (navRedraw && nav) map.redraw(); }
   // caméra et flèche, à chaque image
-  function navFrame(t) {
+  function navEtape(t) {
     if (!nav) return;
     const dt = Math.min(.6, (t - nav.last) / 1000); nav.last = t;
     const D = nav.S.display(dt);
     const f = nav.fleche;
     if (!f || Math.abs(D.ll[0] - f[0]) > 1e-7 || Math.abs(D.ll[1] - f[1]) > 1e-7 || ecartCap(D.brg, f[2]) > .1) {
-      nav.fleche = [D.ll[0], D.ll[1], D.brg]; nav.car.setLngLat(D.ll).setRotation(D.brg);
+      nav.fleche = [D.ll[0], D.ll[1], D.brg]; nav.car.setLngLat(D.ll).setRotation(D.brg); navRedraw = true;
     }
     navTrail(D);                      // coupure calée sur la trace principale elle-même (aussi hors du tracé suivi)
     detTrail(D);                      // détour vert en cours, coupé de la même façon
@@ -4064,7 +4069,7 @@
       }
       if (moving || nav.padT3 == null) { if (nav.padT3 == null) navPad(); cm.padding = navFollowPad(); }
       if (dt > 0) navDefil(dt, D, cm.zoom, k > .5);
-      if (!memeCam(cm, nav.cam)) { nav.cam = cm; map.jumpTo(cm); }
+      if (!memeCam(cm, nav.cam)) { nav.cam = cm; map.jumpTo(cm); navRedraw = true; }
       return navNext(moving);
     }
     // aperçu ou caméra libre : seule la flèche bouge sur la carte

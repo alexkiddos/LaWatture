@@ -111,13 +111,30 @@ object Lecture {
 
 /** Accès réseau. Toutes ces fonctions bloquent : à appeler hors du fil principal. */
 class Api {
+    private companion object { val ATTENTES = longArrayOf(1000, 3000) }
     private val gh = "https://api.lawatture.fr/route"
     private val data = "https://raw.githubusercontent.com/alexkiddos/LaWatture/data/"
 
+    /** Réponse d'erreur du serveur (pas de nouvel essai, sauf 502/503/504 : serveur qui redémarre). */
+    private class ReponseServeur(m: String, val code: Int) : IOException(m)
+
+    /**
+     * Réseau qui décroche (en voiture surtout) ou serveur qui redémarre : 2 nouveaux essais, après 1 s puis 3 s,
+     * avant de signaler l'échec (« Réessayer »). Au pire ≈ 3 × 8 s de connexion + 4 s.
+     */
     private fun ouvrir(url: String, corps: String? = null): String {
+        for (k in 0..ATTENTES.size) {
+            try { return ouvrir1(url, corps) }
+            catch (e: IOException) { if (k == ATTENTES.size || e is ReponseServeur && e.code !in 502..504) throw e }
+            Thread.sleep(ATTENTES[k])
+        }
+        error("inaccessible")
+    }
+
+    private fun ouvrir1(url: String, corps: String?): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
-            c.connectTimeout = 10000; c.readTimeout = 25000
+            c.connectTimeout = 8000; c.readTimeout = 25000
             c.setRequestProperty("User-Agent", "LaWatture-AndroidAuto")
             if (corps != null) {
                 c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
@@ -125,7 +142,7 @@ class Api {
             }
             if (c.responseCode !in 200..299) {
                 val e = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw IOException(runCatching { JSONObject(e).getString("message") }.getOrDefault("réponse du serveur ${c.responseCode}"))
+                throw ReponseServeur(runCatching { JSONObject(e).getString("message") }.getOrDefault("réponse du serveur ${c.responseCode}"), c.responseCode)
             }
             return c.inputStream.bufferedReader().use { it.readText() }
         } finally { c.disconnect() }
