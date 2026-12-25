@@ -302,11 +302,10 @@ si le point a bougé d'au moins 30 px ; un retrait reprend le tronçon d'avant d
 
 Batterie et recharges selon le mode (voir « Modes » plus haut).
 
-- **Variantes** : `LW2.routage.variantes` (le plus rapide, sans péage, autres couloirs
-  `alternative_route`). Avec des étapes, GraphHopper ne donne pas d'autres couloirs : ils sont demandés
-  tronçon par tronçon, chacun remplaçant son tronçon dans le trajet le plus rapide. Doublons retirés
-  (même distance à 1 % et même durée à 1,5 min), tri par durée, 3 au plus. Le **tracé estimé** (péages
-  compris) est toujours l'une des 3 : avec « Éviter les péages » (désactivé par défaut) il peut
+- **Variantes** : `LW2.routage.variantes` : le plus rapide, et **seulement s'il emprunte des péages** le trajet
+  sans péage (profil `car_sans_peage`, une requête de plus). Pas d'« autres couloirs » (`alternative_route`) :
+  même en mode rapide, le serveur y passe 15 à 30 s pour Lille → Marseille. Doublons retirés (même distance à 1 %
+  et même durée à 1,5 min), tri par durée. Le **tracé estimé** (péages compris) est toujours proposé : avec « Éviter les péages » (désactivé par défaut) il peut
   passer par une autoroute à péage ; il est alors marqué « Péages » et la variante choisie par défaut
   est la plus rapide qui respecte les options.
 - **À la souris** : glisser le carrousel, la molette ou les points du pager changent de variante.

@@ -175,38 +175,17 @@ class Api {
         return List(a.length()) { Lecture.plafonner(Lecture.chemin(a.getJSONObject(it)), o.vmax) }
     }
     /**
-     * Le plus rapide, puis (sans étape) les autres couloirs. Ceux-ci coûtent cher au serveur (Lille → Marseille : 15 à 30 s,
-     * contre 0,3 s pour le seul plus rapide) : les deux requêtes partent ensemble et on n'attend les autres couloirs que
-     * [AUTRES_MS] de plus que le plus rapide, comme chemins() dans js/routage.js.
+     * Le plus rapide, et seulement s'il emprunte des péages, le trajet sans péage, comme variantes() dans js/routage.js.
+     * Pas d'« autres couloirs » (alternative_route) : même en mode rapide, 15 à 30 s pour Lille → Marseille sur le serveur.
+     * Sans péage en échec : le plus rapide reste proposé.
      */
-    private fun rapides(pts: List<Demande>, o: OptionsTrajet): List<Variante> {
-        val p = requete(pts, o)
-        val l = if (pts.size != 2) chemins(p, o) else {
-            val ex = java.util.concurrent.Executors.newSingleThreadExecutor()
-            try {
-                val alt = ex.submit<List<Chemin>> { chemins(JSONObject(p.toString()).put("algorithm", "alternative_route").put("alternative_route.max_paths", 3)
-                    .put("alternative_route.max_weight_factor", 1.6).put("alternative_route.max_share_factor", 0.75), o) }
-                val seul = chemins(p, o)
-                try { alt.get(AUTRES_MS, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { alt.cancel(true); seul }
-            } finally { ex.shutdown() }
-        }
-        return l.mapIndexed { i, c -> Variante(if (i == 0) "rapide" else "autres", c) }
-    }
-    private val AUTRES_MS = 3000L
-
-    /** Variantes triées par durée, doublons retirés (1 % en distance et 1,5 min), 3 au plus, comme sur le site. */
     fun variantes(pts: List<Demande>, o: OptionsTrajet): List<Variante> {
-        val ex = java.util.concurrent.Executors.newFixedThreadPool(2)
-        try {
-            val taches = buildList {
-                add(ex.submit<List<Variante>> { rapides(pts, o) })
-                if ("tolls" !in o.eviter) add(ex.submit<List<Variante>> { val s = o.copy(eviter = o.eviter + "tolls"); listOf(Variante("eco", chemins(requete(pts, s), s).first())) })
-            }
-            var erreur: Throwable? = null
-            val tout = taches.flatMap { f -> try { f.get() } catch (e: java.util.concurrent.ExecutionException) { if (erreur == null) erreur = e.cause; emptyList() } }
-            if (tout.isEmpty()) throw erreur ?: IOException("Impossible de calculer l'itinéraire.")
-            return tri(tout)
-        } finally { ex.shutdown() }
+        val rapide = chemins(requete(pts, o), o).first()
+        val l = mutableListOf(Variante("rapide", rapide))
+        if ("tolls" !in o.eviter && rapide.details["toll"].orEmpty().any { it.v.isNotEmpty() && !it.v.equals("no", true) }) try {
+            val s = o.copy(eviter = o.eviter + "tolls"); l += Variante("eco", chemins(requete(pts, s), s).first())
+        } catch (_: IOException) {}
+        return tri(l)
     }
     fun tri(l: List<Variante>) = l.sortedBy { it.chemin.temps }.fold(listOf<Variante>()) { r, v ->
         if (r.any { Math.abs(it.chemin.distance - v.chemin.distance) < it.chemin.distance * .01 && Math.abs(it.chemin.temps - v.chemin.temps) < 90000 }) r else r + v }.take(3)

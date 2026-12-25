@@ -3012,21 +3012,13 @@
     try {
       rt.nReq++;
       const pts = rt.pts.map(x => ({ lat: x.lat, lng: x.lon }));
-      // avec des étapes, GraphHopper ne propose pas d'autres couloirs (alternative_route : 2 points seulement) :
-      // on les demande tronçon par tronçon, puis chaque autre couloir remplace son tronçon dans le trajet le plus rapide
-      const multi = pts.length > 2 && pts.length <= 6 && !rt.pts.some(x => x.via);
       // le tracé estimé (péages compris) figure toujours parmi les variantes :
       // avec « Éviter les péages » activé, il serait sinon absent dès qu'il prend une autoroute à péage
-      const [res, perLeg, est] = await Promise.all([RT.variantes(pts, rtOpts()),
-        multi ? Promise.all(pts.slice(0, -1).map((a, j) => RT.variantes([a, pts[j + 1]], rtOpts()).catch(() => []))) : null,
+      const [res, est] = await Promise.all([RT.variantes(pts, rtOpts()),
         rtOpts().eviterPeages ? RT.calculer(pts, estOpts()).catch(() => null) : null]);
       if (!rt || seq !== rt.seq) return;
       const all = res.map(r => ({ id: r.id, path: r.path }));
       if (est) all.push({ id: 'estime', path: est });
-      if (perLeg && perLeg.every(l => l.length)) {
-        const base = perLeg.map(l => l.reduce((m, r) => r.path.time < m.time ? r.path : m, l[0].path));
-        perLeg.forEach((l, j) => l.forEach((r, n) => { if (r.path !== base[j]) all.push({ id: `t${j}-${n}`, path: mergePaths(base.map((b, k) => k === j ? r.path : b)) }); }));
-      }
       let vars = all.map(r => makeVar(r.id, r.path)).sort((a, b) => a.time - b.time);
       const same = (v, w) => Math.abs(w.dist - v.dist) < Math.max(500, v.dist * .01) && Math.abs(w.time - v.time) < 90000;
       const E = vars.find(v => v.id === 'estime');
