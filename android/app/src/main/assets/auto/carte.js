@@ -384,7 +384,7 @@
       map.easeTo({ zoom: z, ...(x >= 0 && y >= 0 ? { around: map.unproject([x / k, y / k]) } : {}), duration: 0 }); },
     orient(o) { orient = o === '2d' ? '2d' : '3d'; },
     recentrer() { vue = 'suivi'; libre = 0; zoomPlus = 0; recadrer(); },
-    etat: () => ({ role: ROLE, vue, zone, echelle: ECHELLE, pret, s: S ? S.sFix : null, semis: semis.length, trafic: trafic.length, vigil: vigilL.length, alerteVigil: $('#vigil').classList.contains('on') ? $('#vigil').textContent : null, alerte: $('#alerte').classList.contains('on') ? $('#alerte').textContent : null, style: styleCourant, i: S ? S.mi : null, zoom: map.getZoom(), centre: map.getCenter().toArray(), nuit: estNuit() }),
+    etat: () => ({ role: ROLE, vue, zone, echelle: ECHELLE, pret, s: S ? S.sFix : null, semis: semis.length, trafic: trafic.length, vigil: vigilL.length, alerteVigil: $('#vigil').classList.contains('on') ? $('#vigil span').textContent : null, alerte: $('#alerte').classList.contains('on') ? $('#alerte').textContent : null, style: styleCourant, i: S ? S.mi : null, zoom: map.getZoom(), centre: map.getCenter().toArray(), nuit: estNuit() }),
   };
   addEventListener('resize', () => { map.resize(); recadrer(); });
   image = requestAnimationFrame(boucle);
