@@ -11,6 +11,12 @@ import fr.lawatture.auto.coeur.Trace
 import fr.lawatture.auto.coeur.Vigilance
 
 class VarianteCarte(val c: List<LL>, val min: Int)
+/** Portion [a, b] (rangs de points) du tracé suivi qui quitte la trace principale ; [t], son dessin : 1 prévu, 2 engagé, 4 caché. */
+class Detour(val a: Int, val b: Int, val t: Int)
+/** Flèche blanche de la prochaine manœuvre : portion [a, b] du tracé (m) ; [vert] : manœuvre d'un détour. */
+data class FlecheRoute(val a: Double, val b: Double, val vert: Boolean)
+/** Portion de la trace principale contournée par un détour ; passee : atténuée (sortie proche ou prise). */
+class Contourne(val c: List<LL>, val passee: Boolean)
 class PointTrafic(val ll: LL, val cle: String, val rang: Int)
 
 /**
@@ -25,8 +31,9 @@ abstract class SourceCarte {
     /** Abscisse connue sur le tracé (m), -1 hors du tracé ; vitesse (m/s). */
     abstract val sGps: Double
     abstract val vGps: Double
-    /** Distance de la prochaine manœuvre (m) ; arrivée atteinte. */
-    abstract val distanceManoeuvre: Double
+    /** Zoom demandé par la prochaine manœuvre (0 : selon la vitesse), sa flèche sur la route ; arrivée atteinte. */
+    abstract val zoomManoeuvre: Double
+    abstract val fleche: FlecheRoute?
     abstract val arrive: Boolean
     /** Aperçu « étape » : abscisse de la prochaine étape. */
     abstract val finEtape: Double?
@@ -45,6 +52,10 @@ abstract class SourceCarte {
     abstract fun vigil(): List<Pair<LL, Int?>>
     /** Place de la voiture en suivi 3D, en fraction de la hauteur libre (null : réglage de la voiture). */
     open val hautSuivi: Double? = null
+    open val detours: List<Detour> = emptyList()
+    open val contournes: List<Contourne> = emptyList()
+    /** Rang du dernier arrêt atteint : ce qui le précède n'est plus dessiné (repartir par la même route : le parcouru cacherait la suite). */
+    open val debut: Int get() = 0
     open fun ouvrir() {}
     open fun fermer() {}
 }
@@ -54,8 +65,28 @@ class MoteurSource(private val nuitVoiture: () -> Boolean, private val combine: 
     override val trace get() = Moteur.guidage?.trace
     override val sGps get() = Moteur.guidage?.takeIf { it.surTrace }?.let { Moteur.etat?.s } ?: -1.0
     override val vGps get() = Moteur.etat?.vitesse ?: Moteur.derniere?.vitesse ?: 0.0
-    override val distanceManoeuvre get() = Moteur.etat?.distance ?: 1e9
+    override val zoomManoeuvre get() = Moteur.etat?.let { if (it.arrive || it.perdu != null) 0.0 else Phrases.zoom(it.consigne, it.distance, it.vitesse) } ?: 0.0
+    override val fleche: FlecheRoute? get() {
+        val g = Moteur.guidage ?: return null; val e = Moteur.etat ?: return null
+        if (e.arrive || e.perdu != null || g.aLaBorne != null || e.distance > 1500) return null
+        return g.trace.fleche(e.consigne)?.let { (a, b) -> FlecheRoute(a, b, e.consigne?.det == true) }
+    }
+    // détours : dessin selon ce qui est à montrer (Guidage.vueDetour), relu à chaque position
+    private var cleDet = ""
+    override var detours: List<Detour> = emptyList(); private set
+    override var contournes: List<Contourne> = emptyList(); private set
+    private fun lireDetours(): Boolean {
+        val g = Moteur.guidage; val l = g?.trace?.arrets?.filter { it.enDetour }.orEmpty().map { Triple(it, g!!.vueDetour(it, vue == 2), if (g.engage(it)) 2 else 1) }
+        val k = "${System.identityHashCode(g?.trace)}|" + l.joinToString { "${it.first.ea}${it.second}${it.third}" }
+        if (k == cleDet) return false
+        cleDet = k
+        detours = l.flatMap { (a, v, t) -> if (v.isEmpty()) emptyList() else listOf(Detour(a.ea, a.ci, t), Detour(a.ci, a.eb, if (v == "aller") 4 else t)) }
+        contournes = l.filter { it.second.isNotEmpty() }.mapNotNull { (a, v, t) -> a.contourne?.let { Contourne(it.coords, v != "tout" || t == 2) } }
+        return true
+    }
     override val arrive get() = Moteur.etat?.arrive ?: false
+    override val debut get() = Moteur.guidage?.let { g -> g.trace.arrets.getOrNull(g.atteints - 1)?.ci } ?: 0
+    override fun evenement(type: String, arret: Arret?) { if (type == "stop") { lireDetours(); carte?.detoursChange() } }
     override val finEtape get() = Moteur.guidage?.arretsRestants?.firstOrNull()?.d
     override val vue get() = if (combine) 0 else Moteur.vue
     override val orient get() = Moteur.orient
@@ -84,15 +115,16 @@ class MoteurSource(private val nuitVoiture: () -> Boolean, private val combine: 
 
     override fun ouvrir() { Moteur.abonner(this); pastilles() }
     override fun fermer() { Moteur.desabonner(this) }
-    override fun carteChange() { carte?.carteChange(); etatChange() }
+    override fun carteChange() { val d = lireDetours(); carte?.carteChange(); if (d) carte?.detoursChange(); etatChange() }
     override fun bornesChange() { carte?.bornesChange() }
     override fun traficChange() { carte?.traficChange() }
     override fun vigilChange() { carte?.vigilChange() }
     override fun styleChange() { carte?.styleChange() }
-    override fun position(f: Position) { carte?.position(); if (!combine && Moteur.guidage != null && Moteur.alerteVigilCourante != null) alerteVigil(Moteur.alerteVigilCourante) }
+    override fun position(f: Position) { if (lireDetours()) carte?.detoursChange(); carte?.position(); if (!combine && Moteur.guidage != null && Moteur.alerteVigilCourante != null) alerteVigil(Moteur.alerteVigilCourante) }
     override fun etatChange() {
         val e = Moteur.etat
-        carte?.pastilleVitesse(if (Moteur.guidage != null && e != null) Phrases.rond(e.vitesse * 3.6) else -1, e?.limite ?: 0)
+        if (Moteur.guidage != null && e != null) { carte?.pastilleVitesse(Phrases.rond(e.vitesse * 3.6), e.limite); carte?.pastilleRue("") }
+        else Moteur.libre.let { l -> carte?.pastilleVitesse(if (l == null) -1 else Phrases.rond(l.v * 3.6), l?.limite ?: 0); carte?.pastilleRue(l?.rue.orEmpty()) }
     }
     override fun alerteTrafic(x: SurTrajet?, texte: String?) {
         carte?.pastilleTrafic(x?.ev?.let { e -> CarteNative.iconeTrafic(e.k, e.json.optJSONObject("properties")?.optString("ty").orEmpty()) }, texte)

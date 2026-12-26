@@ -226,7 +226,18 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
                     .addAction(Action.Builder().setTitle("Non").setOnClickListener { carContext.getCarService(AppManager::class.java).dismissAlert(ALERTE) }.build()).build())
             "found" -> if (carContext.carAppApiLevel >= 5) carContext.getCarService(AppManager::class.java).dismissAlert(ALERTE)
             "occupee" -> alerteOccupee()
+            "manque" -> alerteManquee()
         }
+    }
+    /** Sortie vers une recharge ou une étape manquée : le guidage continue sur la trace principale ; « Y revenir » recalcule. */
+    private fun alerteManquee() {
+        val a = Moteur.manquee ?: return; val e = Moteur.etat; val titre = "Sortie vers ${a.nom} manquée"
+        val sous = if (a.recharge && Moteur.electrique && e != null) "${Modeles.pct(Moteur.socA(e.s + e.prochainD))} prévus à ${e.prochain.nom.ifBlank { "l'arrivée" }}" else "Le guidage continue sans cet arrêt"
+        if (carContext.carAppApiLevel < 5) { message("$titre · $sous"); Moteur.continuerSans(); return }
+        val am = carContext.getCarService(AppManager::class.java)
+        am.showAlert(Alert.Builder(MANQUEE, CarText.create(titre), 20000).setSubtitle(CarText.create(sous)).setIcon(icone(if (a.recharge) R.drawable.ic_eclair else R.drawable.ic_retour))
+            .addAction(principal(if (a.recharge) "Continuer sans la borne" else "Continuer") { am.dismissAlert(MANQUEE); Moteur.continuerSans() })
+            .addAction(Action.Builder().setTitle("Y revenir").setOnClickListener { am.dismissAlert(MANQUEE); Moteur.revenirManquee(::reponse) }.build()).build())
     }
     /** Rapides de la prochaine recharge tous occupés (Moteur.occupee) : « Y aller » vers l'autre borne, ou « Garder ». */
     private fun alerteOccupee() {
@@ -243,7 +254,7 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         am.showAlert(a.build())
     }
     override fun onGetTemplate(): Template {
-        val e = Moteur.etat; val b = NavigationTemplate.Builder().setBackgroundColor(Modeles.BANDEAU)
+        val e = Moteur.etat; val b = NavigationTemplate.Builder().setBackgroundColor(Modeles.bandeau(Moteur.etat))
         val fin = Action.Builder().setTitle("Fin").setOnClickListener { terminer() }.build()
         val haut = ActionStrip.Builder()
         if (e?.perdu != null && !Moteur.calcul) haut.addAction(principal("Revenir", R.drawable.ic_retour) { Moteur.revenir(::reponse) })
@@ -274,6 +285,7 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
     companion object {
         private const val ALERTE = 1
         private const val OCCUPEE = 2
+        private const val MANQUEE = 3
         /** Bandeau de manœuvre, le même pour les deux écrans. */
         fun infos(e: Etat?): NavigationTemplate.NavigationInfo? {
             if (e == null) return null
@@ -500,7 +512,7 @@ class CombineEcran(car: CarContext) : Screen(car), Moteur.Ecouteur {
     }) }
     override fun etatChange() = invalidate()
     override fun onGetTemplate(): Template {
-        val b = NavigationTemplate.Builder().setActionStrip(ActionStrip.Builder().addAction(Action.APP_ICON).build()).setBackgroundColor(Modeles.BANDEAU)
+        val b = NavigationTemplate.Builder().setActionStrip(ActionStrip.Builder().addAction(Action.APP_ICON).build()).setBackgroundColor(Modeles.bandeau(Moteur.etat))
         val e = Moteur.etat
         GuidageEcran.infos(e)?.let { b.setNavigationInfo(it) }
         if (e != null && !e.arrive) b.setDestinationTravelEstimate(Modeles.arrivee(e, carContext.carAppApiLevel, apercu = false))   // combiné : toujours la prochaine étape

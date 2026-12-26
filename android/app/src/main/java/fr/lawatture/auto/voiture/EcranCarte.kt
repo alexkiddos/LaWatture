@@ -50,6 +50,11 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     private var carteNative: CarteNative? = null
 
     init { vie.addObserver(this); car.getCarService(AppManager::class.java).setSurfaceCallback(this); Moteur.abonner(this) }
+    /**
+     * Processus recréé par Android avant que la voiture soit prête : la demande de surface faite à l'ouverture échoue
+     * (« Could not retrieve host ») et l'écran resterait noir. Elle est refaite tant qu'aucune surface n'est arrivée.
+     */
+    override fun onStart(owner: LifecycleOwner) { if (surface == null) runCatching { car.getCarService(AppManager::class.java).setSurfaceCallback(this) } }
     override fun onDestroy(owner: LifecycleOwner) { Moteur.desabonner(this); fermer() }
 
     /**
@@ -126,7 +131,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         try { p.show() } catch (e: RuntimeException) { Log.e("LaWatture", "Carte impossible à afficher", e); fermer(); return }
         m.onStart(); m.onResume()
         fenetre = p; vueNative = m
-        carteNative = CarteNative(m, combine, cadre, fr.lawatture.auto.carte.MoteurSource({ when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode } }, combine)); zone()
+        carteNative = CarteNative(m, combine, cadre, fr.lawatture.auto.carte.MoteurSource({ when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode } }, combine), echelle0 = max(d, 1.3f)); zone()
         if (surface == null) pause(true)
     }
     private fun fermer() {

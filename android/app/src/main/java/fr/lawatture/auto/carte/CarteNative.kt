@@ -43,7 +43,6 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory as P
 import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -66,7 +65,7 @@ import kotlin.math.sin
  * Reprend assets/auto/carte.js trait pour trait : mêmes styles, couleurs, largeurs, repères et caméra, mais lit l'état
  * d'une SourceCarte : Moteur dans la voiture (MoteurSource), la page web sur le téléphone (SourcePage).
  *
- * - Tracé suivi effacé derrière la voiture (tronçons de 10 km coupés par un dégradé), variantes avec leur durée,
+ * - Tracé suivi effacé derrière la voiture (partie parcourue pâlie, sans dégradé), variantes avec leur durée,
  *   repères d'étapes, bornes (liste et fond de carte), info trafic et zones de vigilance du tracé.
  * - Pastilles hors carte (écran central) : compteur de vitesse avec la limitation, anneau de vigilance, alerte trafic.
  * - Caméra : suivi 3D (cap en haut, 52°) ou 2D (nord en haut), aperçus « étape » et « trajet », vue libre 10 s après un
@@ -78,9 +77,12 @@ import kotlin.math.sin
 class CarteNative(
     private val vue: MapView, private val combine: Boolean, private val cadre: FrameLayout?,
     private val donnees: SourceCarte, private val ipsMax: Double = if (combine) 10.0 else 24.0, avecPastilles: Boolean = !combine,
+    /** Pixels de l'écran par pixel de la carte (pixelRatio du MapView) ; par défaut, la densité de l'écran. */
+    echelle0: Float? = null,
 ) {
     private val ctx: Context = vue.context
     private val dens = ctx.resources.displayMetrics.density
+    private val ech = echelle0 ?: dens
     private var carte: MapLibreMap? = null
     private var style: Style? = null
     private var styleUri = ""
@@ -88,9 +90,10 @@ class CarteNative(
 
     // tracé suivi et effacement
     private var trace: Trace? = null
-    private var blocs: List<Bloc> = emptyList(); private var merc = DoubleArray(0)
+    private var blocs: List<Bloc> = emptyList()
     private var blocCourant = -1; private var effaceA = -1.0; private var effaceMax = 0.0
-    private class Bloc(val i: Int, val a: Int, val b: Int, val d0: Double)
+    private var debut = 0
+    private class Bloc(val i: Int, val a: Int, val b: Int, val d0: Double, val t: Int)
 
     // abscisse sur le tracé : dernière connue (GPS), vitesse, instant ; affichée (prédite)
     private var sFix = -1.0; private var vFix = 0.0; private var tFix = 0L; private var sAff = -1.0
@@ -99,6 +102,8 @@ class CarteNative(
     private var voiture: DoubleArray? = null
     private var camEnvoyee: CameraPosition? = null
     private var repos: Position? = null
+    /** Conduite sans trajet : la carte suit la voiture comme en guidage dès 15 km/h ; position affichée entre deux points du GPS. */
+    private var conduite = false; private var vite = 0; private var lentA = 0L; private var aff: LL? = null
 
     /** Vue : suivi, libre (après un geste, 10 s en guidage), etape, trajet, cadre (variantes, bornes). */
     private var mode = "suivi"; private var libreJusque = 0L
@@ -124,7 +129,27 @@ class CarteNative(
             chargerStyle()
         }
     }
-    fun fermer() { actif = false; donnees.fermer(); donnees.carte = null; Choreographer.getInstance().removeFrameCallback(image) }
+    /**
+     * Flèche du suivi : vue fixe posée sur la carte. Dans la carte (source « voiture »), elle est redessinée une image
+     * après la caméra et tremble ; ici la caméra défile dessous. Hors suivi (aperçus, geste), retour à la carte.
+     */
+    private val cote = ((if (combine) 40 else 46) * ech).toInt()
+    private val flecheFixe = cadre?.let { f -> android.widget.ImageView(ctx).also {
+        // sans vue qui couvre la carte, Android tient la fenêtre pour transparente au-dessus du SurfaceView et n'affiche pas
+        // une flèche apparue après la mise en page (combiné ; ailleurs, les pastilles couvrent déjà tout)
+        if (pastilles == null) f.addView(android.view.View(ctx), if (f.childCount > 0) 1 else 0, FrameLayout.LayoutParams(-1, -1))
+        it.setImageBitmap(fleche().apply { density = Bitmap.DENSITY_NONE }); it.scaleType = android.widget.ImageView.ScaleType.FIT_XY; it.visibility = android.view.View.INVISIBLE
+        f.addView(it, if (f.childCount > 0) 1 else 0, FrameLayout.LayoutParams(cote, cote, Gravity.TOP or Gravity.START)) } }
+    /** Place la flèche au point visé par la caméra ([pad] : marges de la caméra), décalée de ([dx], [dy]) pixels. */
+    private fun poserFleche(pad: DoubleArray, dx: Double, dy: Double, cap: Double, d3: Boolean) {
+        val f = flecheFixe ?: return
+        f.translationX = ((pad[0] + vue.width - pad[2]) / 2 + dx - cote / 2.0).toFloat(); f.translationY = ((pad[1] + vue.height - pad[3]) / 2 + dy - cote / 2.0).toFloat()
+        f.rotation = if (d3) 0f else cap.toFloat(); f.scaleY = if (d3) cos(52 * PI / 180).toFloat() else 1f
+        if (f.visibility != android.view.View.VISIBLE) { f.visibility = android.view.View.VISIBLE; src("voiture")?.setGeoJson(fc(emptyList())) }
+    }
+    private fun fermerFleche() { val f = flecheFixe ?: return; if (f.visibility == android.view.View.VISIBLE) { f.visibility = android.view.View.INVISIBLE; voiture = null } }
+
+    fun fermer() { actif = false; flecheFixe?.let { cadre?.removeView(it) }; donnees.fermer(); donnees.carte = null; Choreographer.getInstance().removeFrameCallback(image) }
     fun pause(oui: Boolean) {
         if (oui == enPause) return
         enPause = oui
@@ -152,24 +177,52 @@ class CarteNative(
     private var orient = donnees.orient
 
     private fun couleurs() = if (nuit()) Triple("#5f9dff", "#1d2c40", "#4d6f9e") else Triple("#1f6fe5", "#ffffff", "#9cc0f0")
+    /** Tracé suivi : [à parcourir, sa bordure, parcouru, sa bordure]. Bordure claire sur fond sombre, foncée sur fond clair. */
+    private fun couleursTrace() = if (nuit() && (combine || donnees.fond != "liberty")) listOf("#3d8bff", "#d3e5ff", "#5f86a8", "#9dbad2")
+        else listOf("#1f6fe5", "#0f3f8f", "#a9c6f2", "#7096cf")
     private fun largeur(a: Float, b: Float) = Expression.interpolate(Expression.linear(), Expression.zoom(), stop(5, a), stop(13, b))
 
     private fun couches(s: Style) {
         val noms = s.layers.firstOrNull { it is SymbolLayer }?.id
         fun pose(l: Layer) { if (noms != null) s.addLayerBelow(l, noms) else s.addLayer(l) }
         val (ligne, bord, alt) = couleurs()
-        listOf("variantes", "semis", "bornes", "trafic", "vigil", "reperes", "durees", "voiture").forEach { s.addSource(GeoJsonSource(it)) }
-        s.addSource(GeoJsonSource("trace", GeoJsonOptions().withLineMetrics(true)))
+        listOf("variantes", "semis", "bornes", "trafic", "vigil", "reperes", "durees", "proche", "contourne", "fleche", "voiture").forEach { s.addSource(GeoJsonSource(it)) }
+        s.addSource(GeoJsonSource("trace"))
         val rond = arrayOf(P.lineJoin(Property.LINE_JOIN_ROUND), P.lineCap(Property.LINE_CAP_ROUND))
         pose(LineLayer("var-b", "variantes").withProperties(P.lineColor(bord), P.lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), stop(5, 5f), stop(13, 8f))), *rond))
         pose(LineLayer("var", "variantes").withProperties(*rond,
             P.lineColor(Expression.switchCase(Expression.eq(get("choisi"), literal(1)), Expression.color(Color.parseColor(ligne)), Expression.color(Color.parseColor(alt)))),
             P.lineWidth(Expression.switchCase(Expression.eq(get("choisi"), literal(1)), literal(5.5f), literal(4.5f)))))
-        val butt = arrayOf(P.lineJoin(Property.LINE_JOIN_ROUND), P.lineCap(Property.LINE_CAP_BUTT))
-        pose(LineLayer("devant-b", "trace").withFilter(rien()).withProperties(P.lineColor(bord), P.lineWidth(largeur(7.5f, 11.5f)), *rond))
-        pose(LineLayer("cours-b", "trace").withFilter(rien()).withProperties(P.lineGradient(coupe(0f, bord)), P.lineWidth(largeur(7.5f, 11.5f)), *butt))
-        pose(LineLayer("devant", "trace").withFilter(rien()).withProperties(P.lineColor(ligne), P.lineWidth(largeur(4.5f, 8f)), *rond))
-        pose(LineLayer("cours", "trace").withFilter(rien()).withProperties(P.lineGradient(coupe(0f, ligne)), P.lineWidth(largeur(4.5f, 8f)), *butt))
+        // tracé entier en couleur vive, jamais modifié ; par-dessus, la partie parcourue en couleur pâle : tronçons finis
+        // (« passe ») et tronçon en cours (« proche »), dont la fin suit la voiture et reste cachée sous sa flèche
+        val (vif, vifB, pale, paleB) = couleursTrace(); val butt = arrayOf(P.lineJoin(Property.LINE_JOIN_ROUND), P.lineCap(Property.LINE_CAP_BUTT))
+        val fin = largeur(5f, 9f); val gros = largeur(8f, 13f); val finP = largeur(5.4f, 9.4f); val grosP = largeur(8.6f, 13.6f)
+        // portion de la trace principale contournée par un détour : vive tant que la sortie n'est pas prise, pâle ensuite
+        fun selonP(a: String, b: String) = P.lineColor(Expression.switchCase(Expression.eq(get("p"), literal(1)), Expression.color(Color.parseColor(b)), Expression.color(Color.parseColor(a))))
+        pose(LineLayer("contourne-b", "contourne").withProperties(selonP(vifB, paleB), P.lineWidth(gros), *rond))
+        pose(LineLayer("contourne", "contourne").withProperties(selonP(vif, pale), P.lineWidth(fin), *rond))
+        fun type(t: Int) = Expression.eq(get("t"), literal(t))
+        pose(LineLayer("devant-b", "trace").withFilter(type(0)).withProperties(P.lineColor(vifB), P.lineWidth(gros), *rond))
+        pose(LineLayer("devant", "trace").withFilter(type(0)).withProperties(P.lineColor(vif), P.lineWidth(fin), *rond))
+        // détour : vert continu, un peu plus sombre le jour, plus clair la nuit (fond de carte vert sombre) ; mêmes couleurs que la page
+        val (vert, vertB) = if (nuit() && (combine || donnees.fond != "liberty")) "#5fe08f" to "#0a3a22" else "#1a9150" to "#0a4526"
+        pose(LineLayer("detour-b", "trace").withFilter(type(1)).withProperties(P.lineColor(vertB), P.lineWidth(largeur(7.5f, 12.5f)), *rond))
+        pose(LineLayer("detour", "trace").withFilter(type(1)).withProperties(P.lineColor(vert), P.lineWidth(largeur(4.7f, 8.6f)), *rond))
+        pose(LineLayer("engage-b", "trace").withFilter(type(2)).withProperties(P.lineColor(vertB), P.lineWidth(gros), *rond))
+        pose(LineLayer("engage", "trace").withFilter(type(2)).withProperties(P.lineColor(vert), P.lineWidth(fin), *rond))
+        pose(LineLayer("passe-b", "trace").withFilter(rien()).withProperties(P.lineColor(paleB), P.lineWidth(grosP), *rond))
+        pose(LineLayer("proche-b", "proche").withProperties(P.lineColor(paleB), P.lineWidth(grosP), *butt))
+        pose(LineLayer("passe", "trace").withFilter(rien()).withProperties(P.lineColor(pale), P.lineWidth(finP), *rond))
+        pose(LineLayer("proche", "proche").withProperties(P.lineColor(pale), P.lineWidth(finP), *butt))
+        // flèche blanche de la prochaine manœuvre, bordée de bleu (trace principale) ou de vert (détour)
+        val lig = Expression.eq(Expression.geometryType(), literal("LineString"))
+        val bordF = Expression.switchCase(Expression.eq(get("n"), literal("v")), Expression.color(Color.parseColor(vertB)), Expression.color(Color.parseColor("#0f3f8f")))
+        pose(LineLayer("fleche-b", "fleche").withFilter(lig).withProperties(P.lineColor(bordF), P.lineWidth(12.5f), *rond).also { it.minZoom = 14f })
+        pose(LineLayer("fleche", "fleche").withFilter(lig).withProperties(P.lineColor("#ffffff"), P.lineWidth(7.5f), *rond).also { it.minZoom = 14f })
+        s.addImage("fl-b", x2(tete("#0f3f8f"))); s.addImage("fl-v", x2(tete(vertB)))
+        pose(SymbolLayer("fleche-t", "fleche").withFilter(Expression.has("img")).withProperties(P.iconImage(get("img")), P.iconRotate(get("cap")), P.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+            P.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), P.iconAllowOverlap(true), P.iconIgnorePlacement(true)).also { it.minZoom = 14f })
+        flecheVue = null
         val etat = Expression.match(get("e"), Expression.color(Color.parseColor(if (nuit()) "#7b8485" else "#9aa3a5")),
             Expression.stop("free", Expression.color(Color.parseColor("#45b449"))), Expression.stop("busy", Expression.color(Color.parseColor("#e5484d"))))
         s.addLayer(CircleLayer("semis", "semis").withProperties(P.circleColor(etat), P.circleStrokeWidth(1.5f), P.circleStrokeColor(bord),
@@ -195,8 +248,26 @@ class CarteNative(
     }
     /** Images dessinées à 2x : densité 320 pour que MapLibre les affiche à moitié de leur taille en pixels. */
     private fun x2(b: Bitmap) = b.also { it.density = 320 }
+    /** Pointe de la flèche de manœuvre (72 px, pointe en haut, tige rejointe au centre), comme flTete() dans app.js. */
+    private fun tete(bord: String): Bitmap {
+        val b = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val t = Path().apply { moveTo(36f, 8f); lineTo(62f, 42f); lineTo(10f, 42f); close() }
+        p.style = Paint.Style.STROKE; p.strokeWidth = 7f; p.strokeJoin = Paint.Join.ROUND; p.color = Color.parseColor(bord); c.drawPath(t, p)
+        p.style = Paint.Style.FILL; p.color = Color.WHITE; c.drawPath(t, p); c.drawRect(28.5f, 34f, 43.5f, 47f, p)
+        return b
+    }
+    private var flecheVue: FlecheRoute? = null
+    private fun dessinerFleche() {
+        val r = trace; val f = if (r == null || mode == "trajet") null else donnees.fleche
+        if (f == flecheVue || style == null) return
+        flecheVue = f
+        if (f == null || r == null) { src("fleche")?.setGeoJson(fc(emptyList())); return }
+        val a = r.pointA(f.a); val b = r.pointA(f.b); val n = if (f.vert) "v" else "b"
+        val l = ArrayList<Point>(); l += pt(a.ll); for (i in a.i + 1..b.i) l += pt(r.c[i]); l += pt(b.ll)
+        src("fleche")?.setGeoJson(fc(listOf(Feature.fromGeometry(LineString.fromLngLats(l)).apply { addStringProperty("n", n) },
+            Feature.fromGeometry(pt(b.ll)).apply { addStringProperty("img", "fl-$n"); addNumberProperty("cap", Geo.cap(r.pointA(f.b - 6).ll, b.ll)) })))
+    }
     private fun rien() = Expression.eq(get("i"), literal(-1))
-    private fun coupe(f: Float, c: String) = Expression.step(Expression.lineProgress(), Expression.rgba(0, 0, 0, 0), stop(f, Expression.color(Color.parseColor(c))))
     private fun src(id: String) = style?.getSource(id) as? GeoJsonSource
     private fun fc(l: List<Feature>) = FeatureCollection.fromFeatures(l)
     private fun pt(ll: LL) = Point.fromLngLat(ll.lon, ll.lat)
@@ -208,19 +279,22 @@ class CarteNative(
         if (style == null) return
         val g = donnees.trace
         if (g != null) {
+            conduite = false; aff = null
             if (g !== trace) nouveauTrace(g, max(0.0, donnees.sGps))
             val v = if (combine) 0 else donnees.vue
             val m = when (v) { 1 -> "etape"; 2 -> "trajet"; else -> "suivi" }
             if (m != mode || v != 0) { mode = m; libreJusque = 0; recadrer() }
         } else {
-            if (trace != null) { trace = null; blocs = emptyList(); src("trace")?.setGeoJson(fc(emptyList())); filtres(-1); sFix = -1.0; sAff = -1.0; mode = "suivi"; zoomPlus = 0.0 }
+            if (trace != null) { trace = null; blocs = emptyList(); src("trace")?.setGeoJson(fc(emptyList())); src("proche")?.setGeoJson(fc(emptyList())); src("contourne")?.setGeoJson(fc(emptyList())); filtres(-1); sFix = -1.0; sAff = -1.0; mode = "suivi"; zoomPlus = 0.0 }
             reperes(if (donnees.variantes.isNotEmpty()) donnees.arretsApercu else emptyList())
             if (!combine) src("bornes")?.setGeoJson(points(donnees.bornes))
             variantes()
             if (mode != "libre") { mode = "suivi"; recadrer() }
         }
-        traficChange(); vigilChange(); demander()
+        noms(); dessinerFleche(); traficChange(); vigilChange(); demander()
     }
+    /** Guidage : moins de noms sur la carte (hameaux, quartiers, commerces), pour lire ceux des rues. */
+    private fun noms() { val v = P.visibility(if (trace != null) Property.NONE else Property.VISIBLE); for (id in listOf("place_minor", "poi_major")) style?.getLayer(id)?.setProperties(v) }
     private fun variantes() {
         val l = if (trace == null) donnees.variantes else emptyList(); val ch = donnees.choisie
         src("variantes")?.setGeoJson(fc(l.mapIndexed { i, v -> Feature.fromGeometry(LineString.fromLngLats(v.c.map(::pt))).apply { addNumberProperty("choisi", if (i == ch) 1 else 0) } }
@@ -259,6 +333,7 @@ class CarteNative(
 
     /* ----- pastilles de l'écran central, poussées par la source ----- */
     fun pastilleVitesse(kmh: Int, limite: Int) { val p = pastilles ?: return; p.vitesse = kmh; p.limite = limite; p.invalidate() }
+    fun pastilleRue(t: String) { val p = pastilles ?: return; if (p.rue != t) { p.rue = t; p.invalidate() } }
     fun pastilleTrafic(icone: String?, texte: String?) {
         val p = pastilles ?: return
         p.alerte = texte; p.alerteIcone = icone?.let { k -> runCatching { ctx.assets.open("assets/trafic/$k.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() }
@@ -273,52 +348,66 @@ class CarteNative(
     fun position() {
         val f = donnees.position; val s = donnees.sGps
         if (trace != null && s >= 0) {
-            if (sAff >= 0 && s < sAff - 60) sAff = -1.0            // recalcul ou retour en arrière : on repart de la position
+            if (s < max(sAff, effaceMax) - 60) { sAff = -1.0; effaceMax = s; effaceA = -1.0 }     // retour en arrière (demi-tour, GPS aberrant) : le tracé réapparaît devant la voiture
             sFix = s
         } else sFix = -1.0
         vFix = donnees.vGps; tFix = SystemClock.uptimeMillis()
         repos = f
-        if (f != null && trace == null && mode == "suivi" && donnees.variantes.isEmpty() && donnees.bornes.isEmpty()) suivreRepos(f)
-        demander()
+        if (f != null && trace == null && donnees.variantes.isEmpty() && donnees.bornes.isEmpty()) {
+            val v = f.vitesse ?: 0.0; vite = if (v > 4.2) vite + 1 else 0
+            if (v > .8) lentA = tFix
+            if (!conduite && vite >= 2) { conduite = true; aff = null; zoomSuivi = carte?.cameraPosition?.zoom ?: 14.0; camEnvoyee = null }
+            else if (conduite && tFix - lentA > 90_000) { conduite = false; aff = null; if (mode == "suivi") recadrer() }
+            if (!conduite && mode == "suivi") suivreRepos(f)
+        } else { conduite = false; vite = 0 }
+        dessinerFleche(); demander()
     }
+    private fun enConduite() = conduite && trace == null && mode == "suivi" && donnees.variantes.isEmpty() && donnees.bornes.isEmpty()
 
     /* ------------------------------ tracé effacé derrière la voiture ------------------------------ */
     private fun nouveauTrace(r: Trace, s: Double) {
         trace = r; sFix = s; sAff = -1.0; effaceMax = s; effaceA = -1.0; blocCourant = -1; mode = "suivi"; libreJusque = 0; zoomPlus = 0.0
-        merc = DoubleArray(r.n)
-        fun q(p: LL): DoubleArray { val sn = sin(p.lat * PI / 180); return doubleArrayOf((p.lon + 180) / 360, .5 - ln((1 + sn) / (1 - sn)) / (4 * PI)) }
-        var a = q(r.c[0]); for (i in 1 until r.n) { val b = q(r.c[i]); merc[i] = merc[i - 1] + hypot(b[0] - a[0], b[1] - a[1]); a = b }
-        val l = ArrayList<Bloc>(); var i = 0
-        while (i < r.n - 1) { var b = i + 1; while (b < r.n - 1 && r.cum[b] - r.cum[i] < 10000) b++; l += Bloc(l.size, i, b, r.cum[i]); i = b }
-        blocs = l
-        envoyerTrace()
+        decouper(r); envoyerTrace()
     }
+    /** Tronçons de 3 km, coupés aussi au début et à la fin des détours ; t : 0 trace principale, 1 détour prévu, 2 détour engagé, 3 avant le dernier arrêt atteint, 4 caché. */
+    private fun decouper(r: Trace) {
+        val dets = donnees.detours; debut = donnees.debut.coerceIn(0, r.n - 2); val coupes = dets.flatMapTo(hashSetOf(debut)) { listOf(it.a, it.b) }
+        val l = ArrayList<Bloc>(); var i = 0
+        while (i < r.n - 1) {
+            var b = i + 1; while (b < r.n - 1 && r.cum[b] - r.cum[i] < 3000 && b !in coupes) b++
+            l += Bloc(l.size, i, b, r.cum[i], if (i < debut) 3 else dets.firstOrNull { i >= it.a && i < it.b }?.t ?: 0); i = b
+        }
+        blocs = l
+    }
+    /** Détour prévu, pris ou terminé : le tracé ne change pas, seulement son dessin. */
+    fun detoursChange() { val r = trace ?: return; if (r !== donnees.trace) return; decouper(r); envoyerTrace(); demander() }
     /** Tracé, repères et effacement envoyés au style courant (nouveau tracé, ou style rechargé). */
     private fun envoyerTrace() {
         val r = trace ?: return
-        src("trace")?.setGeoJson(fc(blocs.map { b -> Feature.fromGeometry(LineString.fromLngLats((b.a..b.b).map { pt(r.c[it]) })).apply { addNumberProperty("i", b.i) } }))
+        src("trace")?.setGeoJson(fc(blocs.map { b -> Feature.fromGeometry(LineString.fromLngLats((b.a..b.b).map { pt(r.c[it]) })).apply { addNumberProperty("i", b.i); addNumberProperty("t", b.t) } }))
+        src("contourne")?.setGeoJson(fc(donnees.contournes.filter { it.c.size > 1 }.map { x -> Feature.fromGeometry(LineString.fromLngLats(x.c.map(::pt))).apply { addNumberProperty("p", if (x.passee) 1 else 0) } }))
         reperes(r.arrets); src("variantes")?.setGeoJson(fc(emptyList())); src("durees")?.setGeoJson(fc(emptyList())); src("bornes")?.setGeoJson(fc(emptyList()))
-        blocCourant = -1; effaceA = -1.0; effacer(effaceMax)
+        blocCourant = -1; effaceA = -1.0; effacer(effaceMax); flecheVue = null; src("fleche")?.setGeoJson(fc(emptyList())); dessinerFleche()
     }
+    /** Tronçons entièrement parcourus (rang < k). */
     private fun filtres(k: Int) {
         val s = style ?: return
-        for (id in listOf("devant", "devant-b")) (s.getLayer(id) as? LineLayer)?.setFilter(if (k < 0) rien() else Expression.gt(get("i"), literal(k)))
-        for (id in listOf("cours", "cours-b")) (s.getLayer(id) as? LineLayer)?.setFilter(if (k < 0) rien() else Expression.eq(get("i"), literal(k)))
+        for (id in listOf("passe", "passe-b")) (s.getLayer(id) as? LineLayer)?.setFilter(if (k <= 0) rien() else Expression.all(Expression.lt(get("i"), literal(k)), Expression.neq(get("t"), literal(3)), Expression.neq(get("t"), literal(4))))
     }
     private fun effacer(d: Double) {
-        val r = trace ?: return; val s = style ?: return; if (blocs.isEmpty()) return
+        val r = trace ?: return; if (style == null || blocs.isEmpty()) return
         effaceMax = max(effaceMax, d)
         var k = blocs.size - 1; while (k > 0 && blocs[k].d0 > effaceMax) k--
-        if (k != blocCourant) { filtres(k); blocCourant = k; effaceA = -1.0 }
-        val mpp = 156543.03 * cos(r.c[0].lat * PI / 180) / 2.0.pow(carte?.cameraPosition?.zoom ?: 15.0) / dens
-        if (effaceA >= 0 && abs(effaceMax - effaceA) < max(.5, 3 * mpp)) return     // 3 px, sous la flèche de la voiture
+        // « proche » part du tronçon précédent : il couvre encore la ligne vive pendant que le filtre s'applique
+        val k0 = max(0, k - 1)
+        if (k != blocCourant) { filtres(k0); blocCourant = k; effaceA = -1.0 }
+        val mpp = 156543.03 * cos(r.c[0].lat * PI / 180) / 2.0.pow(carte?.cameraPosition?.zoom ?: 15.0) / ech
+        if (effaceA >= 0 && abs(effaceMax - effaceA) < max(.3, mpp)) return
         effaceA = effaceMax
-        val p = r.pointA(effaceMax); val i = min(p.i, r.n - 2); val L = r.cum[i + 1] - r.cum[i]; val t = if (L > 0) (effaceMax - r.cum[i]) / L else 0.0
-        val b = blocs[k]; val m = merc[i] + (merc[i + 1] - merc[i]) * t; val m0 = merc[b.a]; val m1 = merc[b.b]
-        val f = if (m1 > m0) ((m - m0) / (m1 - m0)).coerceIn(0.0, 1.0).toFloat() else 0f
-        val (ligne, bord) = couleurs()
-        (s.getLayer("cours") as? LineLayer)?.setProperties(P.lineGradient(coupe(f, ligne)))
-        (s.getLayer("cours-b") as? LineLayer)?.setProperties(P.lineGradient(coupe(f, bord)))
+        val p = r.pointA(effaceMax); val fin = min(p.i, r.n - 2)
+        val l = (max(blocs[k0].a, debut)..fin).mapTo(ArrayList()) { pt(r.c[it]) }; l += pt(p.ll)
+        if (l.size < 2) { src("proche")?.setGeoJson(fc(emptyList())); return }
+        src("proche")?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(l)))
     }
 
     /* ------------------------------ caméra ------------------------------ */
@@ -362,6 +451,7 @@ class CarteNative(
         if (va.isNotEmpty()) return cadrer(va.flatMap { it.c })
         val bo = donnees.bornes
         if (bo.isNotEmpty()) return cadrer(bo.map { it.first } + listOfNotNull(donnees.position?.let { LL(it.lon, it.lat) }))
+        if (conduite) { camEnvoyee = null; demander(); return }
         donnees.position?.let { f ->
             m.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(f.lat, f.lon)).zoom(14 + zoomPlus).bearing(0.0).tilt(0.0).padding(padZone()).build()), 500)
             animer(500)
@@ -379,10 +469,10 @@ class CarteNative(
     }
 
     /* ----- gestes et boutons (écran central) ----- */
-    private fun toucher() { if (trace != null) { mode = "libre"; libreJusque = SystemClock.uptimeMillis() + 10_000 } else mode = "libre"; camEnvoyee = null }
+    private fun toucher() { if (trace != null || conduite) { mode = "libre"; libreJusque = SystemClock.uptimeMillis() + 10_000 } else mode = "libre"; camEnvoyee = null }
     fun zoom(d: Int) {
         val m = carte ?: return
-        if (trace != null && mode == "suivi") { zoomPlus = (zoomPlus + d).coerceIn(-3.0, 3.0); camEnvoyee = null; demander(); return }
+        if ((trace != null || enConduite()) && mode == "suivi") { zoomPlus = (zoomPlus + d).coerceIn(-3.0, 3.0); camEnvoyee = null; demander(); return }
         if (trace == null && mode == "suivi" && donnees.variantes.isEmpty() && donnees.bornes.isEmpty()) { zoomPlus = (zoomPlus + d).coerceIn(-6.0, 4.0); recadrer(); return }
         toucher(); m.animateCamera(CameraUpdateFactory.zoomBy(d.toDouble()), 250); animer(250)
     }
@@ -409,39 +499,53 @@ class CarteNative(
         if (libreJusque in 1..maint) { libreJusque = 0; mode = "suivi"; camEnvoyee = null }
 
         // position affichée : prédite sur le tracé en guidage, sinon dernière position GPS
-        val ici: LL; val capCible: Double; val v: Double
+        // cap : tangente au tracé sous la voiture. La flèche est fixe à l'écran et toujours dans l'axe de la route, c'est la
+        // carte qui tourne dessous ; lissage de 0,1 s seulement (raccords), compensé par la même avance.
+        val ici: LL; val capCible: Double; val v: Double; val tau: Double; val libre = enConduite()
         if (r != null && sFix >= 0) {
             val pred = min(r.total, sFix + vFix * min(1.5, (maint - tFix) / 1000.0))
             sAff = if (sAff < 0) pred else max(sAff, sAff + (pred - sAff) * min(1.0, dt * 4))
-            val p = r.pointA(sAff); val q = r.pointA(min(r.total, sAff + 40))
-            ici = p.ll; capCible = if (q.ll != p.ll) Geo.cap(p.ll, q.ll) else p.cap; v = vFix
-            effacer(sAff)
+            ici = r.pointA(sAff).ll; v = vFix; capCible = r.tangente(sAff + v * .1, (v * .5).coerceIn(6.0, 14.0)); tau = .1
+            aff = null; effacer(sAff)
         } else {
             val f = repos ?: donnees.position ?: run { plafond(if (maint < animeJusque) 60 else 30); if (maint < animeJusque) demander(); return }
-            ici = LL(f.lon, f.lat); capCible = f.cap ?: (if (capCam.isNaN()) 0.0 else capCam); v = f.vitesse ?: 0.0
+            v = f.vitesse ?: 0.0; tau = .35
+            capCible = f.cap?.takeIf { v > 1.5 } ?: (if (capCam.isNaN()) f.cap ?: 0.0 else capCam)
+            if (r != null || libre) {
+                // hors du tracé ou sans trajet : la position du GPS, prolongée dans son sens
+                val m1 = v * min(1.5, (maint - tFix) / 1000.0); val k = capCible * PI / 180
+                val but = LL(f.lon + m1 * sin(k) / (111320 * cos(f.lat * PI / 180)), f.lat + m1 * cos(k) / 110540); val e = 1 - exp(-dt / .4)
+                ici = aff?.takeIf { Geo.dist(it, but) < 300 }?.let { LL(it.lon + (but.lon - it.lon) * e, it.lat + (but.lat - it.lat) * e) } ?: but; aff = ici
+            } else ici = LL(f.lon, f.lat)
         }
-        capCam = if (capCam.isNaN()) capCible else capCam + Geo.tourne(capCam, capCible) * min(1.0, dt * 2)
-        val brg = if (r != null) capCam else capCible
+        capCam = if (capCam.isNaN()) capCible else capCam + Geo.tourne(capCam, capCible) * (1 - exp(-dt / tau))
+        val brg = if (r != null || libre) capCam else capCible
 
+        val suivi = flecheFixe != null && (r != null || libre) && mode == "suivi" && style != null
+        if (!suivi) fermerFleche()
         val bouge = voiture?.let { abs(it[0] - ici.lon) > 1e-6 || abs(it[1] - ici.lat) > 1e-6 || abs(Geo.tourne(it[2], brg)) > .1 } ?: true
-        if (bouge) { voiture = doubleArrayOf(ici.lon, ici.lat, brg); src("voiture")?.setGeoJson(Feature.fromGeometry(pt(ici)).apply { addNumberProperty("cap", brg) }) }
+        if (bouge) { voiture = doubleArrayOf(ici.lon, ici.lat, brg); if (!suivi) src("voiture")?.setGeoJson(Feature.fromGeometry(pt(ici)).apply { addNumberProperty("cap", brg) }) }
 
         var zoom = m.cameraPosition.zoom
-        if (r != null && mode == "suivi" && dt > 0) {
+        if ((r != null || libre) && mode == "suivi" && dt > 0) {
             var z = if (v > 25) 15.2 else if (v > 16.5) 15.8 else if (v > 8) 16.5 else 16.8
-            if (donnees.distanceManoeuvre < 220 && !donnees.arrive) z = max(z, 16.8)
+            if (r != null) z = max(z, donnees.zoomManoeuvre)
             if (combine) z -= .2
             zoomSuivi += (z - zoomSuivi) * min(1.0, dt * .8)
             val d3 = orient != "2d"
             zoom = zoomSuivi + zoomPlus - if (d3) 0.0 else .3
-            val cam = if (d3) CameraPosition.Builder().target(LatLng(ici.lat, ici.lon)).bearing(capCam).tilt(52.0).zoom(zoom).padding(padSuivi()).build()
+            val pad = if (d3) padSuivi() else padZone()
+            var dx = 0.0; var dy = 0.0
+            val cam = if (d3) CameraPosition.Builder().target(LatLng(ici.lat, ici.lon)).bearing(capCam).tilt(52.0).zoom(zoom).padding(pad).build()
             else {
                 // 2D : nord en haut ; la caméra vise un point devant la voiture (quart de la zone libre, dans le sens de la marche)
                 val W = vue.width - marges[0] - marges[2].toDouble(); val lat = ici.lat * PI / 180; val a = capCam * PI / 180
-                val mm = .25 * min(W, libreH()) / dens * 40075016.686 * cos(lat) / (512 * 2.0.pow(zoom))
-                CameraPosition.Builder().target(LatLng(ici.lat + mm * cos(a) / 110540, ici.lon + mm * sin(a) / (111320 * cos(lat)))).bearing(0.0).tilt(0.0).zoom(zoom).padding(padZone()).build()
+                val avance = .25 * min(W, libreH()); dx = -avance * sin(a); dy = avance * cos(a)
+                val mm = avance / ech * 40075016.686 * cos(lat) / (512 * 2.0.pow(zoom))
+                CameraPosition.Builder().target(LatLng(ici.lat + mm * cos(a) / 110540, ici.lon + mm * sin(a) / (111320 * cos(lat)))).bearing(0.0).tilt(0.0).zoom(zoom).padding(pad).build()
             }
             if (!memeCam(cam, camEnvoyee)) { camEnvoyee = cam; m.moveCamera(CameraUpdateFactory.newCameraPosition(cam)); images++ }
+            poserFleche(pad, dx, dy, capCam, d3)
             defilement(dt, ici, zoom, d3, v)
         } else if (dt > 0) { capPrec = null; zPrec = null; defilement(dt, ici, zoom, false, v) }
 
@@ -450,7 +554,7 @@ class CarteNative(
         val ips = if (anime) 60.0 else if (v < .5 && !bouge) 0.0 else (ecran / 2).coerceIn(min(ipsMax, if (combine) 4.0 else 8.0), ipsMax)
         plafond(if (ips > 0) kotlin.math.ceil(ips).toInt() + 1 else 30)
         if (anime) demander()
-        else if (ips > 0 || (r != null && sFix >= 0 && vFix > .5)) { prochaine = t + (1000 / max(ips, 4.0)).toLong() - 4; demander() }
+        else if (ips > 0 || ((r != null || libre) && vFix > .5)) { prochaine = t + (1000 / max(ips, 4.0)).toLong() - 4; demander() }
     }
     /** Défilement estimé à l'écran (px/s) : translation, rotation au bord, zoom ; monte tout de suite, redescend en 0,5 s. */
     private fun defilement(dt: Double, ll: LL, zoom: Double, d3: Boolean, v: Double) {
@@ -533,7 +637,7 @@ class CarteNative(
      * zone et distance ; alerte trafic (icône et texte) en haut à gauche de la zone libre.
      */
     private inner class Pastilles(c: Context) : View(c) {
-        var vitesse = -1; var limite = 0; var nuit = false
+        var vitesse = -1; var limite = 0; var nuit = false; var rue = ""
         var alerte: String? = null; var alerteIcone: Bitmap? = null
         var vigil: String? = null; var vigilDans = false; var vigilLimite = 0; var vigilReste = 1f
         private val d = dens; private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -568,6 +672,13 @@ class CarteNative(
                     c.drawRoundRect(RectF(x, y1 - 32 * d, x + w, y1), 10 * d, 10 * d, p); p.clearShadowLayer()
                     p.color = Color.WHITE; c.drawText(t, x + 12 * d, y1 - 16 * d - (p.descent() + p.ascent()) / 2, p)
                 }
+            }
+            if (rue.isNotEmpty()) {          // conduite sans trajet : nom de la route, en bas de la zone libre
+                p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 17 * d; p.textAlign = Paint.Align.LEFT; val x0 = gauche + 104 * d; val place = width - marges[2] - x0 - 12 * d
+                var txt = rue; while (txt.length > 4 && p.measureText(txt) + 32 * d > place) txt = txt.dropLast(2) + "…"
+                val w = p.measureText(txt) + 32 * d; val y = bas - 30 * d; val x = x0 + max(0f, (place - w) / 2)
+                p.color = Color.parseColor("#143a7b"); p.setShadowLayer(8 * d, 0f, 2 * d, Color.argb(64, 0, 0, 0)); c.drawRoundRect(RectF(x, y - 20 * d, x + w, y + 20 * d), 19 * d, 19 * d, p); p.clearShadowLayer()
+                p.color = Color.WHITE; c.drawText(txt, x + 16 * d, y - (p.descent() + p.ascent()) / 2, p)
             }
             alerte?.let { t ->
                 p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 18 * d; p.textAlign = Paint.Align.LEFT

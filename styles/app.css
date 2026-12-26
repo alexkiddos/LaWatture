@@ -75,6 +75,13 @@ svg.i.sm { width: 18px; height: 18px; }
 
 #map { position: fixed; inset: 0; }
 /* appli Android en guidage : carte native sous la page (voir natifDebut dans app.js) */
+/* conduite sans trajet : nom de la route au-dessus du panneau */
+.lb-rue { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: calc(var(--sheet-h, 0px) + 14px); max-width: calc(100vw - 230px); padding: 9px 16px; border-radius: 18px;
+  background: #133b7c; color: #fff; font-size: 15px; font-weight: 600; box-shadow: 0 3px 12px rgba(10,30,60,.3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.lb-rue[hidden] { display: none; }
+body.land .lb-rue { left: calc(50% + var(--pw, 0px) / 2); bottom: 20px; max-width: 40vw; }
+body.libre #sheetHome:not(.searching) #modeCard { display: none; }
+body.libre .info-btn, body.libre .peek-btn { opacity: 0; pointer-events: none; }
 html.natif, body.natif, body.natif #map { background: transparent !important; }
 body.natif #map canvas { opacity: 0; }
 body.natif #map, body.natif #map .maplibregl-canvas-container { touch-action: none; }
@@ -952,7 +959,9 @@ body.trace-off .rt-label, body.trace-off .rt-alt-tag, body.trace-off .rt-toll-ta
 .nv-lpop .seg button { height: 34px; font-size: 14px; }
 
 /* guidage, à la borne (bandeau vert) et sortie manquée (bandeau orange) : boutons dans la zone de manœuvre */
-.nv-ban.chg { background: #1f7a45; }
+.nv-ban.chg, .nv-ban.det { background: #17713c; }
+.nv-dir { display: flex; align-items: center; gap: 6px; font-size: 15.5px; font-weight: 500; opacity: .92; min-width: 0; margin-top: -1px; }
+.nv-dir span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.22; } .nv-dir svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
 .nv-ban.miss { background: #9a4d0b; }
 .nv-ban .nv-ic.app { stroke-width: 1.9; }
 .nv-btns { display: flex; flex-direction: column; gap: 6px; margin-left: auto; flex: none; align-self: center; }

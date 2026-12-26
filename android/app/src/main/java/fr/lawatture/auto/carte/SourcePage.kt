@@ -24,7 +24,7 @@ import org.maplibre.android.maps.MapView
  */
 class SourcePage(private val act: Activity, private val page: WebView, private val cadre: FrameLayout) : SourceCarte() {
     private var trace0: Trace? = null
-    private var s = -1.0; private var v = 0.0; private var dist = 1e9; private var fini = false
+    private var s = -1.0; private var v = 0.0; private var zm = 0.0; private var fl: FlecheRoute? = null; private var fini = false
     private var vue0 = 0; private var orient0 = "3d"; private var fin: Double? = null
     private var nuit0 = false; private var fond0 = ""
     private var pos: Position? = null
@@ -34,7 +34,8 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
     override val trace get() = trace0
     override val sGps get() = s
     override val vGps get() = v
-    override val distanceManoeuvre get() = dist
+    override val zoomManoeuvre get() = zm
+    override val fleche get() = fl
     override val arrive get() = fini
     override val finEtape get() = fin
     override val vue get() = vue0
@@ -46,8 +47,11 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
     override val choisie = 0
     override val arretsApercu = emptyList<Arret>()
     override val bornes = emptyList<Pair<LL, String>>()
-    override val semis = emptyList<Pair<LL, String>>()
+    override var semis: List<Pair<LL, String>> = emptyList(); private set
     override val hautSuivi get() = haut
+    override var detours: List<Detour> = emptyList(); private set
+    override var contournes: List<Contourne> = emptyList(); private set
+    override var debut = 0; private set
     override fun trafic() = trafic0
     override fun vigil() = vigil0
 
@@ -68,17 +72,26 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
             val a = o.optJSONArray("arrets") ?: JSONArray()
             val arrets = List(a.length()) { a.getJSONObject(it).let { q -> Arret(q.optString("nom"), q.getDouble("lon"), q.getDouble("lat"), recharge = q.optBoolean("r"), final = q.optBoolean("f"), ci = q.optInt("ci", -1)) } }
             if (ll.size < 2) return@ui
+            detours = emptyList(); contournes = emptyList(); debut = 0
             trace0 = Trace(Chemin(ll, 0.0, 0.0, emptyList(), emptyList(), emptyMap()), arrets)
             ouvrirCarte()
             carte?.carteChange()
+        }
+        /** Détours du tracé suivi : seg [[a,b,dessin]…] (voir Detour), ctr [{c:[[lon,lat]…],p:atténuée}…] ; à chaque changement d'étape. */
+        @JavascriptInterface fun detours(j: String) = ui {
+            val o = JSONObject(j); val s = o.getJSONArray("seg"); val c = o.getJSONArray("ctr")
+            detours = List(s.length()) { s.getJSONArray(it).let { d -> Detour(d.getInt(0), d.getInt(1), d.getInt(2)) } }
+            contournes = List(c.length()) { c.getJSONObject(it).let { d -> val l = d.getJSONArray("c"); Contourne(List(l.length()) { k -> l.getJSONArray(k).let { p -> LL(p.getDouble(0), p.getDouble(1)) } }, d.optInt("p") == 1) } }
+            debut = o.optInt("deb", 0)
+            carte?.detoursChange()
         }
         /** Chaque position du guidage : abscisse sur le tracé (-1 hors tracé), vitesse, manœuvre, vue, position GPS. */
         @JavascriptInterface fun etat(j: String) = ui {
             val o = JSONObject(j)
             s = if (o.optBoolean("sur", true)) o.optDouble("s", -1.0) else -1.0; v = o.optDouble("v", 0.0)
-            dist = o.optDouble("dist", 1e9); fini = o.optBoolean("fini")
+            zm = o.optDouble("zm", 0.0); fl = o.optJSONArray("fl")?.let { FlecheRoute(it.getDouble(0), it.getDouble(1), it.optInt(2) == 1) }; fini = o.optBoolean("fini")
             fin = if (o.has("fin") && !o.isNull("fin")) o.getDouble("fin") else null
-            if (o.has("lon")) pos = Position(o.getDouble("lon"), o.getDouble("lat"), 10.0, v, if (o.has("cap")) o.getDouble("cap") else null, System.currentTimeMillis())
+            if (o.has("lon")) pos = Position(o.getDouble("lon"), o.getDouble("lat"), 10.0, v, if (o.has("cap") && !o.isNull("cap")) o.getDouble("cap") else null, System.currentTimeMillis())
             val nv = o.optInt("vue", 0); val no = o.optString("orient", "3d")
             val c = carte ?: return@ui
             if (no != orient0) { orient0 = no; c.styleChange() }
@@ -102,6 +115,13 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
         @JavascriptInterface fun vigil(j: String) = ui {
             val a = JSONArray(j); vigil0 = List(a.length()) { a.getJSONArray(it).let { p -> LL(p.getDouble(0), p.getDouble(1)) to p.optInt(2).takeIf { x -> x > 0 } } }
             carte?.vigilChange()
+        }
+        /** Conduite sans trajet : la carte suit les positions reçues par etat(). */
+        @JavascriptInterface fun libre() = ui { trace0 = null; detours = emptyList(); contournes = emptyList(); fl = null; s = -1.0; vue0 = 0; semis = emptyList(); ouvrirCarte(); carte?.carteChange() }
+        /** Bornes le long du trajet : [[lon,lat,disponibilité]…]. */
+        @JavascriptInterface fun bornes(j: String) = ui {
+            val a = JSONArray(j); semis = List(a.length()) { a.getJSONArray(it).let { p -> LL(p.getDouble(0), p.getDouble(1)) to p.optString(2) } }
+            carte?.bornesChange()
         }
         /** Gestes (px CSS) et boutons de la page. */
         @JavascriptInterface fun glisser(dx: Double, dy: Double) = ui { carte?.glisser((dx * dens).toFloat(), (dy * dens).toFloat()) }

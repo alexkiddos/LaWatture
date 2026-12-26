@@ -71,7 +71,7 @@
     for (let i = n - 3; i >= 0; i--) if (cum[i + 1] - cum[i] < 1) brg[i] = brg[i + 1];
     // temps : chaque consigne couvre un intervalle de points, sa durée est répartie selon les longueurs
     const ins = (path.instructions || []).map((x, k) => ({ k, sign: x.sign, text: x.text || '', street: x.street_name || '',
-      ref: x.street_ref || '', exit: x.exit_number || 0, a: x.interval[0], b: x.interval[1], time: x.time / 1000, dist: x.distance }));
+      ref: x.street_ref || '', exit: x.exit_number || 0, dref: x.street_destination_ref || '', dest: x.street_destination || '', jct: x.motorway_junction || '', a: x.interval[0], b: x.interval[1], time: x.time / 1000, dist: x.distance }));
     if (ins.length) {
       for (const x of ins) {
         const L = cum[x.b] - cum[x.a] || 1;
@@ -91,6 +91,8 @@
     for (const x of ins) {
       const q = x.sign === 6 && rings.find(([a, b]) => a <= x.a + 1 && b > x.a);
       const d = q ? cum[q[0]] : x.d, out = q ? cum[Math.min(q[1], Math.max(x.b, x.a + 1))] : x.sign === 6 ? cum[x.b] : d;
+      // fin de la manœuvre : sortie de l'anneau d'un rond-point (la consigne y reste affichée), sinon son point
+      x.out = q ? Math.max(x.d, out) : x.d;
       if (d < 1 || out >= cum[n - 1] - 1) { x.delta = 0; continue; }
       const near = q ? 8 : 0, far = q ? 45 : 30;
       const in1 = d > near + 1 ? d - near : d, out0 = out + near < cum[n - 1] - 1 ? out + near : out;
@@ -102,7 +104,42 @@
     const wpi = waypointIdx(c, path.snapped_waypoints?.coordinates || [c[0], ...stops.map(s => [s.lon, s.lat])]);
     // ci : indice du point dans le tracé, donné directement (tracé recomposé avec des détours de recharge)
     const st = stops.map(s => { const i = s.ci != null ? Math.min(n - 1, s.ci) : wpi[s.wp] ?? n - 1; return { ...s, ci: i, d: cum[i], t: tcum[i] }; });
+    // étape hors de la trace principale (détour) : ea, eb = rangs de la sortie et du retour ; d0, d1 : leurs distances. Les
+    // manœuvres du détour sont marquées (bandeau vert), la première porte le nom de l'étape (« vers la borne … »)
+    for (const q of st) if (q.ea != null) {
+      q.d0 = cum[Math.min(n - 1, q.ea)]; q.d1 = cum[Math.min(n - 1, q.eb)];
+      let prem = true;
+      for (const x of ins) if (x.sign !== 4 && x.d >= q.d0 - 40 && x.d <= q.d1 + 10) {
+        x.det = true;
+        if (prem && !['straight', 'stop'].includes(x.kind) && x.d < q.d) { x.vers = (q.charge ? 'la borne ' : '') + (q.name || 'l\'étape'); x.versB = !!q.charge; prem = false; }
+      }
+    }
+    const buts = stops.map(q => q.name || '').concat(stops.map(q => q.label || ''));
+    for (const x of ins) x.dir = direction(x, buts);
     return { c, n, cum, tcum, brg, ins, speed, stops: st, total: cum[n - 1], time: tcum[n - 1] };
+  }
+
+  // Direction des panneaux (OpenStreetMap, par GraphHopper) : deux noms au plus, d'abord celui d'une étape du trajet ;
+  // sinon le nom de la sortie d'autoroute. Rien d'inventé : souvent vide, toujours aux ronds-points.
+  const plat = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function direction(x, buts) {
+    const l = [...new Set(x.dest.split(/[,;]/).map(t => t.trim()).filter(Boolean))];
+    if (!l.length) return x.jct;
+    const b = buts.map(plat), vu = t => b.some(n => n && (n.includes(plat(t)) || plat(t).split(/[ -]/)[0] === n.split(/[ ,-]/)[0]));
+    return [...l.filter(vu), ...l.filter(t => !vu(t))].slice(0, 2).join(', ');
+  }
+  // Portion du tracé couverte par la flèche blanche de la manœuvre : [début, fin], ou null (tout droit, arrivée, étape)
+  function arrowOf(R, x) {
+    if (!x || ['straight', 'flag', 'stop'].includes(x.kind)) return null;
+    // bretelle : la voie s'écarte lentement, la flèche va plus loin
+    const nx = R.ins[x.k + 1], fin = Math.min(R.total, x.out + (Math.abs(x.sign) === 7 ? 90 : 38), nx && nx.sign !== 5 && nx.sign !== 4 && nx.d - x.out > 20 ? nx.d - 4 : Infinity);
+    return fin - x.d < 8 ? null : [Math.max(0, x.d - 28), fin];
+  }
+  // Zoom à l'approche d'une manœuvre (0 : zoom selon la vitesse) : plus près au rond-point et en ville
+  function zoomOf(x, dist, v) {
+    if (!x || x.kind === 'straight' && x.sign !== 5) return 0;
+    if (dist > 250) return 0;
+    return x.sign === 6 || v < 9 ? 17.4 : 16.9;
   }
 
   // segment contenant la distance s (recherche dichotomique)
@@ -119,17 +156,12 @@
     return { ll: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], brg: R.brg[i], t: R.tcum[i] + (R.tcum[j] - R.tcum[i]) * t, i };
   }
 
-  // Cap de la flèche : celui du segment sous le curseur, sans regard devant (la flèche reste dans l'axe de la
-  // route jusqu'au virage). À moins de r mètres d'un sommet, on passe en douceur au cap du segment voisin :
-  // rotation continue, qui ne commence qu'au carrefour (reprise de LaWatture, roadbook.html).
-  function roadHeading(R, s, r) {
+  // Cap de la flèche et de la caméra 3D : tangente au tracé sous le curseur, mesurée entre r mètres derrière et r mètres
+  // devant. Ne dépend que de la position : la rotation est continue, sans retard ni avance (Trace.tangente en Kotlin).
+  function tangent(R, s, r) {
     s = clamp(s, 0, R.total);
-    const i = segAt(R, s), h = R.brg[i];
-    let out = h;
-    const dNext = R.cum[i + 1] - s, dPrev = s - R.cum[i];
-    if (dNext < r && i + 1 < R.n - 1) out += (((R.brg[i + 1] - h) % 360 + 540) % 360 - 180) * .5 * (1 - dNext / r);
-    if (dPrev < r && i > 0) out += (((R.brg[i - 1] - h) % 360 + 540) % 360 - 180) * .5 * (1 - dPrev / r);
-    return (out % 360 + 360) % 360;
+    const a = pointAt(R, s - r).ll, b = pointAt(R, s + r).ll;
+    return hav(a, b) < r * .5 ? R.brg[segAt(R, s)] : bearing(a, b);      // demi-tour sur place : cap du segment
   }
 
   // projection d'une position sur le tracé, entre les distances s0 et s1 (tout le tracé par défaut).
@@ -232,7 +264,7 @@
     return arrow(clamp(d || ((k.includes('right') ? 1 : -1) * (k.startsWith('slight') ? 30 : k.startsWith('sharp') ? 135 : 90)), -150, 150));
   }
   // nom affiché : numéro de route et nom de rue
-  function road(x) { return { ref: x.ref || '', name: x.street && x.street !== x.ref ? x.street : '' }; }
+  function road(x) { return { ref: x.ref || x.dref || '', name: x.street && x.street !== x.ref ? x.street : '' }; }
   // phrase (sans distance) : « tournez à droite sur la D 613 », « au rond-point, prenez la deuxième sortie »
   // future = true : phrase précédée d'une distance (« Dans 200 mètres, vous arriverez à destination »)
   function phrase(x, future = false) {
@@ -244,7 +276,9 @@
     // « sur la D 613 », « sur l'A 13 », « sur Avenue de Caen »
     const r = road(x), ref = r.ref ? r.ref.split(/[;,]/)[0].trim().replace(/^([ADNEM])\s?(\d)/, '$1 $2') : '';
     const on = ref ? (/^[AE]\s/.test(ref) ? "l'" : 'la ') + ref : r.name;
-    if (on) p += (x.sign === 6 ? ' vers ' : ' sur ') + on;
+    if (on) p += (x.sign === 6 || !x.ref && x.dref ? ' vers ' : ' sur ') + on;
+    if (x.vers) return p + ', pour rejoindre ' + x.vers;                 // sortie vers un détour : elle se distingue à l'oreille
+    if (x.dir && x.sign !== 6) p += ', direction ' + x.dir.split(',')[0];
     return p;
   }
   // distance parlée : « 300 mètres », « 1,5 kilomètre »
@@ -391,27 +425,51 @@
       const prev = this.lastFix; this.lastFix = f;
       if (f.acc > 80 && prev && f.t - prev.t < 10000) return;            // trop imprécise : ignorée
       const p = [f.lon, f.lat], R = this.R;
+      // Position impossible (plus de 300 m + 90 m/s depuis la précédente) : ignorée tant que la suivante ne la confirme pas.
+      // Confirmée, c'est un vrai saut : on s'y place directement, en avant comme en arrière.
+      const trop = (a, b) => !b.sim && hav([a.lon, a.lat], p) > 300 + 90 * Math.max(0, b.t - a.t) / 1000;
+      let saut = false;
+      if (prev && trop(prev, f)) {
+        if (!this.doute || trop(this.doute, f)) { this.doute = f; this.lastFix = prev; return; }
+        saut = true;
+      }
+      this.doute = null;
+      const trou = prev && !f.sim && f.t - prev.t > 5000;               // GPS muet plus de 5 s : on se replace aussi directement, même en arrière
       let v = f.speed;
       if (v == null || isNaN(v)) v = prev ? hav([prev.lon, prev.lat], p) / Math.max(.5, (f.t - prev.t) / 1000) : 0;
+      if (saut || (v > 90 && !f.sim)) v = this.v;                         // pas de vitesse absurde au compteur
       this.v = v * .6 + this.v * .4;
       // projection : un peu en arrière, loin en avant ; si rien de proche, sur tout le tracé
-      const hdg = f.heading != null && !isNaN(f.heading) && this.v > 3 ? f.heading : null;
-      let m = project(R, p, this.sFix - 60, this.sFix + Math.max(800, this.v * 40), hdg);
+      // appareil sans cap : déduit du déplacement
+      const hdg = this.v <= 3 ? null : f.heading != null && !isNaN(f.heading) ? f.heading
+        : prev && !saut && hav([prev.lon, prev.lat], p) > 5 ? bearing([prev.lon, prev.lat], p) : null;
+      const loin = this.sFix + Math.max(800, this.v * 40);
+      // aller et retour d'un détour passent souvent par la même rue : l'arrêt suivant d'abord, la suite seulement si on n'est pas sur l'aller
+      const bs = R.stops[this.reached]?.d, borne = bs > this.sFix && bs < loin ? bs : null;
+      let m = project(R, p, this.sFix - 60, borne ?? loin, hdg);
+      if (borne != null && (m.off > 30 || hdg != null && angDiff(hdg, R.brg[m.i]) > 100)) m = project(R, p, this.sFix - 60, loin, hdg);
       if (m.off > 60) { const g = project(R, p); if (g.off < m.off - 20) m = g; }
       this.off = m.off;
       const thr = Math.max(30, Math.min(f.acc || 10, 50) * 1.5);
       const wrong = this.v > 4 && f.heading != null && !isNaN(f.heading) && angDiff(f.heading, R.brg[m.i]) > 120;
       this.offN = m.off > thr ? this.offN + 1 : 0;
       this.wrongN = wrong && m.off < thr ? this.wrongN + 1 : 0;
+      // Hors du tracé : croiser la route prévue (pont, tunnel, carrefour) n'est pas y revenir. Il faut trois positions de
+      // suite dessus, dans son sens.
+      if (this.lost === 'off') {
+        const sens = hdg == null || angDiff(hdg, R.brg[m.i]) < 50;
+        this.okN = m.off <= thr && sens ? (this.okN || 0) + 1 : 0;
+        if (this.okN < 3) this.offN = Math.max(3, this.offN);
+      } else this.okN = 0;
       this.onRoute = this.offN < 2;
       const now = performance.now(), dtf = this.tFix ? (now - this.tFix) / 1000 : 0;
       // hors tracé : la flèche glisse de sa position affichée vers la nouvelle position pendant l'intervalle entre deux positions
       if (dtf > .2) this.period = clamp(this.period ? this.period * .7 + Math.min(dtf, 2.5) * .3 : Math.min(dtf, 2.5), .25, 2.5);
       if (this.onRoute) {
-        const s1 = Math.max(this.sFix - 30, m.s);
+        const s1 = saut || trou ? m.s : Math.max(this.sFix - 30, m.s);
         // vitesse le long du tracé (sert à la prédiction) : déduite des positions successives, sinon vitesse GPS
-        const vt = this.wasOn && dtf > .2 && dtf < 5 ? Math.max(0, (s1 - this.sFix) / dtf) : this.v;
-        this.vTrack = this.vTrack == null ? vt : this.vTrack * .4 + vt * .6;
+        const vt = !saut && this.wasOn && dtf > .2 && dtf < 5 ? Math.max(0, (s1 - this.sFix) / dtf) : this.v;
+        this.vTrack = this.vTrack == null || saut ? vt : this.vTrack * .4 + vt * .6;
         this.vLast = vt;          // dernière vitesse mesurée : borne la prédiction quand on ralentit
         // retour sur le tracé ou grand saut : raccord en douceur depuis la position affichée (0,4 s)
         if (!this.wasOn || Math.abs(s1 - this.disp.s) > 300) { this.blend = { ll: this.disp.ll.slice(), t0: now }; this.disp.s = s1; }
@@ -443,7 +501,7 @@
       // la consigne « étape » d'un arrêt déjà compté comme atteint (à 30 m près) ne s'affiche plus : sinon, dans les
       // derniers mètres, le bandeau montrait l'arrêt suivant (« 20 m · Arrivée »)
       const lastD = this.reached ? R.stops[this.reached - 1].d : -Infinity;
-      let mi = R.ins.findIndex(x => x.d > s + 2 && x.sign !== -6 && !(x.sign === 5 && x.d <= lastD + 31));
+      let mi = R.ins.findIndex(x => x.out > s + 2 && x.sign !== -6 && !(x.sign === 5 && x.d <= lastD + 31));
       if (mi < 0) mi = R.ins.length - 1;
       const x = R.ins[mi];
       if (x && mi !== this.mi) { const firstOf = this.mi < 0; this.mi = mi; x.dStart = x.d - s; this.onEvent('maneuver', { x, first: firstOf }); }
@@ -453,7 +511,7 @@
     announce(x, dd, first) {
       const v = Math.max(this.v, 8), nx = this.R.ins[x.k + 1];
       const farD = v > 25 ? 2000 : v > 15 ? 1000 : 500, midD = Math.max(150, v * 15), nowD = Math.max(30, v * 4.5);
-      const chain = nx && nx.sign !== 4 && nx.d - x.d < 150 && x.sign !== 4 ? ', puis ' + phrase(nx) : '';
+      const chain = nx && nx.sign !== 4 && nx.d - x.out < 150 && x.sign !== 4 ? ', puis ' + phrase(nx) : '';
       const alert = x.sign === 4 || x.sign === 5;
       const say = (lvl, text) => { if (x.said[lvl]) return; x.said[lvl] = 1; x.said.any = 1; if (voice.say(text, alert)) this.onEvent('say', text); };
       if (first && dd > midD) return say('far', `Dans ${sayDist(dd)}, ${phrase(x, true)}`);
@@ -468,7 +526,7 @@
       const dest = R.stops[R.stops.length - 1];
       const lim = R.speed.find(q => s >= q.d0 && s < q.d1);
       this.onState({
-        s, x, dist: x ? Math.max(0, x.d - s) : 0, after: x && R.ins[x.k + 1] && R.ins[x.k + 1].d - x.d < 150 && x.sign !== 4 ? R.ins[x.k + 1] : null,
+        s, x, dist: x ? Math.max(0, (s < x.d ? x.d : x.out) - s) : 0, ring: !!x && s >= x.d && x.out > x.d, after: x && R.ins[x.k + 1] && R.ins[x.k + 1].d - x.out < 150 && x.sign !== 4 ? R.ins[x.k + 1] : null,
         v: this.v, limit: lim ? lim.v : 0, sim: this.sim ? this.sim.cur : 0, onRoute: this.onRoute, rerouting: this.rerouting, lost: this.lost, off: this.off, gpsWeak: this.gpsWeak, arrived: this.arrived,
         next, nextT: Math.max(0, next.t - P.t), nextD: Math.max(0, next.d - s),
         destT: Math.max(0, dest.t - P.t), destD: Math.max(0, dest.d - s),
@@ -480,9 +538,9 @@
     //    vers la position prédite depuis la dernière position reçue. Aucun retard ; jamais de recul visible
     //    (en avance, elle attend). Sans nouvelle position, la prédiction s'arrête après 2 s.
     //  - hors du tracé : glissement de la position affichée vers la dernière position reçue.
-    //  - cap de la flèche : segment sous le curseur, arrondi sur 5 à 15 m autour des sommets, lissé (0,1 s) ;
-    //  - cap de la caméra (D.cam) : vers un point du tracé 100 à 250 m devant (≈ 5 s), lissé (0,3 s) :
-    //    la carte anticipe le virage pendant que la flèche reste collée à la route.
+    //  - cap de la flèche et de la caméra 3D (D.brg = D.cam) : tangente au tracé. La flèche est fixe à l'écran et toujours
+    //    dans l'axe de la route ; c'est la carte qui tourne dessous.
+    //  - D.loin : vers un point du tracé 100 à 250 m devant, pour décaler la vue 2D (nord en haut) dans le sens du trajet.
     display(dt) {
       const R = this.R, D = this.disp, f = this.lastFix, now = performance.now();
       const ease = tau => 1 - Math.exp(-dt / tau);
@@ -505,14 +563,15 @@
         }
         D.ll = ll;
         const v = Math.max(this.v, 0);
-        D.brg = angLerp(D.brg, roadHeading(R, D.s, clamp(v * .4, 5, 15)), ease(.1));
+        // un lissage court (raccords, nouveau tracé), compensé par la même avance
+        D.brg = D.cam = angLerp(D.brg, tangent(R, D.s + vt * .1, clamp(v * .5, 6, 14)), ease(.1));
         const ahead = Math.min(R.total, D.s + clamp(v * 5, 100, 250));
-        if (ahead - D.s > 5) D.cam = angLerp(D.cam, bearing(D.ll, pointAt(R, ahead).ll), ease(.3));
+        if (ahead - D.s > 5) D.loin = angLerp(D.loin ?? D.brg, bearing(D.ll, pointAt(R, ahead).ll), ease(.3));
       } else {
         const a = this.llFrom || D.ll, k = Math.min(1, this.tFix ? (now - this.tFix) / 1000 / (this.period || 1) : 1);
         D.ll = [a[0] + (f.lon - a[0]) * k, a[1] + (f.lat - a[1]) * k];
         if (f.heading != null && !isNaN(f.heading) && this.v > 2) D.brg = angLerp(D.brg, f.heading, ease(.3));
-        D.cam = angLerp(D.cam, D.brg, ease(.3));
+        D.cam = D.brg; D.loin = angLerp(D.loin ?? D.brg, D.brg, ease(.3));
       }
       return D;
     }
@@ -547,7 +606,7 @@
         const head = f.heading != null && !isNaN(f.heading) && this.v > 3 ? f.heading : null;
         const path = await route([[f.lon, f.lat], ...stops.map(q => [q.lon, q.lat])], head, this.o.routeOpts);
         if (seq !== this.rrSeq || this.stopped) return;
-        this.restart(path, stops.map((q, j) => { const { ci, ...r } = q; return { ...r, wp: j + 1 }; }));
+        this.restart(path, stops.map((q, j) => { const { ci, ea, eb, d0, d1, ...r } = q; return { ...r, wp: j + 1 }; }));
         this.rerouting = false;
         this.onEvent('rerouted', { path }); this.update(true);
       } catch (e) {
@@ -560,5 +619,5 @@
   }
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
-  global.LW2.guidage = { prepare, pointAt, project, segAt, waypointIdx, phrase, icon, iconSvg, road, fmtDist, sayDist, route, voice, Session, hav, bearing };
+  global.LW2.guidage = { prepare, tangent, arrowOf, zoomOf, pointAt, project, segAt, waypointIdx, phrase, icon, iconSvg, road, fmtDist, sayDist, route, voice, Session, hav, bearing };
 })(window);

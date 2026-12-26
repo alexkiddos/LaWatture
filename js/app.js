@@ -1378,7 +1378,7 @@
     // au démarrage : une position récente (≤ 5 min) suffit, réponse plus rapide
     { enableHighAccuracy: !startup, timeout: 10000, maximumAge: startup ? 300000 : 0 });
   }
-  $('#btnLocate').addEventListener('click', () => locate());
+  $('#btnLocate').addEventListener('click', () => { if (lb.vue) return; locate(); suivreMoi(true); });
   // Démarrage : la position (demandée dès le début de la page, window.__geo) arrive pendant l'écran logo ;
   // la carte est posée directement dessus (jumpTo), et le logo s'efface une fois la carte dessinée là.
   // Refus, pas de GPS ou trop lent : le logo s'efface quand même et la carte reste sur la dernière vue.
@@ -1396,7 +1396,7 @@
     const geo = window.__geo || Promise.resolve(null);
     const left = Math.max(0, GEO_WAIT - performance.now());
     const p = await Promise.race([geo, new Promise(r => setTimeout(r, left, undefined))]);
-    if (p) showMe(p, 'hidden');
+    if (p) { showMe(p, 'hidden'); suivreMoi(true); }
     else if (p === undefined) geo.then(q => q && showMe(q, splash.isConnected && !splash.classList.contains('out') ? 'hidden' : 'late'));
     // le logo reste jusqu'à ce que le fond de carte de la zone soit chargé et dessiné : style, tuiles,
     // textes et icônes de la carte (« idle » après le jumpTo : les tuiles de l'ancienne vue ne comptent pas) ;
@@ -2133,8 +2133,21 @@
     if (!T) placeEvTags();
   }
   // couleurs de la trace principale pendant le guidage (celles du trajet planifié)
-  const NAV_COL = () => mode() === 'night' ? { line: '#5f9dff', casing: '#1d2c40' } : { line: '#1f6fe5', casing: '#ffffff' };
-  const DET_COL = () => mode() === 'night' ? { line: '#6fd08a', casing: '#1d2c40' } : { line: '#1f9d55', casing: '#ffffff' };
+  // à parcourir : couleur vive bordée (bordure claire sur fond sombre, foncée sur fond clair) ; parcouru : pâle, bordé aussi.
+  // Mêmes couleurs que la carte native (android/…/carte/CarteNative.kt).
+  const navSombre = () => mode() === 'night' && variant !== 'liberty';
+  const NAV_COL = () => navSombre() ? { line: '#3d8bff', casing: '#d3e5ff', pale: '#5f86a8', paleC: '#9dbad2' } : { line: '#1f6fe5', casing: '#0f3f8f', pale: '#a9c6f2', paleC: '#7096cf' };
+  // détour : vert un peu plus sombre le jour ; plus clair la nuit (le fond de carte de nuit est lui-même vert sombre)
+  const DET_COL = () => navSombre() ? { line: '#5fe08f', casing: '#0a3a22' } : { line: '#1a9150', casing: '#0a4526' };
+  let navFlData = { type: 'FeatureCollection', features: [] };
+  // pointe de la flèche de manœuvre (pointe en haut, tige rejointe au centre)
+  function flTete(bord) {
+    const c = document.createElement('canvas'); c.width = c.height = 72; const g = c.getContext('2d');
+    g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = bord; g.fillStyle = '#fff';
+    g.beginPath(); g.moveTo(36, 8); g.lineTo(62, 42); g.lineTo(10, 42); g.closePath(); g.stroke(); g.fill();
+    g.fillRect(28.5, 34, 15, 13);
+    return g.getImageData(0, 0, 72, 72);
+  }
   let navDetData = { type: 'FeatureCollection', features: [] };
   map.on('style.load', () => {
     const night = mode() === 'night';
@@ -2153,24 +2166,37 @@
     lay('rt-toll', 'rt', ['==', ['get', 'k'], 'toll'], { 'line-color': ['case', ['==', ['get', 'v'], 1], night ? '#ffd08a' : '#f5b04a', night ? '#f2a93b' : '#e8901a'],
       'line-width': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['==', ['get', 'v'], 1], 9, 7], 13, ['case', ['==', ['get', 'v'], 1], 14, 11]] });
     lay('rt-line', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': night ? '#7fb2ff' : '#5b9cf2', 'line-width': w(3, 5) });
-    // guidage : la trace principale est dessinée ici, en tronçons de 10 km (voir navLine / navTrail) ; la partie déjà
-    // parcourue disparaît : tronçons passés masqués, tronçon en cours coupé sous la flèche (dégradé transparent → bleu)
+    // guidage : la trace principale est dessinée ici, en tronçons de 10 km (voir navLine / navTrail) : toute la ligne en
+    // couleur vive, et par-dessus la partie parcourue en pâle (tronçons finis, puis tronçon en cours jusqu'à la flèche)
     if (!map.getSource('nav-trace')) map.addSource('nav-trace', { type: 'geojson', lineMetrics: true, data: navTraceData });
-    lay('nav-ahead-casing', 'nav-trace', ['>', ['get', 'i'], 1e9], { 'line-color': NAV_COL().casing, 'line-width': w(7.5, 11.5) });
-    lay('nav-cur-casing', 'nav-trace', ['==', ['get', 'i'], -1], { 'line-width': w(7.5, 11.5), 'line-gradient': ['step', ['line-progress'], 'rgba(0,0,0,0)', 0, NAV_COL().casing] }, { 'line-cap': 'butt' });
-    lay('nav-ahead', 'nav-trace', ['>', ['get', 'i'], 1e9], { 'line-color': NAV_COL().line, 'line-width': w(4.5, 8) });
-    lay('nav-cur', 'nav-trace', ['==', ['get', 'i'], -1], { 'line-width': w(4.5, 8), 'line-gradient': ['step', ['line-progress'], 'rgba(0,0,0,0)', 0, NAV_COL().line] }, { 'line-cap': 'butt' });
-    // détour vers une borne : trace secondaire, plus fine et pointillée, sur un liseré blanc
-    lay('rt-det-casing', 'rt', ['==', ['get', 'k'], 'det'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(4.5, 7.5), 'line-opacity': .9 });
-    lay('rt-det', 'rt', ['==', ['get', 'k'], 'det'], { 'line-color': night ? '#6fd08a' : '#1f9d55', 'line-width': w(2.5, 4.2), 'line-dasharray': [1.3, 1] });
-    // détour vers la borne engagé (sortie prise) ou retour après la recharge : trait plein vert
-    lay('rt-deton-casing', 'rt', ['==', ['get', 'k'], 'deton'], { 'line-color': night ? '#1d2c40' : '#ffffff', 'line-width': w(6, 10), 'line-opacity': .95 });
-    lay('rt-deton', 'rt', ['==', ['get', 'k'], 'deton'], { 'line-color': night ? '#6fd08a' : '#1f9d55', 'line-width': w(4, 7) });
+    const cN = NAV_COL(), coupe = c => ['step', ['line-progress'], c, 0, 'rgba(0,0,0,0)'], rienI = ['<', ['get', 'i'], -1];
+    lay('nav-ahead-casing', 'nav-trace', null, { 'line-color': cN.casing, 'line-width': w(8, 13) });
+    lay('nav-ahead', 'nav-trace', null, { 'line-color': cN.line, 'line-width': w(5, 9) });
+    lay('nav-past-casing', 'nav-trace', rienI, { 'line-color': cN.paleC, 'line-width': w(8.6, 13.6) });
+    lay('nav-cur-casing', 'nav-trace', rienI, { 'line-width': w(8.6, 13.6), 'line-gradient': coupe(cN.paleC) }, { 'line-cap': 'butt' });
+    lay('nav-past', 'nav-trace', rienI, { 'line-color': cN.pale, 'line-width': w(5.4, 9.4) });
+    lay('nav-cur', 'nav-trace', rienI, { 'line-width': w(5.4, 9.4), 'line-gradient': coupe(cN.pale) }, { 'line-cap': 'butt' });
+    // guidage : portion de la trace principale contournée par le détour qui approche, atténuée (une seule ligne vive au choix)
+    lay('nav-ecart-casing', 'rt', ['==', ['get', 'k'], 'ctr'], { 'line-color': cN.paleC, 'line-width': w(8.6, 13.6) });
+    lay('nav-ecart', 'rt', ['==', ['get', 'k'], 'ctr'], { 'line-color': cN.pale, 'line-width': w(5.4, 9.4) });
+    // détour prévu (recharge, arrêt) : vert continu, même épaisseur que la trace principale
+    lay('rt-det-casing', 'rt', ['==', ['get', 'k'], 'det'], { 'line-color': DET_COL().casing, 'line-width': w(7.5, 12.5) });
+    lay('rt-det', 'rt', ['==', ['get', 'k'], 'det'], { 'line-color': DET_COL().line, 'line-width': w(4.7, 8.6) });
     // guidage : détour en cours (vers la borne, puis retour), coupé sous la flèche à chaque image comme la trace principale
     if (!map.getSource('nav-det')) map.addSource('nav-det', { type: 'geojson', lineMetrics: true, data: navDetData });
-    lay('nav-det-casing', 'nav-det', null, { 'line-width': w(6, 10), 'line-gradient': ['step', ['line-progress'], 'rgba(0,0,0,0)', 0, DET_COL().casing] }, { 'line-cap': 'butt' });
-    lay('nav-det', 'nav-det', null, { 'line-width': w(4, 7), 'line-gradient': ['step', ['line-progress'], 'rgba(0,0,0,0)', 0, DET_COL().line] }, { 'line-cap': 'butt' });
+    lay('nav-det-casing', 'nav-det', null, { 'line-width': w(8, 13), 'line-gradient': ['step', ['line-progress'], cN.paleC, 0, DET_COL().casing] }, { 'line-cap': 'butt' });
+    lay('nav-det', 'nav-det', null, { 'line-width': w(5, 9), 'line-gradient': ['step', ['line-progress'], cN.pale, 0, DET_COL().line] }, { 'line-cap': 'butt' });
     if (nav?.detL) nav.detL.f = -1;
+    // flèche blanche de la prochaine manœuvre sur la route : bordée de bleu (trace principale) ou de vert (détour)
+    for (const [n, c] of [['b', cN.casing], ['v', DET_COL().casing]]) if (!map.hasImage('fl-' + n)) map.addImage('fl-' + n, flTete(n === 'b' && navSombre() ? '#0f3f8f' : c), { pixelRatio: 2 });
+    if (!map.getSource('nav-fl')) map.addSource('nav-fl', { type: 'geojson', data: navFlData });
+    const flL = ['==', ['geometry-type'], 'LineString'];
+    lay('nav-fl-casing', 'nav-fl', flL, { 'line-color': ['match', ['get', 'n'], 'v', DET_COL().casing, '#0f3f8f'], 'line-width': 12.5 });
+    lay('nav-fl', 'nav-fl', flL, { 'line-color': '#ffffff', 'line-width': 7.5 });
+    ['nav-fl-casing', 'nav-fl'].forEach(id => map.setLayerZoomRange(id, 14, 24));
+    if (!map.getLayer('nav-fl-tete')) map.addLayer({ id: 'nav-fl-tete', type: 'symbol', source: 'nav-fl', minzoom: 14, filter: ['==', ['geometry-type'], 'Point'],
+      layout: { 'icon-image': ['concat', 'fl-', ['get', 'n']], 'icon-rotate': ['get', 'cap'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, before);
+    navNoms();
     lay('rt-hit', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
     if (nav?.trail) { nav.trail.cur = -1; nav.trail.s = -1; }    // style rechargé (thème) : filtre et dégradé réappliqués
     lineStyle.on = null; lineStyle();
@@ -3674,7 +3700,7 @@
       return z;
     },
   };
-  const INS_KEYS = ['sign', 'interval', 'distance', 'time', 'text', 'street_name', 'street_ref', 'exit_number'];
+  const INS_KEYS = ['sign', 'interval', 'distance', 'time', 'text', 'street_name', 'street_ref', 'exit_number', 'street_destination', 'street_destination_ref', 'motorway_junction'];
   function packPath(p) {
     const ins = (p.instructions || []).map(x => Object.fromEntries(INS_KEYS.filter(k => x[k] != null && x[k] !== '')
       .map(k => [k, k === 'distance' || k === 'time' ? Math.round(x[k]) : x[k]])));
@@ -3914,12 +3940,11 @@
   const NATIF = (() => { try { return !!window.LWNatif?.dispo(); } catch { return false; } })();
   let natifR = null, natifVg = [];
   const r6 = x => Math.round(x * 1e6) / 1e6;
-  function natifDebut() {
-    nav.natif = true; natifR = null;
+  function natifDebut() { nav.natif = true; natifR = null; natifOuvrir(); natifTrace(); }
+  function natifOuvrir() {
     document.documentElement.classList.add('natif'); document.body.classList.add('natif');
     ['dragPan', 'touchZoomRotate', 'scrollZoom', 'doubleClickZoom'].forEach(h => map[h]?.disable());
     window.LWNatif.style(mode() === 'night', variant);
-    natifTrace();
   }
   function natifFin() {
     window.LWNatif.fin(); natifR = null;
@@ -3930,18 +3955,49 @@
     const R = nav.S.R; natifR = R;
     window.LWNatif.trace(JSON.stringify({ c: Array.from(R.c, p => [r6(p[0]), r6(p[1])]),
       arrets: (R.stops || []).map(q => ({ nom: q.name || '', lon: q.lon, lat: q.lat, ci: q.ci, f: !!q.final, r: !!q.charge })) }));
+    natifDetours();
   }
+  // Détours (recharge, arrêt, retour vers le tracé) dans le trajet suivi : portions [a, b, dessin] du tracé recomposé
+  // (dessin : 1 prévu, 2 engagé, 4 caché), et portions de la trace principale contournées (p = 1 : atténuées)
+  function natifDetours() {
+    if (!nav?.natif) return;
+    const B = nav.base.R, seg = [], ctr = [], pts = c => Array.from(c, p => [r6(p[0]), r6(p[1])]);
+    if (nav.join) { seg.push([0, nav.join.D.n - 1, 2]); ctr.push({ c: pts(B.c.slice(0, nav.join.mb + 1)), p: 1 }); }
+    for (const x of nav.dets) {
+      const q = nav.S.R.stops.find(q => q.sid === x.stop.sid), d = x.det; if (!q) continue;
+      const vue = detVue(x), t = nav.ph[x.stop.sid] ? 2 : 1;
+      seg.push([q.ea, q.ci, t], [q.ci, q.eb, vue === 'aller' ? 4 : t]);
+      ctr.push({ c: pts(B.c.slice(d.mi, d.mr + 1)), p: vue === 'tout' && t === 1 ? 0 : 1 });
+    }
+    window.LWNatif.detours(JSON.stringify({ seg, ctr, deb: nav.S.reached ? nav.S.R.stops[nav.S.reached - 1].ci : 0 }));
+  }
+  // Ce qui est montré d'un détour : « tout » (loin de la sortie, et toujours en aperçu du trajet), « aller » seulement à
+  // moins d'un kilomètre de la sortie et jusqu'à l'arrêt (l'aller et le retour se chevauchent souvent), « retour » une fois à
+  // l'arrêt ; « » une fois la trace principale rejointe. Même règle dans la voiture (Detours.vue, Kotlin).
+  const DET_PROCHE = 1000;
+  function detVue(x) {
+    const ph = nav.ph[x.stop.sid], q = nav.S.R.stops.find(q => q.sid === x.stop.sid);
+    if (ph === 'done' || !q) return '';
+    if (ph === 'at' || ph === 'back') return 'retour';
+    if (nav.view === 'trip') return 'tout';
+    return ph === 'out' || q.d0 - nav.S.sFix < DET_PROCHE ? 'aller' : 'tout';
+  }
+  const detCle = () => nav.dets.map(x => x.stop.sid + detVue(x)).join();
+  function detMaj() { if (nav?.S && nav.detK !== detCle()) navDetLines(); }
   function natifEtat() {
     const st = nav?.st; if (!st) return;
-    if (nav.S.R !== natifR) natifTrace();                       // recalcul, détour : nouveau tracé
-    const f = nav.S.lastFix;
-    window.LWNatif.etat(JSON.stringify({ s: st.s, sur: !!st.onRoute, v: st.v, dist: st.x && !st.arrived ? st.dist : 1e9, fini: !!st.arrived,
+    if (nav.S.R !== natifR) { natifTrace(); natifBornes(); } else if (performance.now() - (nav.brT || 0) > 120000) natifBornes();                       // recalcul, détour : nouveau tracé
+    const f = nav.S.lastFix, fl = navFlecheDe(st);
+    // boussole : la carte de la page est immobile, l'aiguille suit le cap de la carte native
+    const cap = nav.view === 'follow' && nav.orient === '3d' ? (st.onRoute ? GD.tangent(nav.S.R, st.s, 10) : f?.heading ?? 0) : 0;
+    $('#nvNeedle').setAttribute('transform', `rotate(${(-cap).toFixed(1)} 15 15)`);
+    window.LWNatif.etat(JSON.stringify({ s: st.s, sur: !!st.onRoute, v: st.v, zm: st.arrived || st.lost ? 0 : GD.zoomOf(st.x, st.dist, st.v), fl: fl ? [r6(fl.a), r6(fl.b), fl.n === 'v' ? 1 : 0] : null, fini: !!st.arrived,
       fin: st.stops?.[0]?.d ?? null, vue: nav.view === 'next' ? 1 : nav.view === 'trip' ? 2 : 0, orient: nav.orient,
       lon: f?.lon, lat: f?.lat }));
   }
   // marges : bandeau en haut, panneau en bas (ou à gauche en paysage) ; suivi 3D : même marge haute que la carte de la page
   function natifMarges() {
-    const H = innerHeight, t = land() ? 0 : Math.round(nvBan.getBoundingClientRect().bottom), b = sheetH() + 10, l = sheetL();
+    const H = innerHeight, t = land() ? 0 : nvBan.offsetTop + nvBan.offsetHeight, b = sheetH() + 10, l = sheetL();
     const top3 = Math.max(0, Math.min(H * .56, H - b - 110));     // marge haute du suivi 3D de la page (navPad)
     window.LWNatif.marges(l, t, 0, b, Math.max(0, (top3 - t) / Math.max(1, H - t - b)));
   }
@@ -3952,9 +4008,16 @@
   function natifVigil() {
     window.LWNatif.vigil(JSON.stringify(natifVg.map(f => [r6(f.geometry.coordinates[0]), r6(f.geometry.coordinates[1]), parseInt(String(f.properties.img).slice(6)) || 0])));
   }
+  // bornes le long du trajet restant (celles des filtres), comme sur la carte de la page ; toutes les 2 min avec la disponibilité
+  function natifBornes() {
+    if (!nav?.natif) return;
+    const R = nav.S.R, l = isEV() && stations.length ? alongR(R, Math.max(0, nav.S.sFix), R.total, 3000, true) : [];
+    nav.brT = performance.now();
+    window.LWNatif.bornes(JSON.stringify(l.map(x => [r6(x.s.lon), r6(x.s.lat), availOf(x.s, 3, 4).a])));
+  }
   // carte native prête (style à venir) : tout lui est renvoyé
-  NATIF_THEME = () => { if (nav?.natif) window.LWNatif.style(mode() === 'night', variant); };
-  window.lwNatifPret = () => { if (nav?.natif) { natifMarges(); natifTrafic(); natifVigil(); natifEtat(); } };
+  NATIF_THEME = () => { if (nav?.natif || lb.natif) window.LWNatif.style(mode() === 'night', variant); };
+  window.lwNatifPret = () => { if (nav?.natif) { natifMarges(); natifTrafic(); natifVigil(); natifBornes(); natifEtat(); } else if (lb.natif) lbNatif(); };
   if (NATIF) {
     const box = map.getCanvasContainer(), pts = new Map(); let d0 = 0;
     const ecart = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -3969,6 +4032,90 @@
     const fin = e => { pts.delete(e.pointerId); d0 = 0; };
     box.addEventListener('pointerup', fin); box.addEventListener('pointercancel', fin);
   }
+  // ---------- Conduite sans trajet ----------
+  // La position est suivie tant que l'accueil est affiché. À l'arrêt : le point bleu avance, la carte le suit s'il y est centré.
+  // En roulant (15 km/h) : même vue que le guidage, cap en haut et inclinée (ou 2D nord en haut, réglage de la boussole),
+  // avec la vitesse, la limitation et le nom de la route. Un geste sur la carte ou l'ouverture d'un panneau la quitte ;
+  // le bouton « Ma position » y revient. Appli Android : la carte native, comme en guidage.
+  // Limitation et nom : un court trajet demandé au serveur droit devant (R), lu à la position ; redemandé quand on en sort.
+  const LB_V = 4.2, lb = { watch: null, on: false, vue: false, f: null, v: 0, cap: null, R: null, t: 0, vite: 0, lent: 0, raf: 0 };
+  function suivreMoi(centrer) {
+    if (centrer) lb.on = true;
+    if (nav || document.hidden || lb.watch != null || !navigator.geolocation) return;
+    lb.watch = navigator.geolocation.watchPosition(p => lbFix(p.coords, p.timestamp), () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  }
+  function lbArret() { if (lb.watch != null) navigator.geolocation.clearWatch(lb.watch); lb.watch = null; lbQuitter(); }
+  // quitte la vue de conduite ; libre : la carte reste où elle est, le point bleu n'est plus suivi
+  function lbQuitter(libre = false) {
+    if (libre) lb.on = false;
+    lb.vite = 0; if (!lb.vue) return;
+    lb.vue = false; clearTimeout(lb.cadT); cancelAnimationFrame(lb.raf); lb.car?.remove();
+    document.body.classList.remove('libre'); syncPad(); $('#nvSpeed').classList.add('hidden'); $('#lbRue').hidden = true;
+    if (lb.natif) { lb.natif = false; natifFin(); }
+    if (nav) return;
+    map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    if (me) { meMarker?.setLngLat([me.lng, me.lat]).addTo(map); map.jumpTo({ center: [me.lng, me.lat], zoom: Math.min(map.getZoom(), LOCATE_ZOOM), bearing: libre ? map.getBearing() : 0, pitch: 0 }); }
+  }
+  function lbFix(c, t) {
+    if (nav || c.accuracy > 100) return;
+    const p = [c.longitude, c.latitude], prec = lb.f;
+    let v = c.speed; if (v == null || isNaN(v)) v = prec ? hav(prec.p, p) / Math.max(.5, (t - prec.t) / 1000) : 0;
+    lb.v = v > 90 ? lb.v : v * .6 + lb.v * .4;
+    if (c.heading != null && !isNaN(c.heading) && v > 1.5) lb.cap = c.heading; else if (prec && v > 3 && hav(prec.p, p) > 6) lb.cap = GD.bearing(prec.p, p);
+    lb.f = { p, t, at: performance.now() }; me = { lat: p[1], lng: p[0] };
+    meMarker?.setLngLat(p);
+    lb.vite = lb.v > LB_V ? lb.vite + 1 : 0;
+    const ici = current === 'home' && !sheets.home.classList.contains('searching') && !rt && !$('#scrim').classList.contains('on');
+    if (lb.vue) {
+      if (lb.v > .8) lb.lent = performance.now();
+      if (!ici || performance.now() - lb.lent > 90000) return lbQuitter();            // arrêté depuis 1 min 30 : retour à la carte de la page (bornes, recherche)
+    } else if (lb.on && ici) {
+      if (lb.vite >= 2 && lb.cap != null) lbEntrer();
+      else if (!map.isMoving() && hav([map.getCenter().lng, map.getCenter().lat], p) > 8) map.easeTo({ center: p, duration: 600 });
+    }
+    if (lb.vue) { lbLimite(p); lbAffiche(); if (lb.natif) lbNatif(); }
+  }
+  function lbEntrer() {
+    lb.vue = true; lb.lent = lb.last = performance.now(); lb.aff = null; lb.brg = lb.cap; lb.zoom = Math.max(15, map.getZoom()); lb.cam = null;
+    document.body.classList.add('libre'); syncPad(); $('#nvSpeed').hidden = false; $('#nvSpeed').classList.remove('hidden', 'vg', 'vg-in', 'vgv');
+    if (NATIF) { lb.natif = true; natifOuvrir(); window.LWNatif.libre(); window.LWNatif.marges(sheetL(), 0, 0, sheetH() + 10, .56); lbNatif(); return; }
+    if (!lb.car) { const el = document.createElement('div'); el.className = 'nv-car'; el.innerHTML = CAR_SVG; lb.car = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }); }
+    lb.car.setLngLat(lb.f.p).addTo(map); meMarker?.remove(); lbImage(performance.now());
+  }
+  const lbOrient = () => store.get('navOrient', '3d') === '2d' ? '2d' : '3d';
+  function lbNatif() { window.LWNatif.etat(JSON.stringify({ s: -1, sur: false, v: lb.v, vue: 0, orient: lbOrient(), lon: lb.f.p[0], lat: lb.f.p[1], cap: lb.cap })); }
+  // carte de la page : position prolongée entre deux points du GPS, à la cadence du défilement (comme navEtape)
+  function lbImage(t) {
+    if (!lb.vue || lb.natif) return;
+    const dt = Math.min(.6, (t - lb.last) / 1000), f = lb.f, k = lb.cap * Math.PI / 180, m = lb.v * Math.min(1.5, (performance.now() - f.at) / 1000); lb.last = t;
+    const w = [f.p[0] + m * Math.sin(k) / (111320 * Math.cos(f.p[1] * Math.PI / 180)), f.p[1] + m * Math.cos(k) / 110540], e = 1 - Math.exp(-dt / .4);
+    lb.aff = lb.aff ? [lb.aff[0] + (w[0] - lb.aff[0]) * e, lb.aff[1] + (w[1] - lb.aff[1]) * e] : w;
+    lb.brg += ((((lb.cap - lb.brg) % 360) + 540) % 360 - 180) * (1 - Math.exp(-dt / .35));
+    const d3 = lbOrient() === '3d', z = lb.v > 25 ? 15.2 : lb.v > 16.5 ? 15.8 : lb.v > 8 ? 16.5 : 16.8; lb.zoom += (z - lb.zoom) * Math.min(1, dt * .8);
+    const H = map.getContainer().clientHeight, b = sheetH() + 10;
+    const cm = { center: lb.aff, bearing: d3 ? ((lb.brg % 360) + 540) % 360 - 180 : 0, pitch: d3 ? 52 : 0, zoom: lb.zoom, padding: { top: Math.max(0, Math.min(H * (d3 ? .56 : .1), H - b - 110)), bottom: b, left: sheetL(), right: 0 } };
+    if (lb.v > .3 || !lb.cam) { lb.car.setLngLat(lb.aff).setRotation(lb.brg); map.jumpTo(cm); lb.cam = cm; }
+    lb.cadT = setTimeout(() => { lb.raf = requestAnimationFrame(lbImage); }, lb.v > 1 ? 34 : 250);
+  }
+  function lbAffiche() {
+    const R = lb.R, m = R && GD.project(R, lb.f.p), sur = m && m.off < 25, lim = sur && R.speed.find(q => m.s >= q.d0 && m.s < q.d1);
+    const kmh = Math.round(lb.v * 3.6), L = lim ? Math.round(lim.v) : 0; let nom = '';
+    if (sur) { const x = R.ins.filter(x => x.d <= m.s + 1 && x.sign !== 4).pop(), q = x && GD.road(x); if (q) nom = [q.ref.split(/[;,]/)[0].trim(), q.name].filter(Boolean).join(' · '); }
+    $('#nvV').textContent = kmh; $('#nvLim').hidden = !L; $('#nvLim').textContent = L || ''; $('#nvVgLim').hidden = true;
+    $('#nvSpeed').classList.toggle('over', !!L && kmh > L + 2);
+    $('#lbRue').hidden = !nom; $('#lbRue').textContent = nom;
+  }
+  async function lbLimite(p) {
+    const R = lb.R, m = R && GD.project(R, p), now = performance.now();
+    if (lb.req || now - lb.t < 8000 || (m && m.off < 25 && R.total - m.s > lb.v * 6)) return;
+    lb.req = true; lb.t = now;
+    const k = lb.cap * Math.PI / 180, d = Math.max(600, lb.v * 60), q = [p[0] + d * Math.sin(k) / (111320 * Math.cos(p[1] * Math.PI / 180)), p[1] + d * Math.cos(k) / 110540];
+    try { const c = await GD.route([p, q], lb.cap, {}); lb.R = GD.prepare(c, []); if (lb.vue) lbAffiche(); } catch {} finally { lb.req = false; }
+  }
+  map.on('dragstart', e => { if (e.originalEvent && !nav) lbQuitter(true); });
+  map.getCanvasContainer().addEventListener('pointerdown', () => { if (lb.vue) lbQuitter(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) lbArret(); else if (!nav && lb.on) suivreMoi(); });
+
   async function startNav() {
     if (!rt?.plan?.vars.length || rt.plan.busy || nav) return;
     const v = curVar();
@@ -4005,6 +4152,7 @@
     const simPath = SIM && new URLSearchParams(location.search).has('manque') ? v.path : null;
     nav.S = new GD.Session({ path: C.path, stops: C.stops, routeOpts: rtOpts(), sim: SIM, simPath, onState: navState, onEvent: navEvent });
     if (SIM) window.__nav = nav;                            // simulation : accès pour les tests
+    lbArret();
     document.body.classList.add('nav');
     setTimeout(() => nav && checkBusy(), 4000);             // prochaine recharge déjà occupée au départ : signalée tout de suite
     clearMarkers(); placeAltTags(null); hideTip(); closeOv();
@@ -4020,28 +4168,28 @@
     voiceBtn(); viewUi(); compassUi(); navLine(); navMarkers(); wake(); placeEvTags();
     // simulation : le dire tout de suite (sinon une page en cache sans ?sim=auto suivrait le GPS sans prévenir)
     if (SIM) toast(SIM.auto ? `Simulation : vitesse réelle aux manœuvres, ×${SIM.fast} ailleurs` : `Simulation ×${SIM}`);
-    nav.S.start(); navTrans();
+    nav.S.start(); navTrans(); navNoms();
     if (NATIF) natifDebut();
     setTimeout(() => { if (nav) { navPad(); if (!nav.natif) nav.raf = requestAnimationFrame(navFrame); } }, 50);
   }
   function stopNav() {
     if (!nav) return;
     try { localStorage.removeItem('ve:navSave'); } catch {}
-    const N = nav; nav = null; navTrans();
+    const N = nav; nav = null; navTrans(); navNoms();
+    navFlData = FC([]); map.getSource('nav-fl')?.setData(navFlData);
     if (N.natif) natifFin();
     N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.cadT); clearTimeout(N.freeT); clearTimeout(N.ovT); clearTimeout(N.rpT); N.car.remove(); N.marks?.forEach(m => m.remove());
     closeLayers();
     N.lock?.release?.().catch(() => {});
     navTraceData = FC([]); map.getSource('nav-trace')?.setData(navTraceData);
     navDetData = FC([]); map.getSource('nav-det')?.setData(navDetData);
-    ['nav-ahead', 'nav-ahead-casing'].forEach(id => map.getLayer(id) && map.setFilter(id, ['>', ['get', 'i'], 1e9]));
-    ['nav-cur', 'nav-cur-casing'].forEach(id => map.getLayer(id) && map.setFilter(id, ['==', ['get', 'i'], -1]));
     document.body.classList.remove('nav', 'nv-exp');
     nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvSpeed').classList.add('hidden'); document.body.classList.remove('nv-on'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden');
     closeOv();
     if (me) meMarker?.addTo(map);
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).easeTo({ pitch: 0, bearing: 0, duration: 500 });
     if (rt?.legs) { setLines(rt.legs); placePoints(); openSheet('route'); setTimeout(fitRoute, 520); } else openSheet('home');
+    suivreMoi();
     $('#nvTrafic').hidden = true; $('#nvTrafic2').hidden = true; $('#nvTrPop').hidden = true; $('#nvVigil').hidden = true; $('#nvSpeed').classList.remove('vg', 'vg-in', 'vgv'); $('#nvVgLim').hidden = true; updateRouteTraffic();
   }
   // écran allumé pendant le guidage (redemandé au retour dans l'appli)
@@ -4122,19 +4270,19 @@
       const v = nav.S.v, st = nav.st;
       // la vue ne recule vraiment qu'au-delà de 60 km/h (v en m/s), comme Google Maps ; mêmes niveaux qu'Android Auto
       let z = v > 25 ? 15.2 : v > 16.5 ? 15.8 : v > 8 ? 16.5 : 16.8;
-      if (st && !st.arrived && st.dist < 220) z = Math.max(z, 16.8);       // on se rapproche avant une manœuvre
+      if (st && !st.arrived && !st.lost) z = Math.max(z, GD.zoomOf(st.x, st.dist, v));       // on se rapproche avant une manœuvre
       nav.zoom += (z - nav.zoom) * Math.min(1, dt * .8);
       // passage 3D ↔ 2D en douceur (≈ 0,5 s) : cap, inclinaison et place de la voiture
       const tk = nav.orient === '3d' ? 1 : 0, moving = nav.k !== tk;
       if (moving) nav.k = tk > nav.k ? Math.min(1, nav.k + dt * 2) : Math.max(0, nav.k - dt * 2);
       const k = smooth(nav.k), cam = ((D.cam % 360) + 540) % 360 - 180;
-      const cm = { center: D.ll, bearing: cam * k, pitch: 52 * k, zoom: nav.zoom - .3 * (1 - k) };     // caméra 3D : vise 100-250 m devant
+      const cm = { center: D.ll, bearing: cam * k, pitch: 52 * k, zoom: nav.zoom - .3 * (1 - k) };     // caméra 3D : dans l'axe de la route sous la voiture
       // 2D nord en haut : la route part dans n'importe quel sens, la caméra vise un point devant la voiture (quart de la
       // zone libre, sens de la marche) ; la voiture glisse vers le bord opposé (en haut en roulant vers le sud). Comme
       // dans la voiture (android/…/carte.js) ; s'efface en douceur au passage en 3D.
       if (k < 1 && D.ll) {
         const el = map.getContainer(), W = el.clientWidth - (nav.padL || 0), Hz = el.clientHeight - nav.padT2 - nav.padB;
-        const lat = D.ll[1] * Math.PI / 180, a = D.cam * Math.PI / 180;
+        const lat = D.ll[1] * Math.PI / 180, a = (D.loin ?? D.cam) * Math.PI / 180;
         const m = (1 - k) * .25 * Math.max(0, Math.min(W, Hz)) * 40075016.686 * Math.cos(lat) / (512 * 2 ** cm.zoom);
         cm.center = [D.ll[0] + m * Math.sin(a) / (111320 * Math.cos(lat)), D.ll[1] + m * Math.cos(a) / 110540];
       }
@@ -4222,6 +4370,7 @@
     b.setAttribute('aria-label', v === 'follow' ? (navHasMid() ? 'Aperçu jusqu\u2019à la prochaine étape' : 'Aperçu du trajet') : v === 'next' ? 'Aperçu du trajet complet' : 'Reprendre le suivi');
     // la tuile du bas dit ce qui est montré : prochain arrêt (suivi, aperçu étape) ou arrivée (trajet complet)
     if (st && v !== nav.tile) renderNavSheet();
+    detMaj();
     if (nav.natif) natifEtat();
   }
   $('#nvView').addEventListener('click', () => {
@@ -4281,15 +4430,24 @@
       const [x, y] = q(i); merc[i] = merc[i - 1] + Math.hypot(x - px, y - py); px = x; py = y;
     }
     // tronçons [a, b] (indices de points ; le dernier point d'un tronçon est le premier du suivant)
-    const chunks = [];
+    const chunks = [], arr = new Set(nav.base.stops.map(q => q.bi));          // coupés aussi aux étapes (voir navDebut)
     for (let a = 0; a < n - 1;) {
-      let b = a + 1; while (b < n - 1 && R.cum[b] - R.cum[a] < NAV_CHUNK) b++;
+      let b = a + 1; while (b < n - 1 && R.cum[b] - R.cum[a] < NAV_CHUNK && !arr.has(b)) b++;
       chunks.push({ i: chunks.length, a, b, d0: R.cum[a] }); a = b;
     }
     navTraceData = FC(chunks.map(ch => ({ type: 'Feature', properties: { i: ch.i }, geometry: { type: 'LineString', coordinates: R.c.slice(ch.a, ch.b + 1) } })));
     map.getSource('nav-trace')?.setData(navTraceData);
     // même trace principale (détour ajouté ou retiré) : la coupure est gardée ; nouvelle trace (recalcul) : depuis le début
-    nav.trail = { R, merc, chunks, cur: -1, s: -1, bs: nav.trail?.R === R ? nav.trail.bs : 0, gT: 0 };
+    nav.trail = { R, merc, chunks, cur: -1, s: -1, bs: nav.trail?.R === R ? nav.trail.bs : 0, gT: 0, kd: 0 };
+    navDebut();
+  }
+  // Ce qui précède la dernière étape atteinte n'est plus dessiné : quand on repart par la même route, la partie parcourue
+  // (pâle, au-dessus) recouvrirait le chemin qui reste à faire.
+  function navDebut() {
+    const T = nav.trail; if (!T || T.R !== nav.base.R) return;
+    const rem = nav.S.remainingStops(), vu = q => !rem.some(x => x.lon === q.lon && x.lat === q.lat);
+    const bi = Math.max(0, ...nav.base.stops.filter(q => !q.final && vu(q)).map(q => q.bi));
+    T.kd = Math.max(0, T.chunks.findIndex(ch => ch.b > bi)); T.cur = -1; T.s = -1;
   }
   // longueurs Mercator cumulées d'une ligne (line-progress y est proportionnel)
   function mercCum(c) {
@@ -4313,34 +4471,38 @@
     const tot = L.merc[c.length - 1], frac = tot > 0 ? Math.max(L.f, (L.merc[j] + (L.merc[j + 1] - L.merc[j]) * t) / tot) : 0;
     L.j = j;
     if (L.f >= 0 && Math.abs(frac - L.f) * tot < 1e-9) return;
-    L.f = frac; const C = DET_COL();
+    L.f = frac; const C = DET_COL(), N = NAV_COL();
     if (L.key.startsWith('join') && frac > .995 && !nav.joinDone) { nav.joinDone = true; setTimeout(navDetLines, 0); }   // trace principale rejointe
-    map.setPaintProperty('nav-det', 'line-gradient', ['step', ['line-progress'], 'rgba(0,0,0,0)', frac, C.line]);
-    map.setPaintProperty('nav-det-casing', 'line-gradient', ['step', ['line-progress'], 'rgba(0,0,0,0)', frac, C.casing]);
+    map.setPaintProperty('nav-det', 'line-gradient', ['step', ['line-progress'], N.pale, frac, C.line]);
+    map.setPaintProperty('nav-det-casing', 'line-gradient', ['step', ['line-progress'], N.paleC, frac, C.casing]);
   }
-  // Détours de recharge (trace secondaire) : pointillés tant que la sortie n'est pas prise ; sortie prise (« out ») et à la
-  // borne (« at ») : trait plein jusqu'à la borne, la partie retour est masquée ; après « Je repars » (« back ») : trait
-  // plein de la borne jusqu'à la trace principale ; une fois revenu dessus (« done ») : plus rien
+  // Détours (voir detVue) : prévus, en vert continu ; à l'approche de la sortie, l'aller seul, la portion de trace principale
+  // contournée étant atténuée ; sortie prise (« out ») : l'aller, effacé sous la flèche ; à l'arrêt et au départ (« at »,
+  // « back ») : le retour ; une fois revenu sur la trace (« done ») : plus rien
   function navDetLines() {
-    const f = [];
+    const f = [], arret = x => Math.max(1, Math.min(x.det.geo.length - 1, x.det.ci - x.det.e));
+    nav.detK = nav.S ? detCle() : null;
     for (const x of nav.dets) {
-      const ph = nav.ph[x.stop.sid], g = x.det.geo, k = Math.max(1, Math.min(g.length - 1, x.det.ci - x.det.e));
-      if (!ph) f.push(line(g, 'det'));
+      if (nav.ph[x.stop.sid]) continue;
+      const aller = nav.S && detVue(x) === 'aller';
+      f.push(line(aller ? x.det.geo.slice(0, arret(x) + 1) : x.det.geo, 'det'));
+      if (aller) f.push(line(nav.base.R.c.slice(x.det.mi, x.det.mr + 1), 'ctr'));
     }
-    // détour en cours (sortie prise, à la borne, retour) : ligne entière envoyée une fois, coupée à chaque image (navTrail)
+    // détour en cours : ligne entière envoyée une fois, coupée à chaque image (navTrail)
     // retour vers la trace principale (« Revenir ») en cours : même rendu, prioritaire tant qu'il n'est pas terminé
     const J = nav.join && !nav.joinDone ? nav.join : null;
     const cur = J ? null : nav.dets.find(x => ['out', 'at', 'back'].includes(nav.ph[x.stop.sid]));
-    const key = J ? 'join:' + J.D.total.toFixed(0) + ':' + J.mb : cur ? cur.stop.sid + ':' + (nav.ph[cur.stop.sid] === 'back' ? 'back' : 'out') : '';
+    const key = J ? 'join:' + J.D.total.toFixed(0) + ':' + J.mb : cur ? cur.stop.sid + ':' + detVue(cur) : '';
     if (key !== (nav.detL?.key || '')) {
       let c = null;
       if (J) c = J.D.c;
-      else if (cur) { const g = cur.det.geo, k = Math.max(1, Math.min(g.length - 1, cur.det.ci - cur.det.e)); c = key.endsWith('back') ? g.slice(k) : g.slice(0, k + 1); }
+      else if (cur) { const g = cur.det.geo, k = arret(cur), v = detVue(cur); c = v === 'retour' ? g.slice(k) : v === 'aller' ? g.slice(0, k + 1) : g; }
       nav.detL = c && c.length > 1 ? { key, c, merc: mercCum(c), f: -1, j: 0 } : null;
       navDetData = FC(nav.detL ? [line(c, 'deton')] : []); map.getSource('nav-det')?.setData(navDetData);
     }
 
     rtData = FC(f); map.getSource('rt')?.setData(rtData);
+    if (nav.natif && nav.S?.R === natifR) natifDetours();
   }
   // à chaque position : sortie vers la borne prise, retour sur la trace principale, départ de la borne sans le bouton
   function navChgTick() {
@@ -4359,8 +4521,13 @@
       if (ph === 'back' && S.onRoute && S.sFix >= q.d + back + 20) nph = 'done';
       if (nph !== ph) { nav.ph[sid] = nph; navDetLines(); }
     }
+    detMaj();
     // à la borne : on repart sans toucher « Je repars » (plus de 250 m de la borne, en roulant)
-    if (nav.at && f && S.v > 4 && hav([f.lon, f.lat], [nav.at.lon, nav.at.lat]) > 250) navDepart(true);
+    // reparti : loin de la borne, ou déjà engagé sur le retour (ses premières manœuvres doivent s'afficher)
+    if (nav.at && f && S.v > 4) {
+      const e = hav([f.lon, f.lat], [nav.at.lon, nav.at.lat]);
+      if (e > 250 || e > 60 && S.onRoute && S.off < 25 && S.sFix > nav.at.d + 40) navDepart(true);
+    }
   }
   function navTrail(D) {
     if (glLost || !map.style) return;                  // carte perdue (relance en cours)
@@ -4372,14 +4539,17 @@
     if (m.off > 60) m = GD.project(T.R, D.ll, T.bs, T.bs + 15000);
     // toujours rien près de la dernière coupure : recherche sur toute la trace (au plus toutes les 2 s)
     if (m.off > 60 && performance.now() - T.gT > 2000) { T.gT = performance.now(); const g = GD.project(T.R, D.ll); if (g.off < 40) m = g; }
-    if (m.off < 60) T.bs = Math.max(T.bs, m.s);
+    // jamais en arrière, sauf vrai retour (demi-tour, GPS aberrant corrigé) : la ligne réapparaît devant la voiture
+    if (m.off < 60) T.bs = m.s < T.bs - 60 && nav.S.onRoute && !(nav.join && !nav.joinDone) ? m.s : Math.max(T.bs, m.s);
+    if (nav.join) T.bs = Math.max(T.bs, T.R.cum[nav.join.mb]);        // retour vers le tracé : la portion sautée ne sert plus
     // sortie vers une borne prise : la portion de trace principale contournée par le détour ne sert plus
     for (const x of nav.dets) { const ph = nav.ph[x.stop.sid]; if (ph === 'out' || ph === 'at' || ph === 'back') T.bs = Math.max(T.bs, T.R.cum[x.det.mr]); }
     const bs = T.bs;
     let k = T.chunks.length - 1; while (k > 0 && T.chunks[k].d0 > bs) k--;
     const ch = T.chunks[k];
     if (k !== T.cur) {                                          // passage au tronçon suivant : filtres seulement
-      ['nav-ahead', 'nav-ahead-casing'].forEach(id => map.setFilter(id, ['>', ['get', 'i'], k]));
+      ['nav-past', 'nav-past-casing'].forEach(id => map.setFilter(id, ['all', ['>=', ['get', 'i'], T.kd], ['<', ['get', 'i'], k]]));
+      ['nav-ahead', 'nav-ahead-casing'].forEach(id => map.setFilter(id, ['>=', ['get', 'i'], T.kd]));
       ['nav-cur', 'nav-cur-casing'].forEach(id => map.setFilter(id, ['==', ['get', 'i'], k]));
       T.cur = k; T.s = -1;
     }
@@ -4390,9 +4560,29 @@
     const P = GD.pointAt(T.R, bs), i = Math.min(P.i, T.R.c.length - 2), L = T.R.cum[i + 1] - T.R.cum[i], t = L ? (bs - T.R.cum[i]) / L : 0;
     const mm = T.merc[i] + (T.merc[i + 1] - T.merc[i]) * t, m0 = T.merc[ch.a], m1 = T.merc[ch.b];
     const frac = m1 > m0 ? Math.max(0, Math.min(1, (mm - m0) / (m1 - m0))) : 0, C = NAV_COL();
-    map.setPaintProperty('nav-cur', 'line-gradient', ['step', ['line-progress'], 'rgba(0,0,0,0)', frac, C.line]);
-    map.setPaintProperty('nav-cur-casing', 'line-gradient', ['step', ['line-progress'], 'rgba(0,0,0,0)', frac, C.casing]);
+    map.setPaintProperty('nav-cur', 'line-gradient', ['step', ['line-progress'], C.pale, frac, 'rgba(0,0,0,0)']);
+    map.setPaintProperty('nav-cur-casing', 'line-gradient', ['step', ['line-progress'], C.paleC, frac, 'rgba(0,0,0,0)']);
   }
+  // Flèche blanche peinte sur la route à la prochaine manœuvre (à moins de 1,5 km)
+  function navFlecheDe(st) {
+    if (!st?.x || st.lost || st.arrived || st.rerouting || nav.at || st.dist > 1500) return null;
+    const p = GD.arrowOf(nav.S.R, st.x); return p && { a: p[0], b: p[1], n: st.x.det ? 'v' : 'b' };
+  }
+  function navFleche() {
+    if (nav.natif) return;
+    const R = nav.S.R, fl = navFlecheDe(nav.st), key = fl ? [R.total | 0, fl.a | 0, fl.b | 0, fl.n].join() : '';
+    if (key === nav.flK) return;
+    nav.flK = key;
+    if (!fl) navFlData = FC([]);
+    else {
+      const A = GD.pointAt(R, fl.a), B = GD.pointAt(R, fl.b), c = [A.ll, ...R.c.slice(A.i + 1, B.i + 1), B.ll];
+      navFlData = FC([{ type: 'Feature', properties: { n: fl.n }, geometry: { type: 'LineString', coordinates: c } },
+        { type: 'Feature', properties: { n: fl.n, cap: GD.bearing(GD.pointAt(R, fl.b - 6).ll, B.ll) }, geometry: { type: 'Point', coordinates: B.ll } }]);
+    }
+    map.getSource('nav-fl')?.setData(navFlData);
+  }
+  // guidage : moins de noms sur la carte (hameaux, quartiers, commerces), pour lire ceux des rues
+  function navNoms() { for (const id of ['place_minor', 'poi_major']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', nav ? 'none' : 'visible'); }
   // repères des étapes restantes (même bulle que le trajet planifié)
   function navMarkers() {
     nav.marks?.forEach(m => m.remove());
@@ -4491,7 +4681,8 @@
     navTraffic(st);
     navVigil(st);
     navChgTick();
-    if (st.off > 25 && !st.arrived && !nav.at) checkMissed();        // recharges (VE) et arrêts en détour (tous modes)
+    if (st.off > 12 && !st.arrived && !nav.at) checkMissed();        // recharges (VE) et arrêts en détour (tous modes)
+    navFleche();
     if (nav?.natif) natifEtat();
   }
   // Trajet, batterie ou réglage modifié pendant le guidage : tout ce qui montre une prévision est redessiné ensemble.
@@ -4525,6 +4716,7 @@
     if (M) { const E = missEval(); if (!E || E.ok) M = nav.miss = null; else M = { ...M, soc: E.soc, next: E.q.name }; }
     nvBan.classList.toggle('grey', !A && !M && (!!st.rerouting || !!st.lost)); nvBan.classList.toggle('ok', !!st.arrived);
     nvBan.classList.toggle('chg', !!A || !!Q); nvBan.classList.toggle('miss', !!M || !!Bz);
+    nvBan.classList.toggle('det', !A && !Q && !M && !Bz && !st.arrived && !st.rerouting && !st.lost && !!st.x?.det);      // manœuvre d'un détour : bandeau vert
     let h;
     const exitTxt = x => x.sign === 6 && x.exit ? `${x.exit}${x.exit === 1 ? 're' : 'e'} sortie` : '';      // « 1re sortie »
     const appIc = id => `<svg class="nv-ic app" viewBox="0 0 24 24"><use href="#i-${id}"/></svg>`;
@@ -4575,10 +4767,12 @@
       const x = st.x, r = GD.road(x);
       const name = x.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : x.sign === 5 ? (st.next?.name || 'Étape') : r.name;
       const ref = x.sign === 4 || x.sign === 5 ? '' : r.ref.split(/[;,]/)[0].trim();
-      const sub = !name && !ref ? (exitTxt(x) || GD.phrase(x).replace(/^./, c => c.toUpperCase())) : name;
+      const sub = !name && !ref ? (exitTxt(x) || GD.phrase({ ...x, vers: '', dir: '' }).replace(/^./, c => c.toUpperCase())) : name;
+      // sortie vers un détour : son but ; sinon la direction des panneaux
+      const but = x.sign === 4 || x.sign === 5 ? '' : x.vers ? `Sortie vers ${x.vers}` : x.sign !== 6 && x.dir ? `Direction ${x.dir}` : '';
       h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg(x, true)}</svg></div>
         <div class="nv-txt"><div class="nv-dist">${GD.fmtDist(st.dist)}</div>
-        <div class="nv-road">${ref ? `<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div></div>`;
+        <div class="nv-road">${ref ? `<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div>${but ? `<div class="nv-dir">${x.versB && x.vers ? '<svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg>' : ''}<span>${esc(but)}</span></div>` : ''}</div>`;
     } else h = '';
     setHtml(nvIn, h);
     const kmh = Math.round(st.v * 3.6);
@@ -4592,7 +4786,7 @@
       const a = st.after, r = GD.road(a), ref = r.ref.split(/[;,]/)[0].trim();
       $('#nvThenIc').innerHTML = GD.iconSvg(a);
       $('#nvThenRoad').textContent = a.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : [exitTxt(a), ref, r.name].filter(Boolean).join(' · ') || GD.phrase(a).replace(/^./, c => c.toUpperCase());
-      $('#nvThenD').textContent = 'à ' + GD.fmtDist(Math.max(0, a.d - st.x.d));
+      $('#nvThenD').textContent = 'à ' + GD.fmtDist(Math.max(0, a.d - st.x.out));
     }
     setHtml($('#nvBat'), batHtml(socNow(), true));
     $('#nvGps').hidden = !st.gpsWeak || st.arrived || !!nav.at;      // à la borne : à l'arrêt, sans importance
@@ -4853,6 +5047,7 @@
       // la session envoie sa nouvelle position juste après : affichages refaits avec elle
       setTimeout(() => { if (!nav) return; navRefresh(); if (nav.view !== 'follow') navOverview(nav.view); navSave(); }, 0); }
     if (type === 'lost' || type === 'found') { renderBanner(); renderNavSheet(); }
+    if (type === 'stop') { navDebut(); if (nav.natif && nav.S.R === natifR) natifDetours(); }
     if (type === 'stop' && data.charge && isEV()) {
       // étape comptée alors qu'on est loin de la borne (positions reprises après une absence) : dépassée sans l'appli
       const f = nav.S.lastFix;
@@ -5254,7 +5449,7 @@
     const path = pcs.length === 1 ? base.path : mergePaths(pcs.map(cut));
     const stops = [];
     for (const q of base.stops) { const pc = pcs.find(pc => !pc.x && !pc.j && q.bi >= pc.a && q.bi <= pc.b); if (pc) stops.push({ ...q, ci: pc.off + q.bi - pc.a }); }
-    for (const pc of pcs) if (pc.x) stops.push({ ...pc.x.stop, ci: pc.off + pc.x.det.ci - pc.a });
+    for (const pc of pcs) if (pc.x) stops.push({ ...pc.x.stop, ci: pc.off + pc.x.det.ci - pc.a, ea: pc.off, eb: pc.off + pc.b - pc.a });     // ea, eb : sortie et retour
     if (join?.stop) stops.push({ ...join.stop, ci: join.ci });
     return { path, stops: stops.sort((a, b) => a.ci - b.ci) };
   }
@@ -5592,7 +5787,11 @@
     const x = nav.dets.filter(y => rem.has(y.stop.sid) && !nav.ph[y.stop.sid]).sort((a, b) => a.det.mi - b.det.mi)[0]; if (!x) return;
     const R = nav.base.R, e = R.cum[x.det.mi], hd = f.heading != null && !isNaN(f.heading) && S.v > 3 ? f.heading : null;
     const m = GD.project(R, [f.lon, f.lat], e - 200, e + 4000, hd);
-    if (m.off > 20 || m.s < e + 80) return;
+    // la bretelle longe souvent la route sur 200 à 300 m : nettement plus près de la trace principale que du détour, deux
+    // positions de suite, suffit
+    nav.mqN = m.s >= e + 80 && m.off <= 12 && S.off - m.off > 12 ? (nav.mqN || 0) + 1 : 0;
+    if (m.s < e + 80 || !(m.off <= 20 && S.off > 25) && nav.mqN < 2) return;
+    nav.mqN = 0;
     nav.dets = nav.dets.filter(y => y !== x); navApplyDets();
     if (!x.stop.charge) { GD.voice.say(`Sortie vers ${x.stop.name} manquée`, true); toast(`Sortie vers ${x.stop.name} manquée : arrêt retiré`); navSave(); return; }
     missPrompt(x);
