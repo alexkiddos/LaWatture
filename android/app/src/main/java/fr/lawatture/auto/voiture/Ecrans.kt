@@ -57,8 +57,8 @@ abstract class EcranBase(car: CarContext, protected val carte: EcranCarte) : Scr
     }
     /** Boutons posés sur la carte : icônes seules. PAN donne le déplacement aux voitures sans écran tactile. */
     protected fun boutonsCarte(): ActionStrip = ActionStrip.Builder().addAction(Action.PAN)
-        .addAction(bouton(R.drawable.ic_plus) { carte.js("LW.zoom(1)") }).addAction(bouton(R.drawable.ic_moins) { carte.js("LW.zoom(-1)") })
-        .addAction(bouton(R.drawable.ic_centrer) { carte.js("LW.recentrer()") }).build()
+        .addAction(bouton(R.drawable.ic_plus) { carte.zoom(1) }).addAction(bouton(R.drawable.ic_moins) { carte.zoom(-1) })
+        .addAction(bouton(R.drawable.ic_centrer) { carte.recentrer() }).build()
 
     /** Heure dans [s] secondes. */
     protected fun heure(s: Double): String = LocalTime.now().plusSeconds(s.toLong()).format(HEURE)
@@ -226,7 +226,18 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
                     .addAction(Action.Builder().setTitle("Non").setOnClickListener { carContext.getCarService(AppManager::class.java).dismissAlert(ALERTE) }.build()).build())
             "found" -> if (carContext.carAppApiLevel >= 5) carContext.getCarService(AppManager::class.java).dismissAlert(ALERTE)
             "occupee" -> alerteOccupee()
+            "manque" -> alerteManquee()
         }
+    }
+    /** Sortie vers une recharge ou une étape manquée : le guidage continue sur la trace principale ; « Y revenir » recalcule. */
+    private fun alerteManquee() {
+        val a = Moteur.manquee ?: return; val e = Moteur.etat; val titre = "Sortie vers ${a.nom} manquée"
+        val sous = if (a.recharge && Moteur.electrique && e != null) "${Modeles.pct(Moteur.socA(e.s + e.prochainD))} prévus à ${e.prochain.nom.ifBlank { "l'arrivée" }}" else "Le guidage continue sans cet arrêt"
+        if (carContext.carAppApiLevel < 5) { message("$titre · $sous"); Moteur.continuerSans(); return }
+        val am = carContext.getCarService(AppManager::class.java)
+        am.showAlert(Alert.Builder(MANQUEE, CarText.create(titre), 20000).setSubtitle(CarText.create(sous)).setIcon(icone(if (a.recharge) R.drawable.ic_eclair else R.drawable.ic_retour))
+            .addAction(principal(if (a.recharge) "Continuer sans la borne" else "Continuer") { am.dismissAlert(MANQUEE); Moteur.continuerSans() })
+            .addAction(Action.Builder().setTitle("Y revenir").setOnClickListener { am.dismissAlert(MANQUEE); Moteur.revenirManquee(::reponse) }.build()).build())
     }
     /** Rapides de la prochaine recharge tous occupés (Moteur.occupee) : « Y aller » vers l'autre borne, ou « Garder ». */
     private fun alerteOccupee() {
@@ -243,7 +254,7 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
         am.showAlert(a.build())
     }
     override fun onGetTemplate(): Template {
-        val e = Moteur.etat; val b = NavigationTemplate.Builder().setBackgroundColor(Modeles.BANDEAU)
+        val e = Moteur.etat; val b = NavigationTemplate.Builder().setBackgroundColor(Modeles.bandeau(Moteur.etat))
         val fin = Action.Builder().setTitle("Fin").setOnClickListener { terminer() }.build()
         val haut = ActionStrip.Builder()
         if (e?.perdu != null && !Moteur.calcul) haut.addAction(principal("Revenir", R.drawable.ic_retour) { Moteur.revenir(::reponse) })
@@ -264,9 +275,9 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
             .addAction(bouton(if (Moteur.vue == 2) R.drawable.ic_fleche else R.drawable.ic_trajet) { Moteur.basculerApercu()
                 message(when (Moteur.vue) { 1 -> "Aperçu jusqu'à ${Moteur.etat?.prochain?.nom?.ifBlank { null } ?: "la prochaine étape"}"; 2 -> "Aperçu du trajet complet"; else -> "Suivi" }) })
             .addAction(bouton(if (Moteur.orient == "2d") R.drawable.ic_boussole_2d else R.drawable.ic_boussole) {
-                Moteur.orient = if (Moteur.orient == "2d") "3d" else "2d"; carte.js("LW.recentrer()")
+                Moteur.orient = if (Moteur.orient == "2d") "3d" else "2d"; carte.recentrer()
                 message(if (Moteur.orient == "2d") "Suivi 2D : nord en haut" else "Suivi 3D : cap en haut"); invalidate() }).build())
-            .setPanModeListener { deplacement = it; if (!it) carte.js("LW.recentrer()"); invalidate() }
+            .setPanModeListener { deplacement = it; if (!it) carte.recentrer(); invalidate() }
         infos(e)?.let { b.setNavigationInfo(it) }
         if (e != null && !e.arrive) b.setDestinationTravelEstimate(Modeles.arrivee(e, carContext.carAppApiLevel, carContext))
         return b.build()
@@ -274,6 +285,7 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
     companion object {
         private const val ALERTE = 1
         private const val OCCUPEE = 2
+        private const val MANQUEE = 3
         /** Bandeau de manœuvre, le même pour les deux écrans. */
         fun infos(e: Etat?): NavigationTemplate.NavigationInfo? {
             if (e == null) return null
@@ -290,7 +302,8 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
     }
 }
 
-class BornesEcran(car: CarContext, carte: EcranCarte, private val trajet: Boolean) : EcranBase(car, carte) {
+/** Bornes autour de la voiture, ou sur le trajet ; [remplace] : la borne choisie prend la place de cette recharge. */
+class BornesEcran(car: CarContext, carte: EcranCarte, private val trajet: Boolean, private val remplace: Arret? = null) : EcranBase(car, carte) {
     private var bornes: List<BorneTrajet>? = null; private var erreur: String? = null; private var filtre: FiltreBornes? = null; private var n = 0
     init { lifecycle.addObserver(object : DefaultLifecycleObserver {
         // rechargée au retour de l'écran des filtres
@@ -303,15 +316,16 @@ class BornesEcran(car: CarContext, carte: EcranCarte, private val trajet: Boolea
         if (trajet) Moteur.bornesSurTrajet(limiteListe, fini) else Moteur.bornesAutour(limiteListe, fini)
     }
     override fun onGetTemplate(): Template {
-        val titre = if (trajet) "Bornes sur le trajet" else "Bornes autour de moi"
-        val b = bornes ?: if (erreur == null) return liste(titre, true, null, null) else emptyList()
+        val titre = if (remplace != null) "Remplacer la recharge" else if (trajet) "Bornes sur le trajet" else "Bornes autour de moi"
+        val b = (bornes ?: if (erreur == null) return liste(titre, true, null, null) else emptyList()).filterNot { remplace != null && it.borne.lon == remplace.lon && it.borne.lat == remplace.lat }
         val l = ItemList.Builder().setNoItemsMessage(erreur ?: "Aucune borne avec ces filtres : ${Moteur.filtre.texte}."); val ici = Moteur.guidage?.s ?: 0.0
+        val plan = Moteur.plan.let { p -> if (remplace != null) p?.sans(remplace) else p }        // batterie sans la recharge à remplacer
         b.forEach { x -> val q = x.borne
             // libres / total des points de la puissance voulue (rapides d'une station rapide, ou filtre de puissance) ;
             // l'éclair coloré de la ligne dit libre, occupée ou inconnue
             val d = q.dispo(q.classes(Moteur.filtre.vitesse)); val dispo = d.texte.ifEmpty { "${q.points} points" }
             l.addItem(Row.Builder().setTitle((if (x.preferee) "★ " else "") + q.titre).addText(avecDistance(if (trajet) x.d - ici else x.d, (if (trajet) "· ${x.detour} " else "") + "· ${Phrases.rond(q.kw)} kW"))
-                .addText(if (trajet) "${Modeles.pct(Moteur.socA(x.d, x.hors))} à l'arrivée · $dispo" else dispo + q.adresse.ifEmpty { q.reseaux.joinToString(" · ") }.let { if (it.isEmpty()) "" else " · $it" })
+                .addText(if (trajet) "${Modeles.pct(plan?.socA(x.d, x.hors) ?: Moteur.soc)} à l'arrivée · $dispo" else dispo + q.adresse.ifEmpty { q.reseaux.joinToString(" · ") }.let { if (it.isEmpty()) "" else " · $it" })
                 .setImage(icone(R.drawable.ic_eclair, when (d.etat) { "free" -> CarColor.GREEN; "busy" -> CarColor.RED; else -> CarColor.DEFAULT }), Row.IMAGE_TYPE_ICON)
                 .setOnClickListener { choisir(x) }.build()) }
         val f = if (placePourListe) ActionStrip.Builder().addAction(bouton(R.drawable.ic_filtre) { screenManager.push(FiltresEcran(carContext, carte)) }).build() else null
@@ -319,7 +333,9 @@ class BornesEcran(car: CarContext, carte: EcranCarte, private val trajet: Boolea
     }
     private fun choisir(x: BorneTrajet) {
         if (!trajet) return screenManager.push(ApercuEcran(carContext, carte, x.borne.titre, listOf(Arret(x.borne.titre, x.borne.lon, x.borne.lat))))
-        Moteur.ajouterBorne(x) { e -> message(e ?: "Recharge ajoutée : ${x.borne.titre}") }; screenManager.popTo(if (Moteur.guidage != null) "guidage" else "apercu")
+        if (remplace != null) Moteur.remplacerBorne(remplace, x) { e -> message(e ?: "Recharge remplacée : ${x.borne.titre}") }
+        else Moteur.ajouterBorne(x) { e -> message(e ?: "Recharge ajoutée : ${x.borne.titre}") }
+        screenManager.popTo(if (Moteur.guidage != null) "guidage" else "apercu")
     }
 }
 
@@ -377,7 +393,7 @@ abstract class FicheEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, c
     }
 }
 
-/** Un arrêt : niveau visé s'il s'agit d'une recharge, et retrait. */
+/** Un arrêt : niveau visé et remplacement s'il s'agit d'une recharge, et retrait. */
 class ArretEcran(car: CarContext, carte: EcranCarte, private val arret: Arret) : FicheEcran(car, carte) {
     override fun onGetTemplate(): Template {
         val titre = arret.nom.ifBlank { "Étape" }
@@ -390,7 +406,10 @@ class ArretEcran(car: CarContext, carte: EcranCarte, private val arret: Arret) :
         val retirer = Action.Builder().setTitle("Retirer").setIcon(icone(R.drawable.ic_retirer)).setOnClickListener {
             Moteur.retirer(arret) { e -> message(e ?: "Arrêt retiré : $titre") }
             screenManager.popTo(if (Moteur.guidage != null) "guidage" else "apercu") }.build()
-        return fiche(titre, lignes, listOf(retirer), if (!arret.recharge) null else { d -> Moteur.viser(arret, p.arret.socVise + 5 * d); invalidate() })
+        // la liste des bornes s'ouvre depuis le guidage ou l'aperçu : Android Auto limite le nombre d'écrans empilés
+        val remplacer = if (!arret.recharge) null else Action.Builder().setTitle("Remplacer").setIcon(icone(R.drawable.ic_eclair)).setOnClickListener {
+            screenManager.popTo(if (Moteur.guidage != null) "guidage" else "apercu"); screenManager.push(BornesEcran(carContext, carte, true, arret)) }.build()
+        return fiche(titre, lignes, listOfNotNull(remplacer, retirer), if (!arret.recharge) null else { d -> Moteur.viser(arret, p.arret.socVise + 5 * d); invalidate() })
     }
 }
 
@@ -500,7 +519,7 @@ class CombineEcran(car: CarContext) : Screen(car), Moteur.Ecouteur {
     }) }
     override fun etatChange() = invalidate()
     override fun onGetTemplate(): Template {
-        val b = NavigationTemplate.Builder().setActionStrip(ActionStrip.Builder().addAction(Action.APP_ICON).build()).setBackgroundColor(Modeles.BANDEAU)
+        val b = NavigationTemplate.Builder().setActionStrip(ActionStrip.Builder().addAction(Action.APP_ICON).build()).setBackgroundColor(Modeles.bandeau(Moteur.etat))
         val e = Moteur.etat
         GuidageEcran.infos(e)?.let { b.setNavigationInfo(it) }
         if (e != null && !e.arrive) b.setDestinationTravelEstimate(Modeles.arrivee(e, carContext.carAppApiLevel, apercu = false))   // combiné : toujours la prochaine étape

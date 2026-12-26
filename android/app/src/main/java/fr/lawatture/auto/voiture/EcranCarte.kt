@@ -22,6 +22,12 @@ import fr.lawatture.auto.coeur.Phrases
 import fr.lawatture.auto.coeur.Position
 import fr.lawatture.auto.coeur.SurTrajet
 import fr.lawatture.auto.coeur.Trace
+import fr.lawatture.auto.carte.CarteNative
+import org.maplibre.android.MapLibre
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.MapLibreMapOptions
+import android.widget.FrameLayout
+import kotlin.math.max
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,6 +44,10 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     private var surface: SurfaceContainer? = null
     private var visible: Rect? = null
     private var traceEnvoye: Trace? = null
+    // carte native (MapLibre C++) au lieu de la page web ; « adb shell setprop debug.lawatture.web 1 » rend la page web
+    private val natif = runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.lawatture.web") != "1" }.getOrDefault(true)
+    private var vueNative: MapView? = null
+    private var carteNative: CarteNative? = null
 
     init { vie.addObserver(this); car.getCarService(AppManager::class.java).setSurfaceCallback(this); Moteur.abonner(this) }
     /**
@@ -66,13 +76,17 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     override fun onSurfaceDestroyed(c: SurfaceContainer) { runCatching { virtuel?.setSurface(null) }; surface = null; pause(true) }
     /** Autre appli à l'écran : la carte ne se dessine plus pour rien. Elle continue de recevoir les positions. */
     private fun pause(oui: Boolean) {
+        carteNative?.let { it.pause(oui); if (oui) vueNative?.onPause() else vueNative?.onResume(); return }
         if (!pret) return                       // page en cours de chargement : onPageFinished s'en chargera
         js("LW.pause($oui)"); if (oui) page?.onPause() else page?.onResume()
     }
     override fun onVisibleAreaChanged(r: Rect) { visible = Rect(r); zone() }
-    override fun onScroll(dx: Float, dy: Float) { if (!combine) js("LW.glisser($dx,$dy)") }
+    override fun onScroll(dx: Float, dy: Float) { if (combine) return; carteNative?.glisser(dx, dy) ?: js("LW.glisser($dx,$dy)") }
     override fun onFling(vx: Float, vy: Float) {}
-    override fun onScale(x: Float, y: Float, f: Float) { if (!combine) js("LW.echelle($x,$y,$f)") }
+    override fun onScale(x: Float, y: Float, f: Float) { if (combine) return; carteNative?.echelle(x, y, f) ?: js("LW.echelle($x,$y,$f)") }
+    /** Boutons de la carte (écran central). */
+    fun zoom(d: Int) { carteNative?.zoom(d) ?: js("LW.zoom($d)") }
+    fun recentrer() { carteNative?.recentrer() ?: js("LW.recentrer()") }
 
     private fun ouvrir() {
         val c = surface ?: return; val s = c.surface ?: return
@@ -80,6 +94,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         val dm = car.getSystemService(DisplayManager::class.java) ?: return
         val v = dm.createVirtualDisplay(if (combine) "LaWatture-combine" else "LaWatture-central", c.width, c.height, c.dpi, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY) ?: return
         virtuel = v
+        if (natif) { ouvrirNatif(v); return }
         val p = Presentation(car, v.display); val w = creerPage(p)
         p.setContentView(w)
         try { p.show() } catch (e: RuntimeException) { Log.e("LaWatture", "Carte impossible à afficher", e); fermer(); return }
@@ -101,7 +116,27 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { if (v === page) v.post { fermer(); ouvrir() }; return true }
         }
     }
+    private fun ouvrirNatif(v: VirtualDisplay) {
+        MapLibre.getInstance(car)
+        val p = Presentation(car, v.display)
+        // Beaucoup d'écrans de voiture (et le DHU) annoncent 160 dpi : la carte serait dessinée à l'échelle 1, vue lointaine
+        // et noms minuscules. Échelle d'au moins 1,3, comme carte.js (ECHELLE).
+        val d = p.context.resources.displayMetrics.density
+        val m = MapView(p.context, MapLibreMapOptions.createFromAttributes(p.context).pixelRatio(max(d, 1.3f)).textureMode(false))
+        m.onCreate(null)
+        val nuit = combine || when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
+        m.setBackgroundColor(if (nuit) Color.rgb(41, 104, 104) else Color.rgb(215, 231, 196))
+        val cadre = FrameLayout(p.context); cadre.addView(m, FrameLayout.LayoutParams(-1, -1))
+        p.setContentView(cadre)
+        try { p.show() } catch (e: RuntimeException) { Log.e("LaWatture", "Carte impossible à afficher", e); fermer(); return }
+        m.onStart(); m.onResume()
+        fenetre = p; vueNative = m
+        carteNative = CarteNative(m, combine, cadre, fr.lawatture.auto.carte.MoteurSource({ when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode } }, combine), echelle0 = max(d, 1.3f)); zone()
+        if (surface == null) pause(true)
+    }
     private fun fermer() {
+        carteNative?.fermer(); carteNative = null
+        vueNative?.let { it.onPause(); it.onStop(); it.onDestroy() }; vueNative = null
         pret = false; traceEnvoye = null
         page?.destroy(); page = null
         runCatching { fenetre?.dismiss() }; fenetre = null
@@ -112,6 +147,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     fun js(code: String) { if (pret) page?.evaluateJavascript("$code;", null) }
     private fun toutEnvoyer() { theme(); zone(); carteChange(); bornesChange(); traficChange(); Moteur.alerteCourante.let { (x, t) -> alerteTrafic(x, t) }; vigilChange(); alerteVigil(Moteur.alerteVigilCourante); Moteur.derniere?.let(::position) }
     fun theme() {
+        carteNative?.let { it.theme(); return }
         val nuit = when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
         js("LW.theme($nuit,${JSONObject.quote(Moteur.fondCarte)})"); js("LW.orient('${Moteur.orient}')")
     }
@@ -138,6 +174,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     override fun alerteVigil(texte: String?) { if (!combine) js("LW.alerteVigil(${texte?.let { JSONObject.quote(it) } ?: "null"})") }
     private fun bornes(l: List<fr.lawatture.auto.coeur.Borne>) = JSONArray(l.map { JSONObject().put("lon", it.lon).put("lat", it.lat).put("e", it.etat) })
     private fun zone() { val c = surface ?: return; val r = visible ?: return
+        carteNative?.let { if (!r.isEmpty) it.marges = intArrayOf(r.left, r.top, c.width - r.right, c.height - r.bottom); return }
         if (!r.isEmpty) js("LW.zone(${r.left},${r.top},${c.width - r.right},${c.height - r.bottom})") }
 
     override fun position(f: Position) {

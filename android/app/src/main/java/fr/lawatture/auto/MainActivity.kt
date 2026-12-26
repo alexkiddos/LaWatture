@@ -17,6 +17,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import fr.lawatture.auto.carte.SourcePage
 import fr.lawatture.auto.voiture.Destination
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -25,6 +26,7 @@ import org.json.JSONTokener
 class MainActivity : ComponentActivity() {
     private lateinit var page: WebView
     private var chargee = false
+    private var carte: SourcePage? = null
     private var geo: Pair<String, GeolocationPermissions.Callback>? = null
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         geo?.let { (o, c) -> c.invoke(o, Moteur.autorise(), false) }; geo = null; Moteur.ecouter()
@@ -52,6 +54,9 @@ class MainActivity : ComponentActivity() {
         }
         // marges posées sur un cadre : une WebView ignore les siennes
         val cadre = FrameLayout(this); cadre.addView(page); setContentView(cadre)
+        // guidage : carte native sous la page (voir SourcePage) ; « adb shell setprop debug.lawatture.web 1 » garde la carte de la page
+        val natif = runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.lawatture.web") != "1" }.getOrDefault(true)
+        if (natif) carte = SourcePage(this, page, cadre).also { page.addJavascriptInterface(it.Pont(), "LWNatif") }
         ViewCompat.setOnApplyWindowInsetsListener(cadre) { v, i -> val s = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.displayCutout())
             v.setPadding(s.left, s.top, s.right, s.bottom); WindowInsetsCompat.CONSUMED }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (page.canGoBack()) page.goBack() else moveTaskToBack(true) } })
@@ -67,8 +72,9 @@ class MainActivity : ComponentActivity() {
         val t = d.lieu?.let { "${it.lat}, ${it.lon}" + if (it.nom != "Destination") " (${it.nom})" else "" } ?: d.recherche
         page.evaluateJavascript("(q=>{q.focus();q.value=${JSONObject.quote(t)};q.dispatchEvent(new Event('input',{bubbles:true}))})(document.querySelector('#q'))", null)
     }
-    override fun onPause() { copierReglages(); super.onPause() }
-    override fun onDestroy() { page.destroy(); super.onDestroy() }
+    override fun onPause() { copierReglages(); carte?.premierPlan(false); super.onPause() }
+    override fun onResume() { super.onResume(); carte?.premierPlan(true) }
+    override fun onDestroy() { carte?.detruire(); page.destroy(); super.onDestroy() }
 
     /*
      * Mode jour / nuit « Auto » du site : il suit prefers-color-scheme, que la WebView lit dans le thème de l'appli

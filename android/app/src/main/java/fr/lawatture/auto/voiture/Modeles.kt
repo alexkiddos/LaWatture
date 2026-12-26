@@ -26,6 +26,9 @@ import kotlin.math.max
 object Modeles {
     /** Bleu nuit du bandeau de manœuvre du site. */
     val BANDEAU: CarColor = CarColor.createCustom(0xFF143A7B.toInt(), 0xFF143A7B.toInt())
+    /** Vert des manœuvres d'un détour (recharge, étape hors de la trace principale), comme sur le téléphone. */
+    val BANDEAU_DETOUR: CarColor = CarColor.createCustom(0xFF17713C.toInt(), 0xFF17713C.toInt())
+    fun bandeau(e: Etat?) = if (e?.detour == true) BANDEAU_DETOUR else BANDEAU
 
     fun distance(m: Double): Distance = when {
         m >= 10000 -> Distance.create(Phrases.rond(m / 1000).toDouble(), Distance.UNIT_KILOMETERS)
@@ -64,7 +67,11 @@ object Modeles {
     fun etape(x: Consigne, e: Etat?): Step {
         val nom = if (x.sign == 4 || x.sign == 5) e?.prochain?.nom.orEmpty() else ""
         val texte = nom.ifEmpty { Phrases.route(x) }.ifEmpty { Phrases.majuscule(Phrases.phrase(x)) }
-        val b = Step.Builder(texte).setManeuver(manoeuvre(x))
+        // sortie vers un détour : son but ; sinon la direction des panneaux ; versions plus courtes si la place manque
+        val but = if (x.sign == 4 || x.sign == 5) "" else if (x.vers.isNotEmpty()) "Sortie vers ${x.vers}" else if (x.sign != 6) x.dir else ""
+        val cue = CarText.Builder(if (but.isEmpty()) texte else if (Phrases.route(x).isEmpty()) but else "$texte · $but")
+        if (but.isNotEmpty()) { cue.addVariant(but); cue.addVariant(texte) }
+        val b = Step.Builder(cue.build()).setManeuver(manoeuvre(x))
         Phrases.route(x).let { if (it.isNotEmpty()) b.setRoad(it) }
         return b.build()
     }

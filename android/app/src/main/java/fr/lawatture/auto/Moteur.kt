@@ -256,11 +256,12 @@ object Moteur {
         ecoute = l
         runCatching { demander(lm, source, l); lm.getLastKnownLocation(source)?.let(l::onLocationChanged) }.onFailure { ecoute = null; cadence = 0L }
     }
-    /** Une position par seconde en guidage ; toutes les 5 s sinon, où elle ne sert qu'à situer la voiture sur la carte. */
+    /** Une position par seconde en guidage ou en roulant (la carte suit la voiture) ; toutes les 5 s à l'arrêt, où elle ne sert qu'à la situer. */
+    private var roule = false; private var rouleA = 0L
     private var cadence = 0L
     @SuppressLint("MissingPermission")
     private fun demander(lm: LocationManager, source: String, l: LocationListener) {
-        val ms = if (guidage != null) 1000L else 5000L
+        val ms = if (guidage != null || roule) 1000L else 5000L
         // haute précision demandée explicitement : le fournisseur fusionné se contente sinon d'une position approximative
         if (Build.VERSION.SDK_INT >= 31) lm.requestLocationUpdates(source, LocationRequest.Builder(ms).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), ContextCompat.getMainExecutor(ctx), l)
         else lm.requestLocationUpdates(source, ms, 0f, l, Looper.getMainLooper())
@@ -269,7 +270,7 @@ object Moteur {
     /** Début ou fin du guidage : même écoute, autre cadence (une nouvelle demande du même écouteur remplace la précédente). */
     private fun ajusterCadence() {
         val l = ecoute ?: return ecouter()
-        if (cadence == (if (guidage != null) 1000L else 5000L)) return
+        if (cadence == (if (guidage != null || roule) 1000L else 5000L)) return
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return
         runCatching { demander(lm, source(lm), l) }
     }
@@ -281,16 +282,40 @@ object Moteur {
     }
     private var recue = 0L
     val gpsFaible get() = guidage != null && SystemClock.elapsedRealtime() - recue > 6000 || (derniere?.precision ?: 0.0) > 40
-    private fun recevoir(f: Position) {
+    private fun recevoir(brute: Position) {
+        // appareil qui ne donne ni vitesse ni cap : déduits du déplacement (en guidage, Guidage s'en charge)
+        val av = derniere; val f = if (guidage != null || av == null || brute.vitesse != null || brute.t <= av.t || brute.t - av.t > 15_000) brute else {
+            val m = Geo.dist(av.ll, brute.ll); val v = m / ((brute.t - av.t) / 1000.0)
+            if (v > 90) brute else brute.copy(vitesse = v, cap = brute.cap ?: if (m > 5) Geo.cap(av.ll, brute.ll) else av.cap) }
         derniere = f; recue = SystemClock.elapsedRealtime()
         val g = guidage
-        if (g != null) etat = g.position(f)
+        if (g != null) { etat = g.position(f); libre = null } else conduire(f)
         prevenir { it.position(f) }
         if (fondPerime(f)) actualiserFond()
         if (g != null && electrique && SystemClock.elapsedRealtime() - occupeeLe > 120_000) {
             occupeeLe = SystemClock.elapsedRealtime(); fond({ chargerBornes() }) { if (it.isSuccess) verifierOccupee() } }
         actualiserTrafic(); actualiserVigil()
         if (g != null) { alerteTrafic(g); alerteVigil(g); prevenir { it.etatChange() }; veiller() }
+    }
+
+    /* ------------------------ Conduite sans trajet ------------------------ */
+    /** Vitesse (m/s), limitation et nom de la route sous la voiture ; null à l'arrêt et en guidage. */
+    class Libre(val v: Double, val limite: Int, val rue: String)
+    var libre: Libre? = null; private set
+    private var route: Trace? = null; private var routeLe = 0L; private var routeEnCours = false
+    /** Limitation et nom : un court trajet demandé au serveur droit devant, lu à la position, redemandé quand on en sort (lbLimite dans app.js). */
+    private fun conduire(f: Position) {
+        val t = SystemClock.elapsedRealtime(); val v = f.vitesse ?: 0.0
+        if (v > 3) { rouleA = t; if (!roule) { roule = true; ajusterCadence() } } else if (roule && t - rouleA > 90_000) { roule = false; ajusterCadence() }
+        if (!roule) { if (libre != null) { libre = null; prevenir { it.etatChange() } }; return }
+        val r = route; val m = r?.projeter(f.ll)?.takeIf { it.ecart < 25 }
+        libre = Libre(v, if (m != null) r.limiteA(m.s) else 0, if (m != null) r.consignes.lastOrNull { it.d <= m.s + 1 && it.sign != 4 }?.let(Phrases::route).orEmpty() else "")
+        prevenir { it.etatChange() }
+        val cap = f.cap ?: return
+        if (demandes == 0 || variantes.isNotEmpty() || routeEnCours || t - routeLe < 8000 || m != null && r!!.total - m.s > v * 6) return
+        routeEnCours = true; routeLe = t; val d = max(600.0, v * 60); val k = cap * Geo.RAD
+        val la = Demande(f.lon + d * kotlin.math.sin(k) / (111320 * kotlin.math.cos(f.lat * Geo.RAD)), f.lat + d * kotlin.math.cos(k) / 110540)
+        fond({ Trace(api.depuis(listOf(Demande(f.lon, f.lat), la), cap, OptionsTrajet()), listOf(Arret("", la.lon, la.lat, final = true))) }) { x -> routeEnCours = false; x.onSuccess { route = it } }
     }
 
     /* ------------------------------- Trajet ------------------------------- */
@@ -343,10 +368,27 @@ object Moteur {
         ajusterCadence(); Trajet.debut()
         traceChange(); prevenir { it.etatChange() }
         derniere?.let { if (simulation == null) etat = g.position(it) }
+        reconnaitreDetours(g, null)
     }
+    /**
+     * Recharges du trajet calculé d'un bloc : les portions qui quittent la trace principale sont reconnues en le comparant au même
+     * trajet sans elles ([base], demandé une fois au départ), pour les montrer en vert comme sur le téléphone. Sans réponse : rien ne change.
+     */
+    private fun reconnaitreDetours(g: Guidage, base: Trace?) {
+        val r = g.trace; if (r.arrets.none { it.recharge && !it.final && !it.enDetour }) return
+        val o = options; val p = listOf(r.c.first().let { Demande(it.lon, it.lat) }) + r.arrets.filter { !it.recharge || it.final }.map { Demande(it.lon, it.lat) }
+        fond({ Detours.marquer(r, base ?: Trace(api.depuis(p, null, o), emptyList())) }) { x ->
+            val n = x.getOrNull(); if (n == null || n === r || guidage !== g || g.trace !== r) return@fond
+            echanger(g, n)
+        }
+    }
+    /** Même trajet, détour ajouté, retiré ou reconnu : la position et la batterie prévue sont gardées. */
+    private fun echanger(g: Guidage, n: Trace) { val s = soc; g.remplacer(n); suivre(g, s); etat = g.etat(); traceChange(); prevenir { it.etatChange() } }
     private fun suivre(g: Guidage, s: Double) { val e = modeleEnergie; energie = e; cumul = e.cumul(g.trace); socRef = s; sRef = g.s }
     private fun evenement(type: String, a: Arret?) {
         if (type == "stop") regleeALaBorne = false
+        // sortie manquée : le guidage a déjà repris la trace principale (Guidage.suivreDetour) ; prévisions et carte suivent
+        if (type == "manque") guidage?.let { g -> manquee = a; suivre(g, soc); etat = g.etat(); traceChange() }
         if (type == "depart" && a != null && !socVoiture && !regleeALaBorne) { socRef = max(soc, a.socVise.toDouble()); sRef = guidage?.s ?: 0.0 }
         prevenir { it.evenement(type, a) }
     }
@@ -363,6 +405,14 @@ object Moteur {
         vue = when (vue) { 0 -> if (etapes > 1) 1 else 2; 1 -> 2; else -> 0 }
         prevenir { it.carteChange(); it.etatChange() }
     }
+    /** Dernière recharge ou étape dont la sortie a été manquée, tant que le conducteur n'a pas répondu. */
+    var manquee: Arret? = null; private set
+    /** « Y revenir » : nouveau trajet qui repasse par l'arrêt manqué ; ce qui quitte la trace principale est montré comme détour. */
+    fun revenirManquee(fini: (String?) -> Unit) {
+        val a = manquee ?: return; manquee = null; val base = guidage?.trace ?: return
+        recalcul({ g, f -> complet(g, f, listOf(a.copy(ea = -1, eb = -1, contourne = null)) + g.arretsRestants).let { Detours.marquer(it, base, max(0.0, g.s - 100)) { x -> x.recharge || Arrets.meme(x, a) } } }, fini)
+    }
+    fun continuerSans() { manquee = null }
     /** Arrivée finale du trajet suivi (null hors guidage). */
     val arriveeFinale: Arret? get() = guidage?.trace?.arrets?.lastOrNull()
 
@@ -382,37 +432,81 @@ object Moteur {
     /** « Revenir » : court trajet de retour vers la trace principale, rejointe environ 1 km plus loin. Le reste ne change pas. */
     fun revenir(fini: (String?) -> Unit) = recalcul({ g, f ->
         val r = g.trace; val a = g.arretsRestants; val p = r.projeter(f.ll, max(0.0, g.s - 60))
-        val borne = min((a.firstOrNull()?.d ?: r.total) - 60, r.total - 60); val sj = min(max(p.s, g.s) + 1000, borne)
+        // rejointe avant la prochaine étape, et avant la sortie de son détour
+        val pro = a.firstOrNull(); val borne = min((if (pro != null && pro.enDetour && pro.d0 > g.s + 100) pro.d0 else pro?.d ?: r.total) - 60, r.total - 60); val sj = min(max(p.s, g.s) + 1000, borne)
         if (sj <= g.s + 30) complet(g, f, a) else {
             val j = r.pointA(sj); val c = api.depuis(listOf(Demande(f.lon, f.lat), Demande(j.ll.lon, j.ll.lat)), capDe(f, g.v), options)
             val i = min(r.n - 2, r.segment(sj) + 1)
-            Trace(Recomposer.retour(c, r, sj), a.map { it.copy(ci = max(it.ci, i) - i + c.coords.size) })
+            val k = c.coords.size - i
+            Trace(Recomposer.retour(c, r, sj), a.map { val d = it.enDetour && it.ea >= i; it.copy(ci = max(it.ci, i) + k, ea = if (d) it.ea + k else -1, eb = if (d) it.eb + k else -1, contourne = if (d) it.contourne else null) })
         }
     }, fini)
-    private fun complet(g: Guidage, f: Position, a: List<Arret>): Trace {
+    private fun complet(g: Guidage, f: Position, a: List<Arret>, ajoute: Arret? = null): Trace {
         val c = api.depuis(listOf(Demande(f.lon, f.lat)) + a.map { Demande(it.lon, it.lat) }, capDe(f, g.v), options)
-        return Trace(c, a.map { it.copy(ci = -1) })
+        val t = Trace(c, a.map { it.copy(ci = -1, ea = -1, eb = -1, contourne = null) })
+        // les détours restent en vert : reconnus en comparant au même trajet sans eux (sans réponse : tout en bleu)
+        val det = a.filter { it === ajoute || it.enDetour && !it.final && !g.engage(it) }; if (det.isEmpty()) return t
+        return runCatching {
+            val sans = a.filter { x -> det.none { it === x } }
+            val base = Trace(api.depuis(listOf(Demande(f.lon, f.lat)) + sans.map { Demande(it.lon, it.lat) }, capDe(f, g.v), options), emptyList())
+            Detours.marquer(t, base) { x -> det.any { Arrets.meme(it, x) } }
+        }.getOrDefault(t)
     }
     /** Nouveau trajet complet, seulement sur demande. */
     fun recalculer(fini: (String?) -> Unit) = recalcul({ g, f -> complet(g, f, g.arretsRestants) }, fini)
 
     /* ------------------------------- Arrêts ------------------------------- */
-    /** Ajoute une recharge : au guidage en cours (trajet recalculé depuis la position), sinon au trajet affiché avant le départ. */
+    /**
+     * Ajoute [n] au guidage en cours, en détour comme sur le téléphone : une requête (trace principale → arrêt → trace principale),
+     * le reste ne change pas. À défaut (arrêts trop proches, borne au bord du tracé) : trajet recalculé depuis la position.
+     * [sans] : arrêt remplacé.
+     */
+    private fun ajouter(n: Arret, sans: Arret?, fini: (String?) -> Unit) {
+        val g = guidage ?: return; val f = derniere ?: return fini("Position inconnue"); val o = options; val q = ++requete; calcul = true; prevenir { it.etatChange() }
+        val r = if (sans != null) Detours.sans(g.trace, sans) else g.trace; val entier = sans == null || r !== g.trace; val s0 = g.s
+        fond({
+            val m = r.projeter(LL(n.lon, n.lat), s0)
+            fun essai(large: Boolean): Trace? {
+                val (dA, dB) = Detours.bornes(r, s0, m.s, m.ecart, large); val a = r.pointA(dA); val b = r.pointA(dB)
+                return if (dB > dA + 500) Detours.inserer(r, api.depuis(listOf(Demande(a.ll.lon, a.ll.lat), Demande(n.lon, n.lat), Demande(b.ll.lon, b.ll.lat)), a.cap, o), n.copy(ci = -1), dA, dB) else null
+            }
+            val d = if (entier && g.perdu == null && m.s > s0 + 400 && m.ecart < 15_000) essai(false).let { x ->
+                if (!Detours.aElargir(r, x, m.ecart)) x else listOfNotNull(x, runCatching { essai(true) }.getOrNull()).minByOrNull { it.total } } else null
+            d ?: complet(g, f, (g.arretsRestants.filter { it !== sans } + n).sortedBy { it.d }, n)
+        }) { x ->
+            if (q != requete || guidage !== g) return@fond
+            calcul = false
+            x.onSuccess { t -> val s = soc; if (t.arrets.any { Arrets.meme(it, n) && it.enDetour }) g.remplacer(t) else g.reprendre(t); suivre(g, s); derniere?.let { p -> etat = g.position(p) }; traceChange() }
+            prevenir { it.etatChange() }; fini(x.exceptionOrNull()?.let { it.message ?: "Calcul impossible" })
+        }
+    }
+    /** Ajoute une recharge : au guidage en cours (en détour, voir ajouter), sinon au trajet affiché avant le départ. */
     fun ajouterBorne(b: BorneTrajet, fini: (String?) -> Unit) {
         val n = Arret(b.borne.titre, b.borne.lon, b.borne.lat, recharge = true, kw = b.borne.kw, d = b.d)
-        if (guidage != null) return recalcul({ g, f -> complet(g, f, (g.arretsRestants + n).sortedBy { it.d }) }, fini)
+        if (guidage != null) return ajouter(n, null, fini)
         val v = variantes.getOrNull(choisie) ?: return fini("Trajet indisponible")
         val (a, p) = Arrets.ajouter(arretsApercu, passagesApercu, n, traceDe(v)); preparer(a, p); fini(null)
     }
+    /** Remplace la recharge [a] par la borne [b], même niveau visé : en route comme avant le départ. */
+    fun remplacerBorne(a: Arret, b: BorneTrajet, fini: (String?) -> Unit) {
+        val n = Arret(b.borne.titre, b.borne.lon, b.borne.lat, recharge = true, socVise = a.socVise, kw = b.borne.kw, d = b.d); val g = guidage
+        if (Arrets.meme(n, a)) return fini("Cette borne est déjà la recharge prévue")
+        if (g != null) {
+            val x = g.arretsRestants.firstOrNull { Arrets.meme(it, a) } ?: return fini("Cette recharge est déjà passée")
+            return if (g.engage(x)) fini("Détour déjà commencé : la recharge reste prévue") else ajouter(n, x, fini)
+        }
+        val v = variantes.getOrNull(choisie) ?: return fini("Trajet indisponible")
+        val (l, p) = Arrets.ajouter(arretsApercu, passagesApercu, n, traceDe(v)); val (l2, p2) = Arrets.retirer(l, p, a); preparer(l2, p2); fini(null)
+    }
     /**
-     * Ajoute une étape (un lieu cherché), placée selon son point le plus proche sur le tracé : au guidage en cours (trajet
-     * recalculé depuis la position, comme pour une recharge), sinon au trajet affiché avant le départ.
+     * Ajoute une étape (un lieu cherché), placée selon son point le plus proche sur le tracé : au guidage en cours (en
+     * détour, comme une recharge), sinon au trajet affiché avant le départ.
      */
     fun ajouterEtape(l: Lieu, fini: (String?) -> Unit) {
         val g = guidage
         if (g != null) {
             val n = Arret(l.nom, l.lon, l.lat, d = g.trace.projeter(l.ll, g.s).s)
-            return recalcul({ q, f -> complet(q, f, (q.arretsRestants + n).sortedBy { it.d }) }, fini)
+            return ajouter(n, null, fini)
         }
         val v = variantes.getOrNull(choisie) ?: return fini("Trajet indisponible")
         val r = traceDe(v); val n = Arret(l.nom, l.lon, l.lat, d = r.projeter(l.ll).s)
@@ -423,7 +517,9 @@ object Moteur {
         val g = guidage; val avant = g?.arretsRestants ?: arretsApercu
         val (l, p) = Arrets.retirer(avant, if (g == null) passagesApercu else emptyList(), a)
         if (l.size == avant.size) return fini("Cet arrêt est déjà passé")
-        if (g == null) { preparer(l, p); fini(null) } else recalcul({ q, f -> complet(q, f, Arrets.retirer(q.arretsRestants, emptyList(), a).first) }, fini)
+        if (g == null) { preparer(l, p); fini(null) }
+        else if (a.enDetour && !g.engage(a) && Detours.sans(g.trace, a) !== g.trace) { echanger(g, Detours.sans(g.trace, a)); fini(null) }      // détour retiré : aucune requête
+        else recalcul({ q, f -> complet(q, f, Arrets.retirer(q.arretsRestants, emptyList(), a).first) }, fini)
     }
     /** Niveau de batterie visé à une recharge : prévisions refaites, tracé inchangé, aucune requête. */
     fun viser(a: Arret, v: Int) {
@@ -471,7 +567,7 @@ object Moteur {
         val o = occupee ?: return; occupee = null
         val x = o.autre; if (!aller || x == null) return fini(null)
         val n = Arret(x.borne.titre, x.borne.lon, x.borne.lat, recharge = true, socVise = o.arret.socVise, kw = x.borne.kw, d = x.d)
-        recalcul({ g, f -> complet(g, f, (g.arretsRestants.filter { !Arrets.meme(it, o.arret) } + n).sortedBy { it.d }) }, fini)
+        ajouter(n, guidage?.arretsRestants?.firstOrNull { Arrets.meme(it, o.arret) }, fini)
     }
     @Synchronized private fun chargerBornes(): List<Borne> {
         if (bornes.isEmpty()) api.bornes().let { (v, l) -> versionBornes = v; bornes = l; reseaux = Reseaux(l); tuiles.clear() }
