@@ -40,6 +40,11 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     private var traceEnvoye: Trace? = null
 
     init { vie.addObserver(this); car.getCarService(AppManager::class.java).setSurfaceCallback(this); Moteur.abonner(this) }
+    /**
+     * Processus recréé par Android avant que la voiture soit prête : la demande de surface faite à l'ouverture échoue
+     * (« Could not retrieve host ») et l'écran resterait noir. Elle est refaite tant qu'aucune surface n'est arrivée.
+     */
+    override fun onStart(owner: LifecycleOwner) { if (surface == null) runCatching { car.getCarService(AppManager::class.java).setSurfaceCallback(this) } }
     override fun onDestroy(owner: LifecycleOwner) { Moteur.desabonner(this); fermer() }
 
     /**
