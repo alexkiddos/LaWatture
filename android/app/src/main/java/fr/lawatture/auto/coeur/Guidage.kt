@@ -239,12 +239,20 @@ object Detours {
         val det = p.details.mapValues { (_, l) -> l.filter { it.a < b && it.b > a }.map { Detail(max(it.a, a) - a, min(it.b, b) - a, it.v) } }
         return Chemin(p.coords.subList(a, b + 1), r.cum[b] - r.cum[a], garde.sumOf { it.temps }, garde, emptyList(), det, p.alt?.subList(a, b + 1))
     }
-    fun joindre(l: List<Chemin>): Chemin {
+    /**
+     * [fondre] : une consigne coupée à un raccord (« continuez » sur la même route) est rendue à celle qui la précède. Pour un
+     * détour retiré : la trace retrouve ses consignes d'origine, sans « tout droit » à l'endroit de l'ancienne sortie.
+     */
+    fun joindre(l: List<Chemin>, fondre: Boolean = false): Chemin {
         val c = ArrayList<LL>(); val ins = ArrayList<ConsigneBrute>(); val det = HashMap<String, ArrayList<Detail>>(); val alt = ArrayList<Double>(); val z = l.all { it.alt != null }
         for (p in l) {
             val off = max(0, c.size - 1); val saut = if (c.isEmpty()) 0 else 1
             c += p.coords.drop(saut); if (z) alt += p.alt!!.drop(saut)
-            p.consignes.forEach { ins += it.copy(a = it.a + off, b = it.b + off) }
+            p.consignes.forEachIndexed { i, x ->
+                val av = ins.lastOrNull()
+                if (fondre && i == 0 && x.a == 0 && x.sign == 0 && av != null && av.b == off && av.rue == x.rue && av.ref == x.ref) ins[ins.size - 1] = av.copy(b = x.b + off, distance = av.distance + x.distance, temps = av.temps + x.temps)
+                else ins += x.copy(a = x.a + off, b = x.b + off)
+            }
             p.details.forEach { (k, d) -> det.getOrPut(k) { ArrayList() } += d.map { Detail(it.a + off, it.b + off, it.v) } }
         }
         return Chemin(c, l.sumOf { it.distance }, l.sumOf { it.temps }, ins, emptyList(), det, if (z) alt else null)
@@ -260,16 +268,18 @@ object Detours {
         }
         if (nouveau != null) a.add(a.indexOfFirst { it.ci > nouveau.ci }.let { if (it < 0) a.size else it }, nouveau)
         val l = listOfNotNull(if (mi > 0) tranche(r, 0, mi) else null, m, if (mr < r.n - 1) tranche(r, mr, r.n - 1) else null)
-        return Trace(joindre(l), a)
+        return Trace(joindre(l, fondre = nouveau == null), a)
     }
     /** Bornes de la requête : [départ, retour] sur la trace principale, sans dépasser les arrêts voisins ni un détour prévu. */
-    fun bornes(r: Trace, ici: Double, d: Double, hors: Double): Pair<Double, Double> {
-        val span = max(4000.0, hors * 3)
+    fun bornes(r: Trace, ici: Double, d: Double, hors: Double, large: Boolean = false): Pair<Double, Double> {
+        val span = max(4000.0, hors * 3).let { if (large) max(15_000.0, it * 2) else it }
         var lo = ici + 300; var hi = r.total
         for (q in r.arrets) { val a = if (q.enDetour) q.d0 else q.d; val b = if (q.enDetour) q.d1 else q.d
             if (b < d) lo = max(lo, b + if (q.enDetour) 20 else 200) else if (a > d) hi = min(hi, a - if (q.enDetour) 20 else 200) }
         return min(max(lo, d - span), d) to max(min(hi, d + span), d)
     }
+    /** Détour impossible ou anormalement long (autoroute : la bonne sortie est plus loin) : à recalculer sur une portion plus large. */
+    fun aElargir(r: Trace, t: Trace?, hors: Double) = if (t == null) hors >= 100 else t.total - r.total >= max(6000.0, hors * 4)
     /** Insère dans [r] le détour [c] (calculé de dA à dB en passant par [a]). Null : pas de vrai détour, ou arrêts trop proches. */
     fun inserer(r: Trace, c: Chemin, a: Arret, dA: Double, dB: Double): Trace? {
         val t = Trace(c, emptyList()); val lo = dA - 300; val hi = dB + 300
@@ -279,7 +289,10 @@ object Detours {
         if (e >= t.n - 2 || q <= e + 1) return null
         c.consignes.firstOrNull { it.a < e && it.b > e && it.sign != 0 && t.cum[e] - t.cum[it.a] < 400 }?.let { e = it.a }
         val ci = (e..q).minByOrNull { Geo.dist(t.c[it], LL(a.lon, a.lat)) } ?: return null
-        val mi = r.segment(r.projeter(t.c[e], lo, hi).s); val sr = r.projeter(t.c[q], lo, hi).s; val j = r.segment(sr)
+        val mi = r.segment(r.projeter(t.c[e], lo, hi).s)
+        // tracé rejoint par un échangeur situé avant la sortie : une portion est refaite, le détour finit quand on dépasse la sortie
+        while (q < t.n - 1 && r.projeter(t.c[q], lo, hi).s <= r.cum[min(r.n - 1, mi + 1)]) q++
+        val sr = r.projeter(t.c[q], lo, hi).s; val j = r.segment(sr)
         val mr = min(r.n - 1, if (r.cum[j] >= sr - .5) j else j + 1)
         if (mr <= mi) return null
         return remplacer(r, mi, mr, tranche(t, e, q), a.copy(ci = mi + ci - e, ea = mi, eb = mi + q - e, contourne = tranche(r, mi, mr)))
@@ -288,12 +301,12 @@ object Detours {
     fun sans(r: Trace, a: Arret): Trace { val c = a.contourne; return (if (c != null && a.enDetour) remplacer(r, a.ea, a.eb, c, null, a) else null) ?: r }
     /**
      * Trajet calculé d'un bloc en passant par des bornes (départ avec recharges, retour vers une sortie manquée) : portions qui
-     * quittent [base], le même trajet sans elles, reconnues comme détours. Aucun effet sur le tracé.
+     * quittent [base], le même trajet sans elles, reconnues comme détours ([lesquels] : arrêts concernés). Aucun effet sur le tracé.
      */
-    fun marquer(r: Trace, base: Trace, d0: Double = 0.0): Trace {
+    fun marquer(r: Trace, base: Trace, d0: Double = 0.0, lesquels: (Arret) -> Boolean = { it.recharge }): Trace {
         var change = false; var libre = 0
         val l = r.arrets.map { a ->
-            if (a.final || a.enDetour || !a.recharge) return@map a.also { if (!it.final) libre = it.ci }
+            if (a.final || a.enDetour || !lesquels(a)) return@map a.also { if (!it.final) libre = it.ci }
             val ici = base.projeter(LL(a.lon, a.lat), d0).s; val lo = max(d0, ici - 30_000); val hi = ici + 30_000
             fun off(i: Int) = base.projeter(r.c[i], lo, hi).ecart
             // croiser la trace principale (pont, tunnel) n'est pas la rejoindre : il faut y rester 150 m, dans son sens

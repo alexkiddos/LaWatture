@@ -59,6 +59,12 @@ class PariteTest {
         assertEquals(listOf("Volt", "B"), r.arrets.map { it.nom }); assertTrue(a.enDetour); assertEquals(base.projeter(LL(2.08, 48.0)).s, a.d0, 40.0)
         assertEquals("la borne Volt", r.consignes.first { it.det }.vers); assertFalse(r.consignes.last { it.sign != 4 }.let { it.det && it.d > a.d1 + 10 })
         assertEquals(base.total, Detours.sans(r, a).total, 1.0); assertEquals(1, Detours.sans(r, a).arrets.size)
+        assertEquals("consignes d'origine", base.consignes.map { it.sign to it.rue }, Detours.sans(r, a).consignes.map { it.sign to it.rue })
+        // retour sur la trace principale avant la sortie (2.10 → 2.095) : portion refaite, détour gardé jusqu'à ce qu'on dépasse la sortie
+        val d2 = listOf(LL(2.06, 48.0), LL(2.08, 48.0), LL(2.10, 48.0), LL(2.099, 48.003), LL(2.09, 48.005), LL(2.082, 48.002), LL(2.085, 48.0), LL(2.095, 48.0), LL(2.105, 48.0), LL(2.12, 48.0))
+        val c2 = Chemin(d2, 0.0, 0.0, listOf(ConsigneBrute(0, "N 13", "", 0, 0, 2, 1.0, 6e4), ConsigneBrute(7, "D 1", "", 0, 2, 6, 1.0, 6e4), ConsigneBrute(7, "N 13", "", 0, 6, 9, 1.0, 6e4), ConsigneBrute(4, "", "", 0, 9, 9, 0.0, 0.0)), emptyList(), emptyMap())
+        val r2 = Detours.inserer(base, c2, b, base.projeter(d2.first()).s, base.projeter(d2.last()).s)!!; val a2 = r2.arrets.first()
+        assertTrue(a2.enDetour); assertTrue(r2.total > base.total); assertTrue(a2.d0 < a2.d && a2.d < a2.d1); assertEquals(base.total, Detours.sans(r2, a2).total, 1.0)
         val bloc = Trace(r.chemin, r.arrets.map { it.copy(ea = -1, eb = -1, contourne = null) }); val m = Detours.marquer(bloc, base).arrets.first()
         assertTrue("reconnu", m.enDetour); assertEquals(a.d0, m.d0, 60.0); assertEquals(a.d1, m.d1, 60.0)
         fun roule(lat: (Double) -> Double, fin: Double): Triple<Guidage, List<String>, Double> {

@@ -1343,7 +1343,7 @@
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
     plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderOpts(); });
   $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); sideSheet === 'options' ? closeSide() : closeAll(); toast('Options enregistrées');
-    if (nav) { nav.S.o.routeOpts = rtOpts(); nav.S.reroute().catch(() => toast('Recalcul impossible')); } else if (rt?.plan) planRoute({ keepSel: true }); evChanged(); });
+    if (nav) { nav.S.o.routeOpts = rtOpts(); navRecalc().catch(() => toast('Recalcul impossible')); } else if (rt?.plan) planRoute({ keepSel: true }); evChanged(); });
   new ResizeObserver(renderOpts).observe($('.soc'));
   renderOpts();
 
@@ -2469,13 +2469,15 @@
     const el = $('#nvVigil'), sp = $('#nvSpeed'); if (!el || !nav) return;
     const s = st.s || 0, x = drv.vigil && !st.arrived ? vigilAlong(nav.S.R).find(z => z.d + z.len > s && z.d - s < 3000) : null;
     const inside = !!x && x.d <= s, lim = $('#nvVgLim');
-    sp.classList.toggle('vg', !!x); sp.classList.toggle('vg-in', inside); sp.classList.toggle('vgv', !!x?.v);
-    lim.hidden = !x?.v; lim.textContent = x?.v || '';
+    sp.classList.toggle('vg', !!x); sp.classList.toggle('vg-in', inside);
+    // limite de la zone : à côté de la distance, seulement si elle diffère de la limite en cours, qui reste affichée
+    const cours = drv.lim && !st.lost ? Math.round(st.limit || 0) : 0, autre = !!x?.v && x.v !== cours;
+    lim.hidden = !autre; lim.textContent = autre ? x.v : '';
     if (!x) { el.hidden = true; return; }
     const G = window.LW2.guidage;
     // anneau : part de la zone qui reste (plein à l'entrée, vide à la sortie) ; à l'approche, anneau plein atténué
     sp.style.setProperty('--vgp', inside ? Math.max(0, Math.min(1, (x.d + x.len - s) / x.len)).toFixed(3) : 1);
-    el.textContent = inside ? `encore ${G.fmtDist(x.d + x.len - s)}` : `vigilance dans ${G.fmtDist(x.d - s)}`;
+    $('#nvVgTxt').textContent = inside ? `encore ${G.fmtDist(x.d + x.len - s)}` : `vigilance dans ${G.fmtDist(x.d - s)}`;
     el.hidden = false;
     nav.vgSaid ||= new Set();
     const dd = x.d - s;
@@ -4077,7 +4079,7 @@
   }
   function lbEntrer() {
     lb.vue = true; lb.lent = lb.last = performance.now(); lb.aff = null; lb.brg = lb.cap; lb.zoom = Math.max(15, map.getZoom()); lb.cam = null;
-    document.body.classList.add('libre'); syncPad(); $('#nvSpeed').hidden = false; $('#nvSpeed').classList.remove('hidden', 'vg', 'vg-in', 'vgv');
+    document.body.classList.add('libre'); syncPad(); $('#nvSpeed').hidden = false; $('#nvSpeed').classList.remove('hidden', 'vg', 'vg-in');
     if (NATIF) { lb.natif = true; natifOuvrir(); window.LWNatif.libre(); window.LWNatif.marges(sheetL(), 0, 0, sheetH() + 10, .56); lbNatif(); return; }
     if (!lb.car) { const el = document.createElement('div'); el.className = 'nv-car'; el.innerHTML = CAR_SVG; lb.car = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }); }
     lb.car.setLngLat(lb.f.p).addTo(map); meMarker?.remove(); lbImage(performance.now());
@@ -4101,7 +4103,7 @@
     const R = lb.R, m = R && GD.project(R, lb.f.p), sur = m && m.off < 25, lim = sur && R.speed.find(q => m.s >= q.d0 && m.s < q.d1);
     const kmh = Math.round(lb.v * 3.6), L = lim ? Math.round(lim.v) : 0; let nom = '';
     if (sur) { const x = R.ins.filter(x => x.d <= m.s + 1 && x.sign !== 4).pop(), q = x && GD.road(x); if (q) nom = [q.ref.split(/[;,]/)[0].trim(), q.name].filter(Boolean).join(' · '); }
-    $('#nvV').textContent = kmh; $('#nvLim').hidden = !L; $('#nvLim').textContent = L || ''; $('#nvVgLim').hidden = true;
+    $('#nvV').textContent = kmh; $('#nvLim').hidden = !L; $('#nvLim').textContent = L || '';
     $('#nvSpeed').classList.toggle('over', !!L && kmh > L + 2);
     $('#lbRue').hidden = !nom; $('#lbRue').textContent = nom;
   }
@@ -4190,7 +4192,7 @@
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).easeTo({ pitch: 0, bearing: 0, duration: 500 });
     if (rt?.legs) { setLines(rt.legs); placePoints(); openSheet('route'); setTimeout(fitRoute, 520); } else openSheet('home');
     suivreMoi();
-    $('#nvTrafic').hidden = true; $('#nvTrafic2').hidden = true; $('#nvTrPop').hidden = true; $('#nvVigil').hidden = true; $('#nvSpeed').classList.remove('vg', 'vg-in', 'vgv'); $('#nvVgLim').hidden = true; updateRouteTraffic();
+    $('#nvTrafic').hidden = true; $('#nvTrafic2').hidden = true; $('#nvTrPop').hidden = true; $('#nvVigil').hidden = true; $('#nvSpeed').classList.remove('vg', 'vg-in'); updateRouteTraffic();
   }
   // écran allumé pendant le guidage (redemandé au retour dans l'appli)
   async function wake() { try { if (nav) nav.lock = await navigator.wakeLock?.request('screen'); } catch {} }
@@ -4786,7 +4788,7 @@
       const a = st.after, r = GD.road(a), ref = r.ref.split(/[;,]/)[0].trim();
       $('#nvThenIc').innerHTML = GD.iconSvg(a);
       $('#nvThenRoad').textContent = a.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : [exitTxt(a), ref, r.name].filter(Boolean).join(' · ') || GD.phrase(a).replace(/^./, c => c.toUpperCase());
-      $('#nvThenD').textContent = 'à ' + GD.fmtDist(Math.max(0, a.d - st.x.out));
+      const e = a.d - st.x.out; $('#nvThenD').textContent = e < 10 ? '' : 'à ' + GD.fmtDist(e);      // demi-tour à l'étape même : pas de « à 0 m »
     }
     setHtml($('#nvBat'), batHtml(socNow(), true));
     $('#nvGps').hidden = !st.gpsWeak || st.arrived || !!nav.at;      // à la borne : à l'arrêt, sans importance
@@ -4946,12 +4948,49 @@
   function navLookAt(q) { if (!nav?.st) return; q.final ? navOverview('trip') : navOverview('next', nav.st.s + q.inD); }
 
   // ----- Étapes pendant le guidage : passer, retirer, ajouter (recalcul depuis la position) -----
+  // Recalcul demandé (étape ajoutée ou retirée, options) : la trace principale est refaite sans les arrêts en détour, puis
+  // chaque détour y est raccroché et reste en vert. Détour déjà commencé ou qui ne se raccroche plus : tout d'un bloc.
+  async function navRecalc(rest = nav.S.remainingStops()) {
+    const S = nav.S, dets = nav.dets.filter(x => rest.some(q => q.sid === x.stop.sid)), enDet = q => dets.some(x => x.stop.sid === q.sid);
+    if (!dets.length || !S.onRoute || dets.some(engaged)) return S.reroute(undefined, rest);
+    const f = S.lastFix || (() => { const P = GD.pointAt(S.R, S.sFix); return { lon: P.ll[0], lat: P.ll[1], heading: P.brg }; })();
+    const nu = ({ ci, ea, eb, d0, d1, d, wp, ...r }) => r, seq = S.rrSeq = (S.rrSeq || 0) + 1, fini = () => !nav || nav.S !== S || S.stopped || seq !== S.rrSeq;
+    S.rerouting = true; S.lastReroute = Date.now(); S.rrWhy = 'user'; S.emit();
+    let C = null, B, nouv;
+    try {
+      const pr = rest.filter(q => !enDet(q)).map((q, j) => ({ ...nu(q), wp: j + 1 }));
+      const path = await GD.route([[f.lon, f.lat], ...pr.map(q => [q.lon, q.lat])], f.heading != null && !isNaN(f.heading) && S.v > 3 ? f.heading : null, S.o.routeOpts);
+      if (fini()) return;
+      const R = GD.prepare(path, pr), et = R.stops.map(q => q.d);
+      B = { path, R, stops: R.stops.map(q => ({ ...q, bi: q.ci })) };
+      nouv = await Promise.all(rest.filter(enDet).map(async q => {
+        const m = GD.project(R, [q.lon, q.lat]);
+        const det = await detourFor(R, { s: { id: q.sid, lon: q.lon, lat: q.lat, net: q.name }, d: m.s, off: m.off },
+          { dMin: Math.max(300, ...et.filter(x => x < m.s).map(x => x + 200)), dMax: Math.min(R.total, ...et.filter(x => x > m.s).map(x => x - 200)) });
+        return { det, stop: nu(q), s: m.s, off: m.off };
+      }));
+      if (fini()) return;
+      const l = nouv.filter(x => x.det).sort((a, b) => a.det.mi - b.det.mi);
+      if (nouv.every(x => x.s > 400 && (x.det || x.off < 500)) && l.every((x, i) => !i || x.det.mi >= l[i - 1].det.mr)) {
+        for (const x of nouv) if (!x.det) B.stops.push({ ...x.stop, bi: GD.segAt(R, x.s) });
+        B.stops.sort((a, b) => a.bi - b.bi);
+        nouv = l.map(({ det, stop }) => ({ det, stop })); C = composePath(B, nouv);
+      }
+    } catch { /* tout d'un bloc, ci-dessous */ }
+    if (fini()) return;
+    if (!C) return S.reroute(undefined, rest);
+    nav.base = B; nav.dets = nouv; nav.join = null;
+    S.restart(C.path, C.stops); S.rerouting = false; S.update(true);
+    navLine(); navMarkers(); navDetLines(); refreshTollTags(); navRefresh(); if (nav.view !== 'follow') navOverview(nav.view); navSave();
+  }
   function navSkip(k) {
     if (!nav) return;
     const rest = nav.S.remainingStops();
     if (!rest[k] || rest[k].final) return;
     toast(`Étape retirée : ${rest[k].name}`);
-    nav.S.reroute(undefined, rest.filter((_, j) => j !== k)).then(() => nav && navMarkers(), () => toast('Impossible de retirer l\'étape : réessayez'));
+    const i = nav.dets.findIndex(x => x.stop.sid === rest[k].sid);
+    if (i >= 0 && !engaged(nav.dets[i])) { nav.dets.splice(i, 1); return navApplyDets(); }        // en détour : la trace principale ne change pas
+    navRecalc(rest.filter((_, j) => j !== k)).then(() => nav && navMarkers(), () => toast('Impossible de retirer l\'étape : réessayez'));
   }
   // choix : modifier la trace principale (nouveau tracé par l'arrêt) ou détour (sortie, arrêt, retour sur la trace)
   let navAddPending = null;
@@ -4970,7 +5009,9 @@
     const name = x.name || x.label || 'Arrêt', sid = 'p:' + x.lon.toFixed(5) + ',' + x.lat.toFixed(5);
     if (nav.S.remainingStops().some(q => q.sid === sid)) return toast('Cet endroit est déjà un arrêt');
     const B = nav.base, R = B.R, here = navBaseS(), m = GD.project(R, [x.lon, x.lat], here, R.total);
-    if (m.s < here + 400) return toast('Arrêt déjà dépassé : choisissez « Modifier la trace principale »');
+    // derrière nous : au plus près d'une portion déjà parcourue, ou devant mais à moins de 400 m
+    const m0 = GD.project(R, [x.lon, x.lat]);
+    if (m.s < here + 400 || m0.s < here && m0.off < m.off * .7) return toast('Arrêt déjà dépassé : choisissez « Modifier la trace principale »');
     toast('Calcul du détour…');
     let det;
     try { det = await detourFor(R, { s: { id: sid, lon: x.lon, lat: x.lat, net: name }, d: m.s, off: m.off }, navBounds(here)(m.s)); }
@@ -4980,7 +5021,8 @@
     if (det) {
       if (nav.dets.some(y => !(det.mr <= y.det.mi || det.mi >= y.det.mr))) return toast('Trop proche d\'un autre détour : choisissez « Modifier la trace principale »');
       nav.dets.push({ det, stop });
-    } else B.stops = [...B.stops, { ...stop, bi: GD.segAt(R, m.s) }].sort((a, b) => a.bi - b.bi);
+    } else if (m.off > 500) return toast('Pas de détour possible : choisissez « Modifier la trace principale »');
+    else B.stops = [...B.stops, { ...stop, bi: GD.segAt(R, m.s) }].sort((a, b) => a.bi - b.bi);
     navApplyDets(); navSave();
     toast(det && det.extraT > 60 ? `Arrêt ajouté en détour : ${name} · +${Math.round(det.extraT / 60)} min` : `Arrêt ajouté : ${name}`);
   }
@@ -4991,7 +5033,7 @@
     const at = GD.project(S.R, [x.lon, x.lat]).s, k = Math.max(0, rest.findIndex(q => q.d > at));
     const p = { name: x.name || x.label || 'Étape', label: x.label, lon: x.lon, lat: x.lat, icon: x.icon, final: false };
     toast(`Arrêt ajouté : ${p.name}`);
-    S.reroute(undefined, [...rest.slice(0, k), p, ...rest.slice(k)]).then(() => nav && navMarkers(), () => toast('Impossible d\'ajouter cet arrêt : réessayez'));
+    navRecalc([...rest.slice(0, k), p, ...rest.slice(k)]).then(() => nav && navMarkers(), () => toast('Impossible d\'ajouter cet arrêt : réessayez'));
   }
   $('#nvAdd').addEventListener('click', () => openOv('sheetNavAdd'));
   $('#btnNavAddX').addEventListener('click', closeOv);
@@ -5388,28 +5430,39 @@
   function detourFor(R, c, { dMin = 0, dMax = R.total } = {}) {
     const key = detKey(R, c.s);
     if (detCache.has(key)) return detCache.get(key);
+    // sortie et retour cherchés autour de la borne ; détour impossible ou anormalement long (autoroute : la bonne sortie est
+    // plus loin) : second essai sur une portion plus large, le plus court des deux est gardé
+    const calc = span => {
+      const dA = Math.min(Math.max(dMin, c.d - span), c.d), dB = Math.max(Math.min(dMax, c.d + span), c.d);
+      const A = GD.pointAt(R, dA), B = GD.pointAt(R, dB);
+      return GD.route([A.ll, [c.s.lon, c.s.lat], B.ll], A.brg, rtOpts()).then(p => {
+        const D = GD.prepare(p, []), dc = D.c, lo = dA - 300, hi = dB + 300, TH = 15;
+        const offAt = i => GD.project(R, dc[i], lo, hi).off;
+        let e = 0; while (e < dc.length - 1 && offAt(e + 1) < TH) e++;              // sortie : dernier point encore sur le tracé
+        let r = dc.length - 1; while (r > e + 1 && offAt(r - 1) < TH) r--;          // retour : premier point de nouveau sur le tracé
+        if (e >= dc.length - 2 || r <= e + 1) return null;                         // borne au bord du tracé : simple arrêt
+        // la sortie commence souvent quelques mètres avant l'écart mesuré (bretelle encore collée à la route) :
+        // on part du début de la manœuvre (« serrez à droite… »), pour garder la bonne consigne
+        const xe = (p.instructions || []).find(x => x.interval[0] < e && x.interval[1] > e && x.sign !== 0 && D.cum[e] - D.cum[x.interval[0]] < 400);
+        if (xe) e = xe.interval[0];
+        let ci = e, bd = Infinity;
+        for (let i = e; i <= r; i++) { const x = hav(dc[i], [c.s.lon, c.s.lat]); if (x < bd) { bd = x; ci = i; } }
+        // raccords : point du tracé principal juste avant la sortie et juste après le retour (jamais un point au-delà,
+        // sinon le tracé recomposé reculerait de quelques centaines de mètres sur une longue ligne droite)
+        const at = q => GD.project(R, q, lo, hi).s;
+        const mi = GD.segAt(R, at(dc[e]));
+        // tracé rejoint par un échangeur situé avant la sortie : une portion est refaite, le détour finit quand on dépasse la sortie
+        while (r < dc.length - 1 && at(dc[r]) <= R.cum[Math.min(R.n - 1, mi + 1)]) r++;
+        const sr = at(dc[r]), j = GD.segAt(R, sr), mr = Math.min(R.n - 1, R.cum[j] >= sr - .5 ? j : j + 1);
+        if (mr <= mi) return null;
+        return { path: p, D, e, r, ci, mi, mr, geo: dc.slice(e, r + 1),
+          extraD: Math.max(0, D.cum[r] - D.cum[e] - (R.cum[mr] - R.cum[mi])), extraT: Math.max(0, D.tcum[r] - D.tcum[e] - (R.tcum[mr] - R.tcum[mi])) };
+      });
+    };
     const span = Math.max(4000, c.off * 3);
-    const dA = Math.min(Math.max(dMin, c.d - span), c.d), dB = Math.max(Math.min(dMax, c.d + span), c.d);
-    const A = GD.pointAt(R, dA), B = GD.pointAt(R, dB);
-    const pr = GD.route([A.ll, [c.s.lon, c.s.lat], B.ll], A.brg, rtOpts()).then(p => {
-      const D = GD.prepare(p, []), dc = D.c, lo = dA - 300, hi = dB + 300, TH = 15;
-      const offAt = i => GD.project(R, dc[i], lo, hi).off;
-      let e = 0; while (e < dc.length - 1 && offAt(e + 1) < TH) e++;              // sortie : dernier point encore sur le tracé
-      let r = dc.length - 1; while (r > e + 1 && offAt(r - 1) < TH) r--;          // retour : premier point de nouveau sur le tracé
-      if (e >= dc.length - 2 || r <= e + 1) return null;                         // borne au bord du tracé : simple arrêt
-      // la sortie commence souvent quelques mètres avant l'écart mesuré (bretelle encore collée à la route) :
-      // on part du début de la manœuvre (« serrez à droite… »), pour garder la bonne consigne
-      const xe = (p.instructions || []).find(x => x.interval[0] < e && x.interval[1] > e && x.sign !== 0 && D.cum[e] - D.cum[x.interval[0]] < 400);
-      if (xe) e = xe.interval[0];
-      let ci = e, bd = Infinity;
-      for (let i = e; i <= r; i++) { const x = hav(dc[i], [c.s.lon, c.s.lat]); if (x < bd) { bd = x; ci = i; } }
-      // raccords : point du tracé principal juste avant la sortie et juste après le retour (jamais un point au-delà,
-      // sinon le tracé recomposé reculerait de quelques centaines de mètres sur une longue ligne droite)
-      const at = q => GD.project(R, q, lo, hi).s;
-      const mi = GD.segAt(R, at(dc[e])), sr = at(dc[r]), j = GD.segAt(R, sr), mr = Math.min(R.n - 1, R.cum[j] >= sr - .5 ? j : j + 1);
-      if (mr <= mi) return null;
-      return { path: p, D, e, r, ci, mi, mr, geo: dc.slice(e, r + 1),
-        extraD: Math.max(0, D.cum[r] - D.cum[e] - (R.cum[mr] - R.cum[mi])), extraT: Math.max(0, D.tcum[r] - D.tcum[e] - (R.tcum[mr] - R.tcum[mi])) };
+    const pr = calc(span).then(d => {
+      if (d ? d.extraD < Math.max(6000, c.off * 4) : c.off < 100) return d;
+      return calc(Math.max(15000, span * 2)).then(g => (!d || g && g.extraT < d.extraT ? g : d), () => d);
     });
     pr.then(d => detDone.set(key, d), () => detCache.delete(key));
     detCache.set(key, pr);

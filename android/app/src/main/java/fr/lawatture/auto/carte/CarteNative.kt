@@ -183,7 +183,8 @@ class CarteNative(
     private fun largeur(a: Float, b: Float) = Expression.interpolate(Expression.linear(), Expression.zoom(), stop(5, a), stop(13, b))
 
     private fun couches(s: Style) {
-        val noms = s.layers.firstOrNull { it is SymbolLayer }?.id
+        // sous les noms, mais au-dessus de tout le reste : Liberty a des flèches de sens unique avant ses ponts et ses bâtiments 3D
+        val noms = s.layers.let { l -> l.getOrNull(l.indexOfLast { it !is SymbolLayer } + 1)?.id }
         fun pose(l: Layer) { if (noms != null) s.addLayerBelow(l, noms) else s.addLayer(l) }
         val (ligne, bord, alt) = couleurs()
         listOf("variantes", "semis", "bornes", "trafic", "vigil", "reperes", "durees", "proche", "contourne", "fleche", "voiture").forEach { s.addSource(GeoJsonSource(it)) }
@@ -633,8 +634,8 @@ class CarteNative(
 
     /**
      * Pastilles hors carte de l'écran central (assets/auto/carte.html) : compteur de vitesse (74 px) avec la limitation
-     * en coin, rouge au-delà de la limite ; anneau orange de vigilance qui se vide jusqu'à la fin de la zone, limite de la
-     * zone et distance ; alerte trafic (icône et texte) en haut à gauche de la zone libre.
+     * en cours toujours en coin, rouge au-delà de la limite ; anneau orange de vigilance qui se vide jusqu'à la fin de la
+     * zone, distance, et limite de la zone en petit panneau orange si elle diffère de la limite en cours ; alerte trafic (icône et texte) en haut à gauche de la zone libre.
      */
     private inner class Pastilles(c: Context) : View(c) {
         var vitesse = -1; var limite = 0; var nuit = false; var rue = ""
@@ -658,19 +659,24 @@ class CarteNative(
                 val enc = if (trop) Color.WHITE else if (nuit) Color.parseColor("#f2f4f4") else Color.parseColor("#1b1c1c")
                 p.color = enc; p.textAlign = Paint.Align.CENTER; p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 26 * d; c.drawText(vitesse.toString(), cx, cy + 4 * d, p)
                 p.typeface = Typeface.DEFAULT; p.textSize = 11 * d; p.alpha = 166; c.drawText("km/h", cx, cy + 18 * d, p); p.alpha = 255
-                val lim = if (vigil != null && vigilLimite > 0) vigilLimite else limite
-                if (lim > 0) {
+                if (limite > 0) {
                     val lx = cx - r + 56 * d + 20 * d; val ly = cy - r - 16 * d + 20 * d
-                    p.setShadowLayer(4 * d, 0f, d, Color.argb(51, 0, 0, 0)); p.color = if (vigil != null && vigilLimite > 0) Color.parseColor(ORANGE) else Color.parseColor("#e5484d")
+                    p.setShadowLayer(4 * d, 0f, d, Color.argb(51, 0, 0, 0)); p.color = Color.parseColor("#e5484d")
                     c.drawCircle(lx, ly, 20 * d, p); p.clearShadowLayer(); p.color = Color.WHITE; c.drawCircle(lx, ly, 15 * d, p)
-                    p.color = Color.parseColor("#1b1c1c"); p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 15 * d; c.drawText(lim.toString(), lx, ly - (p.descent() + p.ascent()) / 2, p)
+                    p.color = Color.parseColor("#1b1c1c"); p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 15 * d; c.drawText(limite.toString(), lx, ly - (p.descent() + p.ascent()) / 2, p)
                 }
                 vigil?.let { t ->
                     p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 16 * d; p.textAlign = Paint.Align.LEFT
-                    val w = p.measureText(t) + 24 * d; val x = cx - r + 92 * d; val y1 = cy + r - 2 * d
+                    val pan = if (vigilLimite > 0 && vigilLimite != limite) 30 * d else 0f
+                    val w = p.measureText(t) + 24 * d + pan; val x = cx - r + 92 * d; val y1 = cy + r - 2 * d
                     p.color = Color.parseColor("#1d1f1f"); p.setShadowLayer(8 * d, 0f, 2 * d, Color.argb(64, 0, 0, 0))
                     c.drawRoundRect(RectF(x, y1 - 32 * d, x + w, y1), 10 * d, 10 * d, p); p.clearShadowLayer()
-                    p.color = Color.WHITE; c.drawText(t, x + 12 * d, y1 - 16 * d - (p.descent() + p.ascent()) / 2, p)
+                    p.color = Color.WHITE; c.drawText(t, x + 12 * d + pan, y1 - 16 * d - (p.descent() + p.ascent()) / 2, p)
+                    if (pan > 0) {
+                        val px = x + 20 * d; val py = y1 - 16 * d
+                        p.color = Color.parseColor(ORANGE); c.drawCircle(px, py, 14 * d, p); p.color = Color.WHITE; c.drawCircle(px, py, 10 * d, p)
+                        p.color = Color.parseColor("#1b1c1c"); p.textSize = 11 * d; p.textAlign = Paint.Align.CENTER; c.drawText(vigilLimite.toString(), px, py - (p.descent() + p.ascent()) / 2, p)
+                    }
                 }
             }
             if (rue.isNotEmpty()) {          // conduite sans trajet : nom de la route, en bas de la zone libre

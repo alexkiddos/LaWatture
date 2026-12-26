@@ -923,9 +923,9 @@ body.m-nav .nv-bat, body.m-nav #sheetNav .nv-socrow, body.m-nav #btnNavAddCh { d
 .pl-warn button.go { background: #7a4a00; color: #fff; margin-left: auto; }
 [data-theme="night"] .pl-warn button.go { background: #ffd08a; color: #3a2a00; }
 #plWarnPeek .pl-warn { margin: 0 0 10px; }
-.chg-box { background: var(--card); border-radius: 16px; padding: 12px 14px; margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; text-align: center; }
+.chg-box { background: var(--card); border-radius: 16px; padding: 12px 14px; margin-top: 14px; display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; text-align: center; }
 .chg-box[hidden] { display: none; }
-.chg-box b { display: block; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chg-box b { display: block; font-size: 20px; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 .chg-box small { color: var(--text-2); font-size: 12.5px; }
 #searchExtra .extra-h { padding: 10px 4px 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .chg-b span { display: flex; align-items: center; justify-content: center; gap: 4px; }
@@ -1209,20 +1209,20 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
 .trafic-pop .tr-h, .nv-trpop .tr-h { display: inline-flex; gap: 8px; align-items: center; vertical-align: top; }
 .tr-h img { flex: none; }
 /* zone de vigilance : anneau orange autour du compteur, qui se vide jusqu'à la fin de la zone (atténué et plein à
-   l'approche) ; limite de la zone dans un panneau cerclé d'orange (à la place du panneau habituel) ; distance à droite */
+   l'approche) ; distance à droite, avec la limite de la zone en petit panneau cerclé
+   d'orange si elle diffère de la limite en cours, dont le panneau rouge reste toujours en place */
 .nv-speed::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; display: none; pointer-events: none;
   background: conic-gradient(#f08c00 calc(var(--vgp, 1) * 360deg), rgba(60, 40, 10, .55) 0);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5.5px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5.5px)); }
 .nv-speed.vg::before { display: block; opacity: .5; }
 .nv-speed.vg-in::before { opacity: 1; }
-.nv-speed.vgv .nv-lim:not(.nv-vglim) { display: none; }
-.nv-vglim { border-color: #f08c00; z-index: 1; }
 body.no-gps.no-lim .nv-speed.vg { display: flex; }
-body.no-lim .nv-speed.vgv .nv-vglim:not([hidden]) { display: grid !important; }
 .nv-vgl { position: absolute; left: calc(100% + 14px); bottom: 2px; white-space: nowrap; background: #1d1f1f; color: #fff;
-  box-shadow: var(--map-shadow); border-radius: 9px; padding: 6px 11px; font-size: 14px; font-weight: 600; line-height: 1.1; }
-.nv-vgl[hidden] { display: none; }
+  box-shadow: var(--map-shadow); border-radius: 9px; padding: 6px 11px; font-size: 14px; font-weight: 600; line-height: 1.1; display: flex; align-items: center; gap: 7px; }
+.nv-vglim { width: 28px; height: 28px; margin: -2px 0 -2px -5px; flex: none; box-sizing: border-box; border-radius: 50%; border: 4px solid #f08c00; background: #fff; color: #1c1c1c;
+  display: grid; place-items: center; font-size: 11px; font-weight: 700; font-style: normal; letter-spacing: -.03em; }
+.nv-vgl[hidden], .nv-vglim[hidden] { display: none; }
 .nv-trpop { position: fixed; z-index: 30; left: 12px; right: 12px; top: calc(150px + env(safe-area-inset-top)); max-width: 380px;
   background: var(--sheet); color: var(--text); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.35;
   box-shadow: 0 4px 16px rgba(0,0,0,.3); }

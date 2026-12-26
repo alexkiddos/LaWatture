@@ -41,6 +41,8 @@
   let zc = { ...zone };
   const largeur = () => innerWidth / ECHELLE, hauteur = () => innerHeight / ECHELLE;
   let trafic = [];                  // info trafic (écran central), envoyée par l'application
+  let vgLim = 0, limCours = 0;                        // limite de la zone annoncée, limite en cours
+  const panneauVigil = () => { $('#vglim').textContent = vgLim && vgLim !== limCours ? vgLim : ''; };
   let zonesVigil = null, vigilR = null, vigilL = [];  // zones de vigilance (vigilance.json), envoyées par l'application
   let S = null, trait = null, variantes = null, bornes = [], semis = [], moi = null, durees = [];
   let orient = '3d';                                  // suivi : '3d' cap en haut, '2d' nord en haut (boussole)
@@ -63,7 +65,8 @@
     // suivante arrivait avant la fin : MapLibre se croyait toujours en animation et redessinait la carte à fond (55 images/s).
     if (map.style && map.style.stylesheet) map.style.stylesheet.transition = { duration: 0, delay: 0 };
     // tracé sous les noms et numéros de routes, qui restent lisibles au volant
-    const noms = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
+    // et au-dessus de tout le reste : Liberty a des flèches de sens unique avant ses ponts et ses bâtiments 3D
+    const lay = map.getStyle().layers, noms = lay[lay.findLastIndex(l => l.type !== 'symbol') + 1]?.id;
     const C = couleurs(), w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 13, b];
     const pose = (id, source, filter, paint, cap = 'round') => map.addLayer({ id, source, type: 'line', ...(filter ? { filter } : {}), paint, layout: { 'line-join': 'round', 'line-cap': cap } }, noms);
     map.addSource('variantes', { type: 'geojson', data: FC([]) });
@@ -340,6 +343,7 @@
     },
     vitesse(kmh, limite) {
       const v = $('#vitesse'); v.classList.toggle('on', !combine && kmh >= 0); if (combine || kmh < 0) return;
+      limCours = limite; panneauVigil();
       $('#kmh span').textContent = kmh; $('#limite').textContent = limite > 0 ? limite : ''; v.classList.toggle('trop', limite > 0 && kmh > limite + 2);
     },
     variantes(l) { variantes = l && l.length ? l : null; if (!S) { placerReperes(variantes ? variantes[0].arrets : []); placerDurees(); vue = 'suivi'; donnees(); recadrer(); } },
@@ -355,16 +359,15 @@
     // zones de vigilance : contenu de vigilance.json, ou null (masquées)
     vigil(j) { zonesVigil = combine || !j ? null : j.zones || []; vigilR = undefined; donneesVigil(); },
     // zone de vigilance en cours ou à venir (texte de l'application) : anneau orange autour du compteur, qui se vide
-    // jusqu'à la fin de la zone (zone retrouvée ici sur le tracé), limite dans un panneau cerclé d'orange, distance à côté
+    // jusqu'à la fin de la zone (zone retrouvée ici sur le tracé), distance à côté, avec la limite de la zone si elle diffère de la limite en cours
     alerteVigil(texte) {
       const on = !combine && !!texte, dans = on && /encore/.test(texte), v = $('#vitesse');
       const s = S ? S.sFix : 0, z = on ? vigilL.find(x => x.d + x.len > s - 50 && x.d - s < 3100) : null;
-      v.classList.toggle('vg', on); v.classList.toggle('vg-in', dans); v.classList.toggle('vgv', !!z?.v);
-      $('#vglim').textContent = z?.v || '';
+      v.classList.toggle('vg', on); v.classList.toggle('vg-in', dans); vgLim = z?.v || 0; panneauVigil();
       v.style.setProperty('--vgp', dans && z ? Math.max(0, Math.min(1, (z.d + z.len - s) / z.len)).toFixed(3) : 1);
       const g = $('#vigil'); g.classList.toggle('on', on); if (!on) return;
       const m = texte.match(/(encore|dans) (.+)$/);
-      g.textContent = m ? (m[1] === 'encore' ? 'encore ' + m[2] : 'vigilance dans ' + m[2]) : 'Zone de vigilance';
+      g.querySelector('span').textContent = m ? (m[1] === 'encore' ? 'encore ' + m[2] : 'vigilance dans ' + m[2]) : 'Zone de vigilance';
     },
     fin() { S = null; trait = null; variantes = null; placerReperes([]); placerDurees(); this.vitesse(-1, 0); vue = 'suivi'; donnees(); recadrer(); },
     vue(v, d) { vue = v; libre = 0; if (d != null) finEtape = d; if (S && v !== 'suivi') recadrer(); },
