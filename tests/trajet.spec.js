@@ -280,6 +280,30 @@ test('remplacer une recharge avant le départ : batterie sans cette recharge', a
   expect(erreurs).toEqual([]);
 });
 
+// Zone de vigilance à 80 sur une route à 110 : le panneau rouge garde la limite en cours, celle de la zone s'ajoute à côté.
+test('vigilance : la limite en cours reste affichée', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('ve:drv', JSON.stringify({ vigil: true })));
+  await page.route('**/vigilance.json*', (r) => r.fulfill({ json: { zones: [{ c: C[200], r: 1500, v: 80 }] }, headers: { 'access-control-allow-origin': '*' } }));
+  const erreurs = await ouvrirTrajet(page);
+  await page.route('https://api.lawatture.fr/**', (r) => {
+    const c = chemin(JSON.parse(r.request().postData() || '{"points":[]}').points); c.details.max_speed = [[0, c.points.coordinates.length - 1, 110]];
+    return r.fulfill({ json: { paths: [c] }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+  });
+  await demarrer(page);
+  await page.evaluate(async () => { await window.__nav.S.reroute(); });         // tracé avec limitations ; la simulation y repart de zéro
+  await page.waitForFunction(() => !window.__nav.S.rerouted);
+  await expect(page.locator('#nvLim')).toHaveText('110', { timeout: 15_000 });
+  await page.evaluate(() => { const S = window.__nav.S; S.sim.s = S.R.total / 2 - 3000; });
+  await expect(page.locator('#nvVgTxt')).toContainText('vigilance dans', { timeout: 15_000 });
+  await expect(page.locator('#nvLim')).toBeVisible();
+  await expect(page.locator('#nvLim')).toHaveText('110');
+  await expect(page.locator('#nvVgLim')).toHaveText('80');
+  await page.evaluate(() => { const S = window.__nav.S; S.sim.s = S.R.total / 2; });
+  await expect(page.locator('#nvVgTxt')).toContainText('encore', { timeout: 15_000 });
+  await expect(page.locator('#nvLim')).toHaveText('110');
+  expect(erreurs).toEqual([]);
+});
+
 // Toucher une poignée (doigt) : la tuile bouge, et aucun clic n'arrive sur ce qui se retrouve sous le doigt.
 test('poignées des tiroirs : pas de faux clic dans la tuile', async ({ page }) => {
   const erreurs = await ouvrirTrajet(page);

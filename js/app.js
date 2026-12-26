@@ -2439,13 +2439,15 @@
     const el = $('#nvVigil'), sp = $('#nvSpeed'); if (!el || !nav) return;
     const s = st.s || 0, x = drv.vigil && !st.arrived ? vigilAlong(nav.S.R).find(z => z.d + z.len > s && z.d - s < 3000) : null;
     const inside = !!x && x.d <= s, lim = $('#nvVgLim');
-    sp.classList.toggle('vg', !!x); sp.classList.toggle('vg-in', inside); sp.classList.toggle('vgv', !!x?.v);
-    lim.hidden = !x?.v; lim.textContent = x?.v || '';
+    sp.classList.toggle('vg', !!x); sp.classList.toggle('vg-in', inside);
+    // limite de la zone : à côté de la distance, seulement si elle diffère de la limite en cours, qui reste affichée
+    const cours = drv.lim && !st.lost ? Math.round(st.limit || 0) : 0, autre = !!x?.v && x.v !== cours;
+    lim.hidden = !autre; lim.textContent = autre ? x.v : '';
     if (!x) { el.hidden = true; return; }
     const G = window.LW2.guidage;
     // anneau : part de la zone qui reste (plein à l'entrée, vide à la sortie) ; à l'approche, anneau plein atténué
     sp.style.setProperty('--vgp', inside ? Math.max(0, Math.min(1, (x.d + x.len - s) / x.len)).toFixed(3) : 1);
-    el.textContent = inside ? `encore ${G.fmtDist(x.d + x.len - s)}` : `vigilance dans ${G.fmtDist(x.d - s)}`;
+    $('#nvVgTxt').textContent = inside ? `encore ${G.fmtDist(x.d + x.len - s)}` : `vigilance dans ${G.fmtDist(x.d - s)}`;
     el.hidden = false;
     nav.vgSaid ||= new Set();
     const dd = x.d - s;
@@ -3974,7 +3976,7 @@
     if (me) meMarker?.addTo(map);
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).easeTo({ pitch: 0, bearing: 0, duration: 500 });
     if (rt?.legs) { setLines(rt.legs); placePoints(); openSheet('route'); setTimeout(fitRoute, 520); } else openSheet('home');
-    $('#nvTrafic').hidden = true; $('#nvTrafic2').hidden = true; $('#nvTrPop').hidden = true; $('#nvVigil').hidden = true; $('#nvSpeed').classList.remove('vg', 'vg-in', 'vgv'); $('#nvVgLim').hidden = true; updateRouteTraffic();
+    $('#nvTrafic').hidden = true; $('#nvTrafic2').hidden = true; $('#nvTrPop').hidden = true; $('#nvVigil').hidden = true; $('#nvSpeed').classList.remove('vg', 'vg-in'); updateRouteTraffic();
   }
   // écran allumé pendant le guidage (redemandé au retour dans l'appli)
   async function wake() { try { if (nav) nav.lock = await navigator.wakeLock?.request('screen'); } catch {} }
