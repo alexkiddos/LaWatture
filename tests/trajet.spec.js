@@ -304,6 +304,57 @@ test('vigilance : la limite en cours reste affichée', async ({ page }) => {
   expect(erreurs).toEqual([]);
 });
 
+// Suivi 2D : voiture au centre de la carte libre, quel que soit le cap. Un glisser libère la carte en 2D ; la 3D est verrouillée.
+test('carte du guidage : voiture au centre en 2D, 3D verrouillée au doigt', async ({ page }) => {
+  const erreurs = await ouvrirTrajet(page);
+  await demarrer(page);
+  for (const orient of ['3d', '2d']) {
+    if (await page.evaluate(() => window.__nav.orient) !== orient) await page.locator('#nvCompass').click();
+    await page.waitForFunction((o) => window.__nav.k === (o === '3d' ? 1 : 0), orient);
+    if (orient === '2d') {
+      const e = await page.evaluate(() => {
+        const N = window.__nav, m = window.__dbg.map(), p = m.project(N.car.getLngLat()), c = m.getContainer();
+        return [p.x - (N.padL + c.clientWidth) / 2, p.y - (N.padT2 + c.clientHeight - N.padB) / 2].map(Math.abs);
+      });
+      expect(Math.max(...e)).toBeLessThan(4);
+    }
+    const b = await page.locator('#map').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height * .4;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y + 60, { steps: 6 }); await page.mouse.up();
+    if (orient === '3d') {                                            // molette comprise : la voiture ne quitte pas sa place
+      await page.mouse.wheel(0, -400); await page.waitForTimeout(400);
+      const d = await page.evaluate(() => { const N = window.__nav, m = window.__dbg.map(), p = m.project(N.car.getLngLat()), c = m.getContainer();
+        return [N.follow ? 0 : 99, p.x - (N.padL + c.clientWidth) / 2, p.y - (N.padT3 + c.clientHeight - N.padB) / 2].map(Math.abs); });
+      expect(Math.max(...d)).toBeLessThan(4);
+      continue;
+    }
+    await expect(page.locator('#nvRecenter')).toBeVisible();
+    expect(await page.evaluate(() => window.__nav.follow)).toBe(false);
+    await page.locator('#nvRecenter').click();
+    expect(await page.evaluate(() => window.__nav.follow)).toBe(true);
+  }
+  expect(erreurs).toEqual([]);
+});
+
+// Options changées en route : la trace principale est recalculée, la recharge en détour reste un détour (en vert).
+test('recalcul demandé en route : le détour de recharge est gardé', async ({ page }) => {
+  const erreurs = await ouvrirTrajet(page);
+  await demarrer(page);
+  await page.evaluate(() => { const m = window.__nav.S.sim; m.s = 40000; m.paused = true; });
+  await page.waitForTimeout(3000);
+  await page.locator('#nvBat').click();
+  await page.evaluate(() => document.querySelector('#btnNvUpAll').click());
+  await expect(page.locator('#cards [data-go]').first()).toBeVisible();
+  await page.evaluate(() => [...document.querySelectorAll('#cards [data-go]')].find((e) => / km$/.test(e.querySelector('.go small b').textContent) && /détour/.test(e.textContent)).querySelector('[data-add]').click());
+  await expect(page.locator('#toast')).toContainText('Recharge ajoutée', { timeout: 15_000 });
+  const etat = () => page.evaluate(() => ({ dets: window.__nav.dets.length, arrets: window.__nav.S.remainingStops().map((q) => [q.name, q.ea != null]), base: window.__nav.base.R.total }));
+  const avant = await etat();
+  expect(avant.dets).toBe(1);
+  await page.evaluate(() => document.querySelector('#btnOptOk').click());
+  await expect.poll(async () => (await etat()).base < avant.base - 20000, { timeout: 15_000 }).toBe(true);      // recalculée depuis la position
+  expect(await etat()).toMatchObject({ dets: 1, arrets: avant.arrets });
+  expect(erreurs).toEqual([]);
+});
+
 // Toucher une poignée (doigt) : la tuile bouge, et aucun clic n'arrive sur ce qui se retrouve sous le doigt.
 test('poignées des tiroirs : pas de faux clic dans la tuile', async ({ page }) => {
   const erreurs = await ouvrirTrajet(page);
