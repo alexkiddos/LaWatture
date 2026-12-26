@@ -18,6 +18,8 @@ class Plan(val trace: Trace, private val cumul: DoubleArray, private val energie
         }
     }
     val charge: Double get() = etapes.sumOf { it.minutes * 60.0 }
+    /** Mêmes prévisions sans l'arrêt [a] (recharge que l'on cherche à remplacer). */
+    fun sans(a: Arret) = Plan(trace, cumul, energie, s, soc, arrets.filterNot { Arrets.meme(it, a) }, kw)
     /** Batterie prévue à la distance d, après [hors] mètres de détour. */
     fun socA(d: Double, hors: Double = 0.0): Double {
         val p = etapes.lastOrNull { it.arret.d < d }

@@ -16,7 +16,11 @@ data class Arret(
     val nom: String, val lon: Double, val lat: Double,
     val recharge: Boolean = false, val socVise: Int = 80, val kw: Double = 0.0,
     val final: Boolean = false, val ci: Int = -1, val d: Double = 0.0, val t: Double = 0.0,
-)
+    /** Arrêt hors de la trace principale (détour) : rangs de la sortie et du retour (-1 : aucun détour), leurs distances. */
+    val ea: Int = -1, val eb: Int = -1, val d0: Double = 0.0, val d1: Double = 0.0,
+    /** Portion de la trace principale que le détour contourne : elle reprend sa place si la sortie est manquée. */
+    val contourne: Chemin? = null,
+) { val enDetour get() = ea >= 0 && eb > ea }
 
 /**
  * Réponse GraphHopper, déjà lue (voir Api.kt). Temps en millisecondes, distances en mètres.
@@ -28,11 +32,20 @@ class Chemin(
     val details: Map<String, List<Detail>>,
     val alt: List<Double>? = null,
 )
-data class ConsigneBrute(val sign: Int, val rue: String, val ref: String, val sortie: Int, val a: Int, val b: Int, val distance: Double, val temps: Double)
+data class ConsigneBrute(val sign: Int, val rue: String, val ref: String, val sortie: Int, val a: Int, val b: Int, val distance: Double, val temps: Double,
+    /** Panneaux (OpenStreetMap) : destinations, route annoncée, nom de l'échangeur. */
+    val dest: String = "", val destRef: String = "", val jct: String = "")
 data class Detail(val a: Int, val b: Int, val v: String)
 
-class Consigne(val k: Int, val sign: Int, val rue: String, var ref: String, val sortie: Int, val a: Int, val b: Int, val temps: Double) {
+class Consigne(val k: Int, val sign: Int, val rue: String, var ref: String, val sortie: Int, val a: Int, val b: Int, val temps: Double,
+    val dest: String = "", val destRef: String = "", val jct: String = "") {
     var d = 0.0
+    /** Fin de la manœuvre : sortie de l'anneau d'un rond-point (la consigne y reste affichée), sinon [d]. */
+    var fin = 0.0
+    /** Manœuvre d'un détour ; [vers] : l'arrêt que rejoint sa première manœuvre (« la borne … »). */
+    var det = false; var vers = ""
+    /** Direction des panneaux, deux noms au plus. */
+    var dir = ""
     /** Angle réel de la manœuvre mesuré sur le tracé, positif vers la droite. */
     var delta = 0.0
     var genre = "straight"
@@ -79,7 +92,7 @@ class Trace(val chemin: Chemin, arrets: List<Arret>) {
         // points confondus : cap du segment voisin, sinon cap 0 parasite
         for (i in 1 until n - 1) if (cum[i + 1] - cum[i] < 1) caps[i] = caps[i - 1]
         for (i in n - 3 downTo 0) if (cum[i + 1] - cum[i] < 1) caps[i] = caps[i + 1]
-        consignes = chemin.consignes.mapIndexed { k, x -> Consigne(k, x.sign, x.rue, x.ref, x.sortie, x.a, x.b, x.temps / 1000) }
+        consignes = chemin.consignes.mapIndexed { k, x -> Consigne(k, x.sign, x.rue, x.ref, x.sortie, x.a, x.b, x.temps / 1000, x.dest, x.destRef, x.jct) }
         if (consignes.isNotEmpty()) for (x in consignes) {
             val l = (cum[x.b] - cum[x.a]).let { if (it == 0.0) 1.0 else it }
             for (i in x.a + 1..x.b) tcum[i] = tcum[x.a] + x.temps * (cum[i] - cum[x.a]) / l
@@ -94,6 +107,7 @@ class Trace(val chemin: Chemin, arrets: List<Arret>) {
             val d = if (q != null) cum[q.a] else x.d
             val out = if (q != null) cum[min(q.b, max(x.b, x.a + 1))] else if (x.sign == 6) cum[x.b] else d
             val pres = if (q != null) 8.0 else 0.0; val loin = if (q != null) 45.0 else 30.0
+            x.fin = if (q != null) max(x.d, out) else x.d
             x.delta = if (d < 1 || out >= total - 1) 0.0
             else Geo.tourne(capEntre(max(0.0, d - loin), if (d > pres + 1) d - pres else d), capEntre(if (out + pres < total - 1) out + pres else out, out + loin))
             x.genre = Phrases.genre(x)
@@ -105,8 +119,17 @@ class Trace(val chemin: Chemin, arrets: List<Arret>) {
         val idx = indices(chemin.accroches.ifEmpty { listOf(c[0]) + arrets.map { LL(it.lon, it.lat) } })
         this.arrets = arrets.mapIndexed { k, a ->
             val i = if (a.ci >= 0) min(n - 1, a.ci) else idx.getOrElse(k + 1) { n - 1 }
-            a.copy(ci = i, d = cum[i], t = tcum[i])
+            a.copy(ci = i, d = cum[i], t = tcum[i], d0 = if (a.enDetour) cum[min(n - 1, a.ea)] else 0.0, d1 = if (a.enDetour) cum[min(n - 1, a.eb)] else 0.0)
         }
+        for (q in this.arrets) if (q.enDetour) {
+            var prem = true
+            for (x in consignes) if (x.sign != 4 && x.d >= q.d0 - 40 && x.d <= q.d1 + 10) {
+                x.det = true
+                if (prem && x.genre != "straight" && x.genre != "stop" && x.d < q.d) { x.vers = (if (q.recharge) "la borne " else "") + q.nom.ifEmpty { "l'étape" }; prem = false }
+            }
+        }
+        val buts = this.arrets.map { it.nom }
+        for (x in consignes) x.dir = Phrases.direction(x, buts)
     }
 
     /** Change le niveau visé d'une recharge : le tracé ne bouge pas. */
@@ -158,12 +181,37 @@ class Trace(val chemin: Chemin, arrets: List<Arret>) {
         return r
     }
 
+    /** Tangente au tracé en s, mesurée entre r mètres derrière et r mètres devant (tangent() dans guidage.js) : cap de la flèche et de la caméra 3D. */
+    fun tangente(s0: Double, r: Double): Double {
+        val s = s0.coerceIn(0.0, total); val a = pointA(s - r).ll; val b = pointA(s + r).ll
+        return if (Geo.dist(a, b) < r * .5) caps[segment(s)] else Geo.cap(a, b)
+    }
+    /** Portion du tracé couverte par la flèche blanche de la manœuvre (arrowOf() dans guidage.js), ou null. */
+    fun fleche(x: Consigne?): Pair<Double, Double>? {
+        if (x == null || x.genre == "straight" || x.genre == "flag" || x.genre == "stop") return null
+        val nx = consignes.getOrNull(x.k + 1)
+        val f = min(min(total, x.fin + if (abs(x.sign) == 7) 90 else 38), if (nx != null && nx.sign != 5 && nx.sign != 4 && nx.d - x.fin > 20) nx.d - 4 else Double.POSITIVE_INFINITY)
+        return if (f - x.d < 8) null else max(0.0, x.d - 28) to f
+    }
+
     fun limiteA(s: Double) = limites.firstOrNull { s >= it.d0 && s < it.d1 }?.v ?: 0
     /** Route suivie à la distance s : numéro ou nom, pour le combiné. */
     fun routeA(s: Double): String = consignes.lastOrNull { it.d <= s + 1 }?.let { Phrases.refCourte(it.ref).ifEmpty { it.rue } } ?: ""
 }
 
 object Phrases {
+    private fun plat(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("[\\u0300-\\u036f]"), "").lowercase()
+    /** Direction des panneaux : deux noms au plus, d'abord celui d'une étape du trajet ; sinon le nom de l'échangeur. */
+    fun direction(x: Consigne, buts: List<String>): String {
+        val l = x.dest.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (l.isEmpty()) return x.jct
+        val b = buts.map(::plat).filter { it.isNotEmpty() }
+        val (vus, autres) = l.partition { t -> val p = plat(t); b.any { it.contains(p) || p.split(' ', '-')[0] == it.split(' ', ',', '-')[0] } }
+        return (vus + autres).take(2).joinToString(", ")
+    }
+    /** Zoom à l'approche d'une manœuvre (0 : selon la vitesse), zoomOf() dans guidage.js. */
+    fun zoom(x: Consigne?, dist: Double, v: Double): Double =
+        if (x == null || x.genre == "straight" && x.sign != 5 || dist > 250) 0.0 else if (x.sign == 6 || v < 9) 17.4 else 16.9
     fun genre(x: Consigne): String {
         val s = x.sign
         when (s) {
@@ -191,16 +239,18 @@ object Phrases {
     private val REF = Regex("^([ADNEM])\\s?(\\d)")
     fun refCourte(ref: String) = if (ref.isEmpty()) "" else ref.split(';', ',')[0].trim().replace(REF, "$1 $2")
     /** Texte affiché : « A 13 · Avenue de Caen ». */
-    fun route(x: Consigne): String = listOf(refCourte(x.ref), if (x.rue != x.ref) x.rue else "").filter { it.isNotEmpty() }.joinToString(" · ")
+    fun route(x: Consigne): String = listOf(refCourte(x.ref.ifEmpty { x.destRef }), if (x.rue != x.ref) x.rue else "").filter { it.isNotEmpty() }.joinToString(" · ")
     fun phrase(x: Consigne, futur: Boolean = false): String {
         if (futur && x.sign == 4) return "vous arriverez à destination"
         if (futur && x.sign == 5) return "vous arriverez à l'étape"
         var p = BASE[x.genre] ?: BASE.getValue("straight")
         if (x.sign == 6) p += if (x.sortie > 0) ", prenez la ${rang(x.sortie)} sortie" else ", continuez"
         if (x.sign == 4 || x.sign == 5) return p
-        val ref = refCourte(x.ref); val nom = if (x.rue != x.ref) x.rue else ""
+        val ref = refCourte(x.ref.ifEmpty { x.destRef }); val nom = if (x.rue != x.ref) x.rue else ""
         val sur = if (ref.isNotEmpty()) (if (Regex("^[AE]\\s").containsMatchIn(ref)) "l'" else "la ") + ref else nom
-        if (sur.isNotEmpty()) p += (if (x.sign == 6) " vers " else " sur ") + sur
+        if (sur.isNotEmpty()) p += (if (x.sign == 6 || x.ref.isEmpty() && x.destRef.isNotEmpty()) " vers " else " sur ") + sur
+        if (x.vers.isNotEmpty()) return "$p, pour rejoindre ${x.vers}"
+        if (x.dir.isNotEmpty() && x.sign != 6) p += ", direction ${x.dir.split(',')[0]}"
         return p
     }
     fun distanceDite(d: Double): String {

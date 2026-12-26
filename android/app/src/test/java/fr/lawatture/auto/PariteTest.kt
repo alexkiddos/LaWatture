@@ -9,7 +9,7 @@ import kotlin.math.abs
 /** Le moteur Kotlin doit répondre exactement comme js/guidage.js (données : node android/outils/parite.mjs). */
 class PariteTest {
     private val j = JSONObject(javaClass.getResource("/parite.json")!!.readText())
-    private fun arrets(c: JSONObject) = c.getJSONArray("stops").let { a -> List(a.length()) { i -> a.getJSONObject(i).let { Arret(it.getString("name"), it.getDouble("lon"), it.getDouble("lat"), final = it.has("final")) } } }
+    private fun arrets(c: JSONObject) = c.getJSONArray("stops").let { a -> List(a.length()) { i -> a.getJSONObject(i).let { Arret(it.getString("name"), it.getDouble("lon"), it.getDouble("lat"), final = it.has("final"), ea = it.optInt("ea", -1), eb = it.optInt("eb", -1)) } } }
     private fun JSONObject.d(k: String) = get(k).toString().toDouble()
     private fun cas(f: (String, JSONObject) -> Unit) { val a = j.getJSONArray("cas"); for (i in 0 until a.length()) a.getJSONObject(i).let { f(it.getString("nom"), it) } }
 
@@ -20,7 +20,12 @@ class PariteTest {
         assertEquals(nom, c.d("total"), r.total, 1e-3); assertEquals(nom, c.d("temps"), r.temps, 1e-3); assertEquals(l.length(), r.consignes.size)
         r.consignes.forEachIndexed { i, x -> val q = l.getJSONObject(i)
             assertEquals("$nom $i angle", q.d("delta"), x.delta, .05); assertEquals("$nom $i", q.getString("genre"), x.genre)
-            assertEquals(q.getString("phrase"), Phrases.phrase(x)); assertEquals(q.getString("futur"), Phrases.phrase(x, true)) }
+            assertEquals(q.getString("phrase"), Phrases.phrase(x)); assertEquals(q.getString("futur"), Phrases.phrase(x, true))
+            assertEquals("$nom fin", q.d("fin"), x.fin, .01); assertEquals("$nom détour", q.getBoolean("det"), x.det); assertEquals("$nom direction", q.getString("dir"), x.dir)
+            val fl = q.getJSONArray("fleche"); val f = r.fleche(x)
+            if (fl.length() == 0) assertNull(f) else { assertEquals("$nom flèche", fl.getDouble(0), f!!.first, .01); assertEquals(fl.getDouble(1), f.second, .01) }
+            val z = q.getJSONArray("zoom"); assertEquals(listOf(z.getDouble(0), z.getDouble(1), z.getDouble(2)), listOf(Phrases.zoom(x, 100.0, 5.0), Phrases.zoom(x, 200.0, 30.0), Phrases.zoom(x, 300.0, 5.0))) }
+        c.getJSONArray("tangentes").let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { assertEquals("$nom tangente", 0.0, Geo.tourne(it.getDouble(2), r.tangente(it.getDouble(0), it.getDouble(1))), .01) } }
     }
 
     @Test fun guidage() = cas { nom, c ->
@@ -42,9 +47,49 @@ class PariteTest {
         assertTrue(nom, g.arrive)
     }
 
+    /** Saut GPS : un point isolé est ignoré, un saut confirmé ou un GPS muet replacent la voiture directement, même en arrière. */
+    /** Détour vers une borne : inséré, retiré à l'identique, reconnu dans un trajet d'un bloc, sortie prise ou manquée. */
+    @Test fun detourGuide() {
+        val base = Trace(Chemin(List(401) { LL(2.0 + it * .0005, 48.0) }, 14900.0, 6e5, listOf(ConsigneBrute(0, "N 13", "", 0, 0, 400, 14900.0, 6e5), ConsigneBrute(4, "", "", 0, 400, 400, 0.0, 0.0)), emptyList(), emptyMap()), listOf(Arret("B", 2.2, 48.0, final = true)))
+        // sortie à 2.08, borne à (2.09, 48.005), retour à 2.10
+        val d = listOf(LL(2.06, 48.0), LL(2.07, 48.0), LL(2.08, 48.0), LL(2.082, 48.002), LL(2.09, 48.005), LL(2.098, 48.002), LL(2.10, 48.0), LL(2.11, 48.0), LL(2.12, 48.0))
+        val c = Chemin(d, 0.0, 0.0, listOf(ConsigneBrute(0, "N 13", "", 0, 0, 2, 1.0, 6e4), ConsigneBrute(7, "D 1", "", 0, 2, 4, 1.0, 6e4), ConsigneBrute(5, "", "", 0, 4, 4, 0.0, 0.0), ConsigneBrute(0, "D 1", "", 0, 4, 6, 1.0, 6e4), ConsigneBrute(7, "N 13", "", 0, 6, 8, 1.0, 6e4), ConsigneBrute(4, "", "", 0, 8, 8, 0.0, 0.0)), emptyList(), emptyMap())
+        val b = Arret("Volt", 2.09, 48.005, recharge = true)
+        val r = Detours.inserer(base, c, b, base.projeter(d.first()).s, base.projeter(d.last()).s)!!; val a = r.arrets.first()
+        assertEquals(listOf("Volt", "B"), r.arrets.map { it.nom }); assertTrue(a.enDetour); assertEquals(base.projeter(LL(2.08, 48.0)).s, a.d0, 40.0)
+        assertEquals("la borne Volt", r.consignes.first { it.det }.vers); assertFalse(r.consignes.last { it.sign != 4 }.let { it.det && it.d > a.d1 + 10 })
+        assertEquals(base.total, Detours.sans(r, a).total, 1.0); assertEquals(1, Detours.sans(r, a).arrets.size)
+        assertEquals("consignes d'origine", base.consignes.map { it.sign to it.rue }, Detours.sans(r, a).consignes.map { it.sign to it.rue })
+        // retour sur la trace principale avant la sortie (2.10 → 2.095) : portion refaite, détour gardé jusqu'à ce qu'on dépasse la sortie
+        val d2 = listOf(LL(2.06, 48.0), LL(2.08, 48.0), LL(2.10, 48.0), LL(2.099, 48.003), LL(2.09, 48.005), LL(2.082, 48.002), LL(2.085, 48.0), LL(2.095, 48.0), LL(2.105, 48.0), LL(2.12, 48.0))
+        val c2 = Chemin(d2, 0.0, 0.0, listOf(ConsigneBrute(0, "N 13", "", 0, 0, 2, 1.0, 6e4), ConsigneBrute(7, "D 1", "", 0, 2, 6, 1.0, 6e4), ConsigneBrute(7, "N 13", "", 0, 6, 9, 1.0, 6e4), ConsigneBrute(4, "", "", 0, 9, 9, 0.0, 0.0)), emptyList(), emptyMap())
+        val r2 = Detours.inserer(base, c2, b, base.projeter(d2.first()).s, base.projeter(d2.last()).s)!!; val a2 = r2.arrets.first()
+        assertTrue(a2.enDetour); assertTrue(r2.total > base.total); assertTrue(a2.d0 < a2.d && a2.d < a2.d1); assertEquals(base.total, Detours.sans(r2, a2).total, 1.0)
+        val bloc = Trace(r.chemin, r.arrets.map { it.copy(ea = -1, eb = -1, contourne = null) }); val m = Detours.marquer(bloc, base).arrets.first()
+        assertTrue("reconnu", m.enDetour); assertEquals(a.d0, m.d0, 60.0); assertEquals(a.d1, m.d1, 60.0)
+        fun roule(lat: (Double) -> Double, fin: Double): Triple<Guidage, List<String>, Double> {
+            val ev = ArrayList<String>(); val g = Guidage(r, { _, _ -> }, { t, _ -> ev += t }); g.demarrer(); var t = 0L; var lon = 2.075; var vu = 0.0
+            while (lon < fin) { t += 1000; g.position(Position(lon, lat(lon), 5.0, 22.0, null, t)); if (vu == 0.0 && ev.isNotEmpty()) vu = lon; lon += .0003 }
+            return Triple(g, ev, vu)
+        }
+        val (g1, e1, vu) = roule({ 48.0 }, 2.095); assertEquals("manquée", listOf("manque"), e1); assertTrue("vite : $vu", vu < 2.084); assertNull(g1.perdu); assertEquals("B", g1.arretsRestants.first().nom)
+        val (g2, e2, _) = roule({ x -> if (x < 2.08) 48.0 else if (x < 2.082) 48.0 + (x - 2.08) else 48.002 + (x - 2.082) * .375 }, 2.087); assertEquals("prise", listOf("detour"), e2); assertEquals("aller", g2.vueDetour(a, false)); assertEquals("tout", g2.vueDetour(a, true))
+    }
+
+    @Test fun sautGps() = cas { nom, c ->
+        val r = Trace(Lecture.chemin(c.getJSONObject("path")), arrets(c).filter { it.final }); if (r.total < 5000) return@cas
+        val g = Guidage(r, { _, _ -> }, { _, _ -> }); g.demarrer(); var t = 1_000_000L
+        fun va(d: Double, dt: Long = 1000) = r.pointA(d).ll.let { t += dt; g.position(Position(it.lon, it.lat, 5.0, 20.0, null, t)) }
+        for (i in 0..5) va(1000.0 + 20 * i)
+        assertEquals("$nom isolé", 1100.0, va(4000.0).s, 5.0); assertEquals("$nom reprise", 1140.0, va(1140.0).s, 5.0)
+        va(4000.0); assertEquals("$nom avant", 4020.0, va(4020.0).s, 5.0)
+        va(1200.0); assertEquals("$nom arrière", 1220.0, va(1220.0).s, 5.0)
+        assertEquals("$nom muet", 600.0, va(600.0, 60000).s, 5.0)
+    }
+
     /** « Revenir » : le tracé recomposé garde longueur, durée, étapes et manœuvres de la trace principale après le raccord. */
     @Test fun retourAuTrace() = cas { nom, c ->
-        val r = Trace(Lecture.chemin(c.getJSONObject("path")), arrets(c))
+        val r = Trace(Lecture.chemin(c.getJSONObject("path")), arrets(c).map { it.copy(ea = -1, eb = -1) })
         for (part in listOf(.1, .33, .7)) {
             val sj = r.total * part; val i = minOf(r.n - 2, r.segment(sj) + 1); val j = r.pointA(sj).ll
             val a = LL(j.lon + .004, j.lat + .003); val m = LL(j.lon + .004, j.lat)
@@ -56,8 +101,8 @@ class PariteTest {
             assertEquals("$nom durée", 60 + r.temps - r.tcum[i], n.temps, 2.0)
             assertEquals(1, n.consignes.count { it.sign == 4 }); assertEquals(n.total, n.arrets.last().d, .01)
             n.consignes.zipWithNext().forEach { (x, y) -> assertEquals("$nom consignes jointives", x.b, y.a) }
-            val avant = r.consignes.filter { it.a > i }.map { it.genre to Phrases.phrase(it) }
-            assertEquals("$nom manœuvres", avant, n.consignes.takeLast(avant.size).map { it.genre to Phrases.phrase(it) })
+            val avant = r.consignes.filter { it.a > i }.map { it.genre to Phrases.phrase(it).substringBefore(", direction") }
+            assertEquals("$nom manœuvres", avant, n.consignes.takeLast(avant.size).map { it.genre to Phrases.phrase(it).substringBefore(", direction") })
             reste.zip(n.arrets).forEach { (x, y) -> assertEquals(r.total - x.d, n.total - y.d, .01) }
         }
     }
