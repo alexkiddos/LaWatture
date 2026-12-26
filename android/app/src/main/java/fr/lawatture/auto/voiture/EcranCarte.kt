@@ -44,7 +44,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     private var surface: SurfaceContainer? = null
     private var visible: Rect? = null
     private var traceEnvoye: Trace? = null
-    // PROTOTYPE : carte native (MapLibre C++) au lieu de la page web ; « adb shell setprop debug.lawatture.web 1 » rend la page web
+    // carte native (MapLibre C++) au lieu de la page web ; « adb shell setprop debug.lawatture.web 1 » rend la page web
     private val natif = runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.lawatture.web") != "1" }.getOrDefault(true)
     private var vueNative: MapView? = null
     private var carteNative: CarteNative? = null
