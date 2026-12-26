@@ -304,6 +304,37 @@ test('vigilance : la limite en cours reste affichée', async ({ page }) => {
   expect(erreurs).toEqual([]);
 });
 
+// Suivi 2D : voiture au centre de la carte libre, quel que soit le cap. Un glisser libère la carte en 2D ; la 3D est verrouillée.
+test('carte du guidage : voiture au centre en 2D, 3D verrouillée au doigt', async ({ page }) => {
+  const erreurs = await ouvrirTrajet(page);
+  await demarrer(page);
+  for (const orient of ['3d', '2d']) {
+    if (await page.evaluate(() => window.__nav.orient) !== orient) await page.locator('#nvCompass').click();
+    await page.waitForFunction((o) => window.__nav.k === (o === '3d' ? 1 : 0), orient);
+    if (orient === '2d') {
+      const e = await page.evaluate(() => {
+        const N = window.__nav, m = window.__dbg.map(), p = m.project(N.car.getLngLat()), c = m.getContainer();
+        return [p.x - (N.padL + c.clientWidth) / 2, p.y - (N.padT2 + c.clientHeight - N.padB) / 2].map(Math.abs);
+      });
+      expect(Math.max(...e)).toBeLessThan(4);
+    }
+    const b = await page.locator('#map').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height * .4;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y + 60, { steps: 6 }); await page.mouse.up();
+    if (orient === '3d') {                                            // molette comprise : la voiture ne quitte pas sa place
+      await page.mouse.wheel(0, -400); await page.waitForTimeout(400);
+      const d = await page.evaluate(() => { const N = window.__nav, m = window.__dbg.map(), p = m.project(N.car.getLngLat()), c = m.getContainer();
+        return [N.follow ? 0 : 99, p.x - (N.padL + c.clientWidth) / 2, p.y - (N.padT3 + c.clientHeight - N.padB) / 2].map(Math.abs); });
+      expect(Math.max(...d)).toBeLessThan(4);
+      continue;
+    }
+    await expect(page.locator('#nvRecenter')).toBeVisible();
+    expect(await page.evaluate(() => window.__nav.follow)).toBe(false);
+    await page.locator('#nvRecenter').click();
+    expect(await page.evaluate(() => window.__nav.follow)).toBe(true);
+  }
+  expect(erreurs).toEqual([]);
+});
+
 // Options changées en route : la trace principale est recalculée, la recharge en détour reste un détour (en vert).
 test('recalcul demandé en route : le détour de recharge est gardé', async ({ page }) => {
   const erreurs = await ouvrirTrajet(page);

@@ -53,6 +53,8 @@ abstract class SourceCarte {
     /** Place de la voiture en suivi 3D, en fraction de la hauteur libre (null : réglage de la voiture). */
     open val hautSuivi: Double? = null
     open val detours: List<Detour> = emptyList()
+    /** Prix des portions à péage du tracé (téléphone). */
+    open val peages: List<Pair<LL, String>> = emptyList()
     open val contournes: List<Contourne> = emptyList()
     /** Rang du dernier arrêt atteint : ce qui le précède n'est plus dessiné (repartir par la même route : le parcouru cacherait la suite). */
     open val debut: Int get() = 0

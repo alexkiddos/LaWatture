@@ -540,7 +540,6 @@
     //  - hors du tracé : glissement de la position affichée vers la dernière position reçue.
     //  - cap de la flèche et de la caméra 3D (D.brg = D.cam) : tangente au tracé. La flèche est fixe à l'écran et toujours
     //    dans l'axe de la route ; c'est la carte qui tourne dessous.
-    //  - D.loin : vers un point du tracé 100 à 250 m devant, pour décaler la vue 2D (nord en haut) dans le sens du trajet.
     display(dt) {
       const R = this.R, D = this.disp, f = this.lastFix, now = performance.now();
       const ease = tau => 1 - Math.exp(-dt / tau);
@@ -565,13 +564,11 @@
         const v = Math.max(this.v, 0);
         // un lissage court (raccords, nouveau tracé), compensé par la même avance
         D.brg = D.cam = angLerp(D.brg, tangent(R, D.s + vt * .1, clamp(v * .5, 6, 14)), ease(.1));
-        const ahead = Math.min(R.total, D.s + clamp(v * 5, 100, 250));
-        if (ahead - D.s > 5) D.loin = angLerp(D.loin ?? D.brg, bearing(D.ll, pointAt(R, ahead).ll), ease(.3));
       } else {
         const a = this.llFrom || D.ll, k = Math.min(1, this.tFix ? (now - this.tFix) / 1000 / (this.period || 1) : 1);
         D.ll = [a[0] + (f.lon - a[0]) * k, a[1] + (f.lat - a[1]) * k];
         if (f.heading != null && !isNaN(f.heading) && this.v > 2) D.brg = angLerp(D.brg, f.heading, ease(.3));
-        D.cam = D.brg; D.loin = angLerp(D.loin ?? D.brg, D.brg, ease(.3));
+        D.cam = D.brg;
       }
       return D;
     }

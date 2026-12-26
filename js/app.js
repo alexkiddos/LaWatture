@@ -2196,8 +2196,8 @@
     ['nav-fl-casing', 'nav-fl'].forEach(id => map.setLayerZoomRange(id, 14, 24));
     if (!map.getLayer('nav-fl-tete')) map.addLayer({ id: 'nav-fl-tete', type: 'symbol', source: 'nav-fl', minzoom: 14, filter: ['==', ['geometry-type'], 'Point'],
       layout: { 'icon-image': ['concat', 'fl-', ['get', 'n']], 'icon-rotate': ['get', 'cap'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, before);
-    navNoms();
     lay('rt-hit', 'rt', ['==', ['get', 'k'], 'main'], { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 });
+    navNoms();
     if (nav?.trail) { nav.trail.cur = -1; nav.trail.s = -1; }    // style rechargé (thème) : filtre et dégradé réappliqués
     lineStyle.on = null; lineStyle();
   });
@@ -3214,6 +3214,7 @@
   const tollInfo = x => `${x.ref || 'Péage'} · ${Math.round(x.km)} km · ≈ ${eurUp(x.eur)}`;
   function placeTollTags(v) {
     tollTags.forEach(m => m.remove()); tollTags = [];
+    if (nav?.natif) natifPeages();
     if (!v || !drv.tolls) return;
     tollParts(v).forEach((x, k) => {
       if (x.km < 3) return;
@@ -3938,20 +3939,28 @@
   // ----- Appli Android : pendant le guidage, carte native (MapLibre C++) sous la page rendue transparente -----
   // La page garde toute l'interface (bandeau, panneau, boutons, compteur) ; la carte de la page est cachée et immobile
   // (plus de boucle d'images) ; on pousse à la carte native le tracé, chaque position, la vue, les marges et les
-  // pictogrammes (trafic, vigilance). Gestes : en suivi 2D et en aperçu, glisser et pincer sont transmis.
+  // pictogrammes (trafic, vigilance). Gestes : la carte native les traite elle-même (LWNatif.toucher, lwGeste).
   const NATIF = (() => { try { return !!window.LWNatif?.dispo(); } catch { return false; } })();
   let natifR = null, natifVg = [];
   const r6 = x => Math.round(x * 1e6) / 1e6;
+  // Gestes de la carte de la page. Guidage : suivi 3D verrouillé (ni déplacement ni zoom au doigt ou à la souris) ; suivi 2D et
+  // aperçus libres, rotation comprise, comme sur la carte native.
+  const navVerrou = () => nav?.view === 'follow' && nav.orient === '3d';
+  function gestes(oui) {
+    ['dragPan', 'touchZoomRotate', 'touchPitch', 'scrollZoom', 'doubleClickZoom', 'boxZoom', 'keyboard'].forEach(h => map[h]?.[oui ? 'enable' : 'disable']());
+    map.touchZoomRotate[nav && oui ? 'enableRotation' : 'disableRotation']();
+  }
+  const navGestes = () => gestes(!nav || !nav.natif && !navVerrou());
   function natifDebut() { nav.natif = true; natifR = null; natifOuvrir(); natifTrace(); }
   function natifOuvrir() {
     document.documentElement.classList.add('natif'); document.body.classList.add('natif');
-    ['dragPan', 'touchZoomRotate', 'scrollZoom', 'doubleClickZoom'].forEach(h => map[h]?.disable());
+    gestes(false);
     window.LWNatif.style(mode() === 'night', variant);
   }
   function natifFin() {
     window.LWNatif.fin(); natifR = null;
     document.documentElement.classList.remove('natif'); document.body.classList.remove('natif');
-    ['dragPan', 'touchZoomRotate', 'scrollZoom', 'doubleClickZoom'].forEach(h => map[h]?.enable());
+    gestes(true);
   }
   function natifTrace() {
     const R = nav.S.R; natifR = R;
@@ -3984,15 +3993,18 @@
     if (nav.view === 'trip') return 'tout';
     return ph === 'out' || q.d0 - nav.S.sFix < DET_PROCHE ? 'aller' : 'tout';
   }
-  const detCle = () => nav.dets.map(x => x.stop.sid + detVue(x)).join();
+  // sortie passée mais pas encore confirmée (« out », à 40 m de la trace principale) : le détour s'efface déjà sous la flèche
+  const detSorti = x => { const q = !nav.ph[x.stop.sid] && nav.S?.onRoute && nav.S.R.stops.find(q => q.sid === x.stop.sid); return !!q && nav.S.sFix > q.d0 && nav.S.sFix < q.d; };
+  const detCle = () => nav.dets.map(x => x.stop.sid + detVue(x) + (detSorti(x) ? '+' : '')).join();
   function detMaj() { if (nav?.S && nav.detK !== detCle()) navDetLines(); }
+  const natifAiguille = () => $('#nvNeedle').setAttribute('transform', `rotate(${(-(nav.capLibre || 0)).toFixed(1)} 15 15)`);
   function natifEtat() {
     const st = nav?.st; if (!st) return;
     if (nav.S.R !== natifR) { natifTrace(); natifBornes(); } else if (performance.now() - (nav.brT || 0) > 120000) natifBornes();                       // recalcul, détour : nouveau tracé
     const f = nav.S.lastFix, fl = navFlecheDe(st);
     // boussole : la carte de la page est immobile, l'aiguille suit le cap de la carte native
-    const cap = nav.view === 'follow' && nav.orient === '3d' ? (st.onRoute ? GD.tangent(nav.S.R, st.s, 10) : f?.heading ?? 0) : 0;
-    $('#nvNeedle').setAttribute('transform', `rotate(${(-cap).toFixed(1)} 15 15)`);
+    if (nav.follow) nav.capLibre = nav.orient === '3d' ? (st.onRoute ? GD.tangent(nav.S.R, st.s, 10) : f?.heading ?? 0) : 0; else if (nav.view !== 'follow' && !nav.touche) nav.capLibre = 0;
+    natifAiguille();
     window.LWNatif.etat(JSON.stringify({ s: st.s, sur: !!st.onRoute, v: st.v, zm: st.arrived || st.lost ? 0 : GD.zoomOf(st.x, st.dist, st.v), fl: fl ? [r6(fl.a), r6(fl.b), fl.n === 'v' ? 1 : 0] : null, fini: !!st.arrived,
       fin: st.stops?.[0]?.d ?? null, vue: nav.view === 'next' ? 1 : nav.view === 'trip' ? 2 : 0, orient: nav.orient,
       lon: f?.lon, lat: f?.lat }));
@@ -4017,22 +4029,18 @@
     nav.brT = performance.now();
     window.LWNatif.bornes(JSON.stringify(l.map(x => [r6(x.s.lon), r6(x.s.lat), availOf(x.s, 3, 4).a])));
   }
+  // prix des péages de la trace principale, comme les bulles de la carte de la page (placeTollTags)
+  function natifPeages() {
+    const l = drv.tolls ? tollParts(nav.base).filter(x => x.km >= 3) : [];
+    window.LWNatif.peages(JSON.stringify(l.map(x => { const p = maplibregl.LngLat.convert(x.ll); return [r6(p.lng), r6(p.lat), eurUp(x.eur)]; })));
+  }
   // carte native prête (style à venir) : tout lui est renvoyé
   NATIF_THEME = () => { if (nav?.natif || lb.natif) window.LWNatif.style(mode() === 'night', variant); };
-  window.lwNatifPret = () => { if (nav?.natif) { natifMarges(); natifTrafic(); natifVigil(); natifBornes(); natifEtat(); } else if (lb.natif) lbNatif(); };
+  window.lwNatifPret = () => { if (nav?.natif) { natifMarges(); natifTrafic(); natifVigil(); natifBornes(); natifPeages(); natifEtat(); } else if (lb.natif) lbNatif(); };
   if (NATIF) {
-    const box = map.getCanvasContainer(), pts = new Map(); let d0 = 0;
-    const ecart = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-    box.addEventListener('pointerdown', e => { if (!nav?.natif) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); d0 = pts.size === 2 ? ecart() : 0; });
-    box.addEventListener('pointermove', e => {
-      const p = pts.get(e.pointerId); if (!p || !nav?.natif) return;
-      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-      if (nav.view === 'follow' && nav.follow) return;          // suivi (3D, ou 2D avant le seuil de 6 px) : carte calée
-      if (pts.size === 1) window.LWNatif.glisser(-dx, -dy);        // distance défilée, comme Android Auto (onScroll)
-      else if (pts.size === 2) { const d = ecart(), [a, b] = [...pts.values()]; if (d0 > 0) window.LWNatif.echelle((a.x + b.x) / 2, (a.y + b.y) / 2, d / d0); d0 = d; }
-    });
-    const fin = e => { pts.delete(e.pointerId); d0 = 0; };
-    box.addEventListener('pointerup', fin); box.addEventListener('pointercancel', fin);
+    map.getCanvasContainer().addEventListener('pointerdown', () => { if (nav?.natif && !navVerrou()) window.LWNatif.toucher(); });
+    // geste reconnu par la carte native : vue libre, comme sur la carte de la page
+    window.lwGeste = cap => { if (!nav?.natif) return; nav.capLibre = cap; navLibre(); natifAiguille(); };
   }
   // ---------- Conduite sans trajet ----------
   // La position est suivie tant que l'accueil est affiché. À l'arrêt : le point bleu avance, la carte le suit s'il y est centré.
@@ -4177,7 +4185,7 @@
   function stopNav() {
     if (!nav) return;
     try { localStorage.removeItem('ve:navSave'); } catch {}
-    const N = nav; nav = null; navTrans(); navNoms();
+    const N = nav; nav = null; navTrans(); navNoms(); navGestes();
     navFlData = FC([]); map.getSource('nav-fl')?.setData(navFlData);
     if (N.natif) natifFin();
     N.S.stop(); cancelAnimationFrame(N.raf); clearTimeout(N.cadT); clearTimeout(N.freeT); clearTimeout(N.ovT); clearTimeout(N.rpT); N.car.remove(); N.marks?.forEach(m => m.remove());
@@ -4204,10 +4212,10 @@
     nav.cam = null;                                  // marges changées : la caméra sera recalée à l'image suivante
     const H = map.getContainer().clientHeight, bottom = sheetH() + 10;
     // panneau déplié : moins de marge en haut, pour que la voiture reste visible entre le bandeau et le panneau
-    // 3D : voiture basse (on voit loin devant, comme Google Maps et l'écran Android Auto) ; 2D nord en haut : un peu sous le
-    // milieu (la route peut partir dans tous les sens)
+    // 3D : voiture basse (on voit loin devant, comme Google Maps et l'écran Android Auto) ; 2D nord en haut : au
+    // milieu de la carte libre, sous le bandeau
     nav.padT3 = Math.round(Math.max(0, Math.min(H * .56, H - bottom - 110)));
-    nav.padT2 = Math.round(Math.max(0, Math.min(H * .2, H - bottom - 110)));
+    nav.padT2 = Math.round(Math.max(0, Math.min(land() ? 0 : nvBan.offsetTop + nvBan.offsetHeight, H - bottom - 110)));
     nav.padB = bottom; nav.padL = sheetL();          // paysage : la voiture au milieu de la carte libre, à droite du panneau
     map.setPadding(nav.view === 'follow' ? navFollowPad() : { top: 0, bottom: 0, left: 0, right: 0 });
     if (nav.natif) natifMarges();
@@ -4279,15 +4287,6 @@
       if (moving) nav.k = tk > nav.k ? Math.min(1, nav.k + dt * 2) : Math.max(0, nav.k - dt * 2);
       const k = smooth(nav.k), cam = ((D.cam % 360) + 540) % 360 - 180;
       const cm = { center: D.ll, bearing: cam * k, pitch: 52 * k, zoom: nav.zoom - .3 * (1 - k) };     // caméra 3D : dans l'axe de la route sous la voiture
-      // 2D nord en haut : la route part dans n'importe quel sens, la caméra vise un point devant la voiture (quart de la
-      // zone libre, sens de la marche) ; la voiture glisse vers le bord opposé (en haut en roulant vers le sud). Comme
-      // dans la voiture (android/…/carte.js) ; s'efface en douceur au passage en 3D.
-      if (k < 1 && D.ll) {
-        const el = map.getContainer(), W = el.clientWidth - (nav.padL || 0), Hz = el.clientHeight - nav.padT2 - nav.padB;
-        const lat = D.ll[1] * Math.PI / 180, a = (D.loin ?? D.cam) * Math.PI / 180;
-        const m = (1 - k) * .25 * Math.max(0, Math.min(W, Hz)) * 40075016.686 * Math.cos(lat) / (512 * 2 ** cm.zoom);
-        cm.center = [D.ll[0] + m * Math.sin(a) / (111320 * Math.cos(lat)), D.ll[1] + m * Math.cos(a) / 110540];
-      }
       if (moving || nav.padT3 == null) { if (nav.padT3 == null) navPad(); cm.padding = navFollowPad(); }
       if (dt > 0) navDefil(dt, D, cm.zoom, k > .5);
       if (!memeCam(cm, nav.cam)) { nav.cam = cm; map.jumpTo(cm); navRedraw = true; }
@@ -4298,24 +4297,23 @@
     if (dt > 0) navDefil(dt, D, map.getZoom(), false);
     navNext(false);
   }
-  // suivi 2D seulement : geste sur la carte (glisser, pincer, molette) = caméra libre, « Recentrer » ; retour seul au suivi 10 s
-  // après le dernier geste. En suivi 3D, la caméra reste calée sur la voiture.
+  // geste sur la carte (glisser, pincer, tourner, molette) = caméra libre, « Recentrer » ; retour seul au suivi 10 s
+  // après le dernier geste. Suivi 2D et aperçus ; en suivi 3D, la carte est verrouillée sur la voiture (navVerrou).
   const FREE_MS = 10000;
   const armFree = () => { clearTimeout(nav.freeT); nav.freeT = setTimeout(navFollow, FREE_MS); };
-  const navFree = e => {
-    if (!nav || !e.originalEvent) return;
-    if (nav.view !== 'follow') return armOv();                // aperçu : un geste repousse le retour au suivi
-    if (nav.orient === '3d' && nav.follow) return;
+  const navLibre = () => {
+    if (nav.view !== 'follow') { nav.touche = true; return armOv(); }       // aperçu : un geste repousse le retour au suivi
     nav.hold = false; nav.follow = false; $('#nvRecenter').classList.remove('hidden');
     armFree();
   };
+  const navFree = e => { if (nav && !nav.natif && !navVerrou() && e.originalEvent) navLibre(); };
   map.on('dragstart', navFree); map.on('zoomstart', navFree); map.on('wheel', e => navFree({ originalEvent: e.originalEvent || e }));
   // La caméra suit la voiture image par image (jumpTo), ce qui annulait un glisser avant qu'il ne démarre :
   // dès qu'un doigt se pose, elle se met en pause ; au-delà de 6 px ou à deux doigts, carte libre ; simple toucher : reprise.
   {
     const box = map.getCanvasContainer(), pts = new Map();
     box.addEventListener('pointerdown', e => {
-      if (!nav || nav.view !== 'follow' || (nav.orient === '3d' && nav.follow)) return;
+      if (!nav || nav.natif || nav.view !== 'follow' || navVerrou()) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (!nav.follow) return armFree();
       nav.hold = true;
@@ -4336,7 +4334,7 @@
   }
   function navFollow() {
     if (!nav) return;
-    clearTimeout(nav.freeT); clearTimeout(nav.ovT); nav.follow = true; nav.hold = false; nav.view = 'follow';
+    clearTimeout(nav.freeT); clearTimeout(nav.ovT); nav.follow = true; nav.hold = false; nav.touche = false; nav.view = 'follow';
     $('#nvRecenter').classList.add('hidden');
     viewUi(); compassUi(); navPad();
     if (nav.natif) window.LWNatif.recentrer();
@@ -4352,7 +4350,7 @@
   function navOverview(kind, dTo = null) {
     if (!nav) return;
     if (kind === 'next' && !navHasMid()) kind = 'trip';
-    nav.view = kind; nav.follow = false; clearTimeout(nav.freeT);
+    nav.view = kind; nav.follow = false; nav.touche = false; clearTimeout(nav.freeT);
     $('#nvRecenter').classList.add('hidden');
     navPad();
     const R = nav.S.R, st = nav.st, i0 = GD.pointAt(R, nav.S.sFix).i;
@@ -4387,7 +4385,7 @@
     const d3 = nav.orient === '3d', b = $('#nvCompass');
     $('#nvNeedle').setAttribute('transform', `rotate(${(-map.getBearing()).toFixed(1)} 15 15)`);
     $('#nvBadge').textContent = d3 ? '3D' : '2D';
-    b.classList.toggle('d2', !d3);
+    b.classList.toggle('d2', !d3); navGestes();
     if (nav.natif) natifEtat();
     b.setAttribute('aria-label', nav.view !== 'follow' ? 'Reprendre le suivi' : d3 ? 'Suivi 3D, cap en haut (appui : 2D, nord en haut)' : 'Suivi 2D, nord en haut (appui : 3D)');
   }
@@ -4487,13 +4485,13 @@
     for (const x of nav.dets) {
       if (nav.ph[x.stop.sid]) continue;
       const aller = nav.S && detVue(x) === 'aller';
-      f.push(line(aller ? x.det.geo.slice(0, arret(x) + 1) : x.det.geo, 'det'));
+      if (!detSorti(x)) f.push(line(aller ? x.det.geo.slice(0, arret(x) + 1) : x.det.geo, 'det'));
       if (aller) f.push(line(nav.base.R.c.slice(x.det.mi, x.det.mr + 1), 'ctr'));
     }
     // détour en cours : ligne entière envoyée une fois, coupée à chaque image (navTrail)
     // retour vers la trace principale (« Revenir ») en cours : même rendu, prioritaire tant qu'il n'est pas terminé
     const J = nav.join && !nav.joinDone ? nav.join : null;
-    const cur = J ? null : nav.dets.find(x => ['out', 'at', 'back'].includes(nav.ph[x.stop.sid]));
+    const cur = J ? null : nav.dets.find(x => ['out', 'at', 'back'].includes(nav.ph[x.stop.sid]) || detSorti(x));
     const key = J ? 'join:' + J.D.total.toFixed(0) + ':' + J.mb : cur ? cur.stop.sid + ':' + detVue(cur) : '';
     if (key !== (nav.detL?.key || '')) {
       let c = null;
@@ -4584,7 +4582,20 @@
     map.getSource('nav-fl')?.setData(navFlData);
   }
   // guidage : moins de noms sur la carte (hameaux, quartiers, commerces), pour lire ceux des rues
-  function navNoms() { for (const id of ['place_minor', 'poi_major']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', nav ? 'none' : 'visible'); }
+  function navNoms() { for (const id of ['place_minor', 'poi_major']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', nav ? 'none' : 'visible'); navCouches(); }
+  // guidage : trace, détours et flèche sous les noms de rues et les numéros de routes (mais au-dessus des ponts et des bâtiments
+  // 3D), comme la carte native ; hors guidage : à leur place d'origine, juste sous rt-hit
+  const NAV_COUCHES = ['nav-ahead-casing', 'nav-ahead', 'nav-past-casing', 'nav-cur-casing', 'nav-past', 'nav-cur', 'nav-ecart-casing', 'nav-ecart',
+    'rt-det-casing', 'rt-det', 'nav-det-casing', 'nav-det', 'nav-fl-casing', 'nav-fl', 'nav-fl-tete'];
+  function navCouches() {
+    if (!map.getLayer('nav-fl-tete')) return;
+    let avant = map.getLayer('rt-hit') ? 'rt-hit' : null;
+    if (nav) {
+      const fond = map.getStyle().layers.filter(l => !l.source || !/^(rt|nav)/.test(l.id) && map.getSource(l.source)?.type === 'vector');
+      avant = fond[fond.findLastIndex(l => l.type !== 'symbol') + 1]?.id ?? avant;
+    }
+    if (avant) NAV_COUCHES.forEach(id => map.getLayer(id) && map.moveLayer(id, avant));
+  }
   // repères des étapes restantes (même bulle que le trajet planifié)
   function navMarkers() {
     nav.marks?.forEach(m => m.remove());

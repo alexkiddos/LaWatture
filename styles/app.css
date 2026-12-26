@@ -1223,6 +1223,8 @@ body.no-gps.no-lim .nv-speed.vg { display: flex; }
 .nv-vglim { width: 28px; height: 28px; margin: -2px 0 -2px -5px; flex: none; box-sizing: border-box; border-radius: 50%; border: 4px solid #f08c00; background: #fff; color: #1c1c1c;
   display: grid; place-items: center; font-size: 11px; font-weight: 700; font-style: normal; letter-spacing: -.03em; }
 .nv-vgl[hidden], .nv-vglim[hidden] { display: none; }
+/* alerte de vigilance affichée : « Recentrer » passe au-dessus */
+#nvSpeed:has(#nvVigil:not([hidden])) ~ #nvRecenter { margin: 0 0 46px 12px; }
 .nv-trpop { position: fixed; z-index: 30; left: 12px; right: 12px; top: calc(150px + env(safe-area-inset-top)); max-width: 380px;
   background: var(--sheet); color: var(--text); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.35;
   box-shadow: 0 4px 16px rgba(0,0,0,.3); }

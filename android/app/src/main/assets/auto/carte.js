@@ -293,15 +293,8 @@
     const zoom = zoomSuivi + zoomPlus - (d3 ? 0 : .3);
     defilement(dt, D, zoom, d3);
     if (d3) { viser({ center: D.ll, bearing: ((D.cam % 360) + 540) % 360 - 180, pitch: 52, zoom, padding: marges() }); return; }
-    // 2D : le nord reste en haut, la route peut partir dans n'importe quel sens. La voiture n'est donc pas calée en bas
-    // (bon seulement si l'on roule vers le nord) : la caméra vise un point devant elle, au quart de la zone libre, dans le
-    // sens de la marche (cap lissé de la caméra). La voiture glisse ainsi vers le bord opposé : en roulant vers le sud
-    // elle est en haut et l'on voit la route en dessous.
-    const W = largeur() - zc.left - zc.right, Hz = hauteur() - zc.top - zc.bottom;
-    const lat = D.ll[1] * Math.PI / 180, a = D.cam * Math.PI / 180;
-    const m = .25 * Math.min(W, Hz) * 40075016.686 * Math.cos(lat) / (512 * 2 ** zoom);   // pixels → mètres à ce zoom
-    const centre = [D.ll[0] + m * Math.sin(a) / (111320 * Math.cos(lat)), D.ll[1] + m * Math.cos(a) / 110540];
-    viser({ center: centre, bearing: 0, pitch: 0, zoom, padding: { ...zc } });
+    // 2D : nord en haut, voiture au centre de la zone libre ; seule la flèche tourne
+    viser({ center: D.ll, bearing: 0, pitch: 0, zoom, padding: { ...zc } });
   }
   const toucher = () => { vue = 'libre'; libre = performance.now() + 10000; };
   // Hors guidage, la carte suit la voiture. Le GPS d'un téléphone immobile bouge de quelques centimètres à chaque

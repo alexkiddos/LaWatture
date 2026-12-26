@@ -1,7 +1,10 @@
 package fr.lawatture.auto.carte
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -48,6 +51,7 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
     override val arretsApercu = emptyList<Arret>()
     override val bornes = emptyList<Pair<LL, String>>()
     override var semis: List<Pair<LL, String>> = emptyList(); private set
+    override var peages: List<Pair<LL, String>> = emptyList(); private set
     override val hautSuivi get() = haut
     override var detours: List<Detour> = emptyList(); private set
     override var contournes: List<Contourne> = emptyList(); private set
@@ -117,17 +121,39 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
             carte?.vigilChange()
         }
         /** Conduite sans trajet : la carte suit les positions reçues par etat(). */
-        @JavascriptInterface fun libre() = ui { trace0 = null; detours = emptyList(); contournes = emptyList(); fl = null; s = -1.0; vue0 = 0; semis = emptyList(); ouvrirCarte(); carte?.carteChange() }
+        @JavascriptInterface fun libre() = ui { trace0 = null; detours = emptyList(); contournes = emptyList(); fl = null; s = -1.0; vue0 = 0; semis = emptyList(); peages = emptyList(); ouvrirCarte(); carte?.carteChange() }
         /** Bornes le long du trajet : [[lon,lat,disponibilité]…]. */
         @JavascriptInterface fun bornes(j: String) = ui {
             val a = JSONArray(j); semis = List(a.length()) { a.getJSONArray(it).let { p -> LL(p.getDouble(0), p.getDouble(1)) to p.optString(2) } }
             carte?.bornesChange()
         }
-        /** Gestes (px CSS) et boutons de la page. */
-        @JavascriptInterface fun glisser(dx: Double, dy: Double) = ui { carte?.glisser((dx * dens).toFloat(), (dy * dens).toFloat()) }
-        @JavascriptInterface fun echelle(x: Double, y: Double, f: Double) = ui { carte?.echelle((x * dens).toFloat(), (y * dens).toFloat(), f.toFloat()) }
+        /** Prix des péages : [[lon,lat,texte]…]. */
+        @JavascriptInterface fun peages(j: String) = ui {
+            val a = JSONArray(j); peages = List(a.length()) { a.getJSONArray(it).let { p -> LL(p.getDouble(0), p.getDouble(1)) to p.getString(2) } }
+            carte?.peagesChange()
+        }
+        /** Doigt posé sur la carte (et non sur un bouton ou un panneau de la page) : ses mouvements vont à la carte native. */
+        @JavascriptInterface fun toucher() = ui { if (mv != null && !surCarte) { surCarte = true; attente.forEach { mv?.dispatchTouchEvent(it); it.recycle() }; attente.clear() } }
         @JavascriptInterface fun recentrer() = ui { carte?.recentrer() }
         @JavascriptInterface fun fin() = ui { fermerCarte() }
+    }
+
+    /*
+     * Gestes : la WebView couvre la carte et reçoit tout. La page dit si le doigt s'est posé sur la carte (Pont.toucher) ;
+     * les événements gardés en attendant sa réponse, puis les suivants, sont recopiés à la carte, qui les traite elle-même
+     * (élan, pincer, tourner, incliner, double appui).
+     */
+    private var surCarte = false; private val attente = ArrayList<MotionEvent>(); private var geste0 = 0L
+    @SuppressLint("ClickableViewAccessibility")
+    private val doigts = View.OnTouchListener { _, e ->
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { attente.forEach { it.recycle() }; attente.clear(); surCarte = false }
+        if (surCarte) mv?.dispatchTouchEvent(e) else if (attente.size < 60) attente.add(MotionEvent.obtain(e))
+        false
+    }
+    /** La page passe en vue libre ; prévenue à chaque geste, deux fois par seconde au plus. */
+    private fun geste(cap: Double) {
+        val t = SystemClock.uptimeMillis(); if (t - geste0 < 500) return
+        geste0 = t; page.evaluateJavascript("window.lwGeste&&lwGeste($cap)", null)
     }
 
     private fun ouvrirCarte() {
@@ -140,11 +166,13 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
         m.onStart(); if (enAvant) m.onResume()
         page.setBackgroundColor(Color.TRANSPARENT)
         mv = m
-        CarteNative(m, false, boite, this, avecPastilles = false)
+        CarteNative(m, false, boite, this, avecPastilles = false, auGeste = ::geste)
+        page.setOnTouchListener(doigts)
         page.evaluateJavascript("window.lwNatifPret&&lwNatifPret()", null)
     }
     private fun fermerCarte() {
         val m = mv ?: return
+        page.setOnTouchListener(null); attente.forEach { it.recycle() }; attente.clear(); surCarte = false
         carte?.fermer(); mv = null; trace0 = null; s = -1.0
         page.setBackgroundColor(Color.WHITE)
         m.onPause(); m.onStop(); m.onDestroy()
