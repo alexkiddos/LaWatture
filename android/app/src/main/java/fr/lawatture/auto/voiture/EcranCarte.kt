@@ -126,7 +126,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         try { p.show() } catch (e: RuntimeException) { Log.e("LaWatture", "Carte impossible à afficher", e); fermer(); return }
         m.onStart(); m.onResume()
         fenetre = p; vueNative = m
-        carteNative = CarteNative(m, combine, cadre, { when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode } }); zone()
+        carteNative = CarteNative(m, combine, cadre, fr.lawatture.auto.carte.MoteurSource({ when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode } }, combine)); zone()
         if (surface == null) pause(true)
     }
     private fun fermer() {

@@ -41,7 +41,7 @@ class GuidageNatif : ComponentActivity(), Moteur.Ecouteur {
         vue = if (ratio > 0) MapView(this, org.maplibre.android.maps.MapLibreMapOptions.createFromAttributes(this).pixelRatio(ratio)) else MapView(this)
         vue.onCreate(b)
         val nuit = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        carte = CarteNative(vue, false, null, { nuit }, ipsMax = intent.getFloatExtra("ips", 24f).toDouble())
+        carte = CarteNative(vue, false, null, MoteurSource({ nuit }, false), ipsMax = intent.getFloatExtra("ips", 24f).toDouble())
         haut = TextView(this).apply { setTextColor(Color.WHITE); textSize = 22f; typeface = Typeface.DEFAULT_BOLD; setPadding(40, 28, 40, 28); setBackgroundColor(Color.parseColor("#1a3f8a")); text = "Calcul du trajet…" }
         bas = TextView(this).apply { setTextColor(Color.WHITE); textSize = 18f; setPadding(40, 24, 40, 24); setBackgroundColor(Color.parseColor("#202124")); gravity = Gravity.CENTER_VERTICAL }
         val cadre = FrameLayout(this)

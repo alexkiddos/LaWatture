@@ -64,7 +64,7 @@ import kotlin.math.sin
 /**
  * La carte des écrans de la voiture (central et combiné), dessinée par le moteur natif de MapLibre (C++), sans WebView.
  * Reprend assets/auto/carte.js trait pour trait : mêmes styles, couleurs, largeurs, repères et caméra, mais lit l'état
- * directement dans Moteur au lieu de le recevoir en JSON.
+ * d'une SourceCarte : Moteur dans la voiture (MoteurSource), la page web sur le téléphone (SourcePage).
  *
  * - Tracé suivi effacé derrière la voiture (tronçons de 10 km coupés par un dégradé), variantes avec leur durée,
  *   repères d'étapes, bornes (liste et fond de carte), info trafic et zones de vigilance du tracé.
@@ -77,8 +77,8 @@ import kotlin.math.sin
  */
 class CarteNative(
     private val vue: MapView, private val combine: Boolean, private val cadre: FrameLayout?,
-    private val nuitVoiture: () -> Boolean, private val ipsMax: Double = if (combine) 10.0 else 24.0,
-) : Moteur.Ecouteur {
+    private val donnees: SourceCarte, private val ipsMax: Double = if (combine) 10.0 else 24.0,
+) {
     private val ctx: Context = vue.context
     private val dens = ctx.resources.displayMetrics.density
     private var carte: MapLibreMap? = null
@@ -119,12 +119,12 @@ class CarteNative(
             carte = m
             m.uiSettings.apply { setAllGesturesEnabled(false); isCompassEnabled = false; isLogoEnabled = false; isAttributionEnabled = false }
             m.addOnCameraMoveStartedListener { r -> if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) camEnvoyee = null }
-            Moteur.derniere?.let { m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.lat, it.lon), 14.0)) }
-            Moteur.abonner(this)
+            donnees.position?.let { m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.lat, it.lon), 14.0)) }
+            donnees.carte = this; donnees.ouvrir()
             chargerStyle()
         }
     }
-    fun fermer() { actif = false; Moteur.desabonner(this); Choreographer.getInstance().removeFrameCallback(image) }
+    fun fermer() { actif = false; donnees.fermer(); donnees.carte = null; Choreographer.getInstance().removeFrameCallback(image) }
     fun pause(oui: Boolean) {
         if (oui == enPause) return
         enPause = oui
@@ -132,9 +132,9 @@ class CarteNative(
     }
 
     /* ------------------------------ style ------------------------------ */
-    private fun nuit() = combine || nuitVoiture()
+    private fun nuit() = donnees.nuit
     private fun uri(): String {
-        val f = Moteur.fondCarte
+        val f = donnees.fond
         return if (!combine && f == "liberty") "https://tiles.openfreemap.org/styles/liberty" else "asset://styles/${if (nuit()) "night" else "day"}${if (f == "liberty") "" else f}.json"
     }
     private fun chargerStyle() {
@@ -144,12 +144,12 @@ class CarteNative(
         pastilles?.nuit = nuit()
         m.setStyle(Style.Builder().fromUri(u)) { s ->
             style = s; couches(s); actif = true; blocCourant = -1; effaceA = -1.0; voiture = null; camEnvoyee = null
-            envoyerTrace(); toutDessiner(); Moteur.derniere?.let(::position); recadrer(); demander()
+            envoyerTrace(); toutDessiner(); position(); recadrer(); demander()
         }
     }
-    override fun styleChange() { chargerStyle(); Moteur.orient.let { if (it != orient) { orient = it; camEnvoyee = null; demander() } } }
+    fun styleChange() { chargerStyle(); donnees.orient.let { if (it != orient) { orient = it; camEnvoyee = null; demander() } } }
     fun theme() = styleChange()
-    private var orient = Moteur.orient
+    private var orient = donnees.orient
 
     private fun couleurs() = if (nuit()) Triple("#5f9dff", "#1d2c40", "#4d6f9e") else Triple("#1f6fe5", "#ffffff", "#9cc0f0")
     private fun largeur(a: Float, b: Float) = Expression.interpolate(Expression.linear(), Expression.zoom(), stop(5, a), stop(13, b))
@@ -202,35 +202,35 @@ class CarteNative(
     private fun pt(ll: LL) = Point.fromLngLat(ll.lon, ll.lat)
 
     /* ------------------------------ moteur → carte ------------------------------ */
-    private fun toutDessiner() { carteChange(); bornesChange(); traficChange(); vigilChange(); etatChange(); alerteTrafic(Moteur.alerteCourante.first, Moteur.alerteCourante.second); alerteVigil(Moteur.alerteVigilCourante) }
+    private fun toutDessiner() { carteChange(); bornesChange(); traficChange(); vigilChange() }
 
-    override fun carteChange() {
+    fun carteChange() {
         if (style == null) return
-        val g = Moteur.guidage
+        val g = donnees.trace
         if (g != null) {
-            if (g.trace !== trace) nouveauTrace(g.trace, g.s)
-            val v = if (combine) 0 else Moteur.vue
+            if (g !== trace) nouveauTrace(g, max(0.0, donnees.sGps))
+            val v = if (combine) 0 else donnees.vue
             val m = when (v) { 1 -> "etape"; 2 -> "trajet"; else -> "suivi" }
             if (m != mode || v != 0) { mode = m; libreJusque = 0; recadrer() }
         } else {
             if (trace != null) { trace = null; blocs = emptyList(); src("trace")?.setGeoJson(fc(emptyList())); filtres(-1); sFix = -1.0; sAff = -1.0; mode = "suivi"; zoomPlus = 0.0 }
-            reperes(if (Moteur.variantes.isNotEmpty()) Moteur.arretsApercu else emptyList())
-            if (!combine) src("bornes")?.setGeoJson(points(Moteur.bornesAffichees.map { LL(it.lon, it.lat) to it.etat }))
+            reperes(if (donnees.variantes.isNotEmpty()) donnees.arretsApercu else emptyList())
+            if (!combine) src("bornes")?.setGeoJson(points(donnees.bornes))
             variantes()
             if (mode != "libre") { mode = "suivi"; recadrer() }
         }
         traficChange(); vigilChange(); demander()
     }
     private fun variantes() {
-        val l = if (trace == null) Moteur.variantes else emptyList()
-        src("variantes")?.setGeoJson(fc(l.mapIndexed { i, v -> Feature.fromGeometry(LineString.fromLngLats(v.chemin.coords.map(::pt))).apply { addNumberProperty("choisi", if (i == Moteur.choisie) 1 else 0) } }
+        val l = if (trace == null) donnees.variantes else emptyList(); val ch = donnees.choisie
+        src("variantes")?.setGeoJson(fc(l.mapIndexed { i, v -> Feature.fromGeometry(LineString.fromLngLats(v.c.map(::pt))).apply { addNumberProperty("choisi", if (i == ch) 1 else 0) } }
             .sortedBy { it.getNumberProperty("choisi").toInt() }))
         // durée de chaque variante en bulle sur son tracé (choisie au milieu, les autres plus loin pour ne pas se chevaucher)
         val s = style ?: return
         val f = ArrayList<Feature>()
         if (!combine) l.forEachIndexed { i, v ->
-            val c = v.chemin.coords; val min = Phrases.rond(v.chemin.temps / 60000); if (c.size < 2 || min <= 0) return@forEachIndexed
-            val choisi = i == Moteur.choisie
+            val c = v.c; val min = v.min; if (c.size < 2 || min <= 0) return@forEachIndexed
+            val choisi = i == ch
             val p = aLaFraction(c, if (choisi) .5 else .62 + .08 * (i % 3))
             val txt = if (min >= 60) "${min / 60} h ${(min % 60).toString().padStart(2, '0')}" else "$min min"
             val id = "duree-$i-${if (choisi) 1 else 0}-$txt"
@@ -243,64 +243,42 @@ class CarteNative(
         src("reperes")?.setGeoJson(fc(l.map { a -> Feature.fromGeometry(Point.fromLngLat(a.lon, a.lat)).apply { addStringProperty("img", if (a.final) "rep-fin" else if (a.recharge) "rep-recharge" else "rep-etape") } }))
     }
     private fun points(l: List<Pair<LL, String>>) = fc(if (combine) emptyList() else l.map { (ll, e) -> Feature.fromGeometry(pt(ll)).apply { addStringProperty("e", e) } })
-    override fun bornesChange() { if (!combine && style != null) src("semis")?.setGeoJson(points(Moteur.bornesFond.map { LL(it.lon, it.lat) to it.etat })) }
+    fun bornesChange() { if (!combine && style != null) src("semis")?.setGeoJson(points(donnees.semis)) }
 
     /** Info trafic : seulement les événements du tracé suivi ou de la variante choisie, une icône par événement. */
-    override fun traficChange() {
+    fun traficChange() {
         if (combine || style == null) return
-        val route = Moteur.guidage != null || Moteur.variantes.isNotEmpty()
-        val l = if (route && Moteur.trafic.isNotEmpty()) Moteur.traficSurTrajet() else emptyList()
-        src("trafic")?.setGeoJson(fc(l.map { x -> val e = x.ev; val p = e.json.optJSONObject("properties")
-            val k = iconeTrafic(e.k, p?.optString("ty").orEmpty())
-            Feature.fromGeometry(pt(if (e.ligne && e.pts.size > 1) aLaFraction(e.pts, .5) else e.pts.first())).apply {
-                addStringProperty("img", "tri-$k"); addNumberProperty("rk", (RANG[e.k] ?: 0) + if (e.lv) 10 else 0) } }))
+        src("trafic")?.setGeoJson(fc(donnees.trafic().map { x -> Feature.fromGeometry(pt(x.ll)).apply { addStringProperty("img", "tri-${x.cle}"); addNumberProperty("rk", x.rang) } }))
     }
     /** Zones de vigilance : pictogramme au début de chaque zone du tracé suivi, sinon de la variante choisie. */
-    override fun vigilChange() {
+    fun vigilChange() {
         if (combine || style == null) return
-        val f = ArrayList<Feature>()
-        val g = Moteur.guidage
-        if (g != null) for (z in Moteur.vigilSurTrajet()) f += vigilF(g.trace.pointA(z.d).ll, z.v)
-        else Moteur.variantes.getOrNull(Moteur.choisie)?.let { v ->
-            val c = v.chemin.coords; val cum = DoubleArray(c.size); for (i in 1 until c.size) cum[i] = cum[i - 1] + Geo.dist(c[i - 1], c[i])
-            for (z in Vigilance.leLong(c, cum, Moteur.zonesVigil)) f += vigilF(aLaDistance(c, cum, z.d), z.v)
-        }
-        src("vigil")?.setGeoJson(fc(f))
+        src("vigil")?.setGeoJson(fc(donnees.vigil().map { (ll, v) -> vigilF(ll, v) }))
     }
     private fun vigilF(ll: LL, v: Int?) = Feature.fromGeometry(pt(ll)).apply { addStringProperty("img", "vigil-${if (v != null && v in LIMITES) v else 0}") }
 
-    override fun etatChange() {
-        val e = Moteur.etat; val p = pastilles ?: return
-        p.vitesse = if (Moteur.guidage != null && e != null) Phrases.rond(e.vitesse * 3.6) else -1
-        p.limite = e?.limite ?: 0
+    /* ----- pastilles de l'écran central, poussées par la source ----- */
+    fun pastilleVitesse(kmh: Int, limite: Int) { val p = pastilles ?: return; p.vitesse = kmh; p.limite = limite; p.invalidate() }
+    fun pastilleTrafic(icone: String?, texte: String?) {
+        val p = pastilles ?: return
+        p.alerte = texte; p.alerteIcone = icone?.let { k -> runCatching { ctx.assets.open("assets/trafic/$k.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() }
         p.invalidate()
     }
-    override fun alerteTrafic(x: SurTrajet?, texte: String?) {
+    fun pastilleVigil(texte: String?, dans: Boolean, limite: Int, reste: Float) {
         val p = pastilles ?: return
-        p.alerte = texte; p.alerteIcone = x?.ev?.let { e -> iconeTrafic(e.k, e.json.optJSONObject("properties")?.optString("ty").orEmpty()) }?.let { k ->
-            runCatching { ctx.assets.open("assets/trafic/$k.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() }
-        p.invalidate()
-    }
-    override fun alerteVigil(texte: String?) {
-        val p = pastilles ?: return
-        val on = !texte.isNullOrEmpty(); val dans = on && texte!!.contains("encore")
-        val g = Moteur.guidage; val s = g?.s ?: 0.0
-        val z = if (on && g != null) Moteur.vigilSurTrajet().firstOrNull { it.d + it.len > s - 50 && it.d - s < 3100 } else null
-        p.vigil = if (!on) null else Regex("(encore|dans) (.+)$").find(texte!!)?.let { if (it.groupValues[1] == "encore") "encore " + it.groupValues[2] else "vigilance dans " + it.groupValues[2] } ?: "Zone de vigilance"
-        p.vigilDans = dans; p.vigilLimite = z?.v ?: 0
-        p.vigilReste = if (dans && z != null) ((z.d + z.len - s) / z.len).coerceIn(0.0, 1.0).toFloat() else 1f
-        p.invalidate()
+        p.vigil = texte; p.vigilDans = dans; p.vigilLimite = limite; p.vigilReste = reste; p.invalidate()
     }
 
-    override fun position(f: Position) {
-        val g = Moteur.guidage; val e = Moteur.etat
-        if (g != null && e != null && trace != null && g.surTrace) {
-            if (sAff >= 0 && e.s < sAff - 60) sAff = -1.0            // recalcul ou retour en arrière : on repart de la position
-            sFix = e.s; vFix = e.vitesse; tFix = SystemClock.uptimeMillis()
-        } else { sFix = -1.0; vFix = f.vitesse ?: 0.0; tFix = SystemClock.uptimeMillis() }
+    /** Nouvelle position (GPS) : abscisse sur le tracé en guidage, sinon position libre. */
+    fun position() {
+        val f = donnees.position; val s = donnees.sGps
+        if (trace != null && s >= 0) {
+            if (sAff >= 0 && s < sAff - 60) sAff = -1.0            // recalcul ou retour en arrière : on repart de la position
+            sFix = s
+        } else sFix = -1.0
+        vFix = donnees.vGps; tFix = SystemClock.uptimeMillis()
         repos = f
-        if (g == null && mode == "suivi" && Moteur.variantes.isEmpty() && Moteur.bornesAffichees.isEmpty()) suivreRepos(f)
-        if (g != null && e != null && pastilles != null && Moteur.alerteVigilCourante != null) alerteVigil(Moteur.alerteVigilCourante)
+        if (f != null && trace == null && mode == "suivi" && donnees.variantes.isEmpty() && donnees.bornes.isEmpty()) suivreRepos(f)
         demander()
     }
 
@@ -371,19 +349,20 @@ class CarteNative(
         val m = carte ?: return; if (style == null) return
         val r = trace
         if (r != null) {
-            val s0 = max(0.0, if (sFix >= 0) sFix else Moteur.guidage?.s ?: 0.0)
+            val s0 = max(0.0, if (sFix >= 0) sFix else sAff)
             when (mode) {
                 "trajet" -> cadrer(r.c.subList(r.segment(s0), r.n))
-                "etape" -> { val fin = Moteur.guidage?.arretsRestants?.firstOrNull()?.d ?: r.total; cadrer(r.c.subList(r.segment(s0), min(r.n, r.segment(fin) + 2))) }
+                "etape" -> { val fin = donnees.finEtape ?: r.total; cadrer(r.c.subList(r.segment(s0), min(r.n, r.segment(fin) + 2))) }
                 else -> { camEnvoyee = null; demander() }
             }
             return
         }
         if (mode == "libre") return
-        if (Moteur.variantes.isNotEmpty()) return cadrer(Moteur.variantes.flatMap { it.chemin.coords })
-        val bo = Moteur.bornesAffichees
-        if (bo.isNotEmpty()) return cadrer(bo.map { LL(it.lon, it.lat) } + listOfNotNull(Moteur.derniere?.let { LL(it.lon, it.lat) }))
-        Moteur.derniere?.let { f ->
+        val va = donnees.variantes
+        if (va.isNotEmpty()) return cadrer(va.flatMap { it.c })
+        val bo = donnees.bornes
+        if (bo.isNotEmpty()) return cadrer(bo.map { it.first } + listOfNotNull(donnees.position?.let { LL(it.lon, it.lat) }))
+        donnees.position?.let { f ->
             m.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(f.lat, f.lon)).zoom(14 + zoomPlus).bearing(0.0).tilt(0.0).padding(padZone()).build()), 500)
             animer(500)
         }
@@ -404,7 +383,7 @@ class CarteNative(
     fun zoom(d: Int) {
         val m = carte ?: return
         if (trace != null && mode == "suivi") { zoomPlus = (zoomPlus + d).coerceIn(-3.0, 3.0); camEnvoyee = null; demander(); return }
-        if (trace == null && mode == "suivi" && Moteur.variantes.isEmpty() && Moteur.bornesAffichees.isEmpty()) { zoomPlus = (zoomPlus + d).coerceIn(-6.0, 4.0); recadrer(); return }
+        if (trace == null && mode == "suivi" && donnees.variantes.isEmpty() && donnees.bornes.isEmpty()) { zoomPlus = (zoomPlus + d).coerceIn(-6.0, 4.0); recadrer(); return }
         toucher(); m.animateCamera(CameraUpdateFactory.zoomBy(d.toDouble()), 250); animer(250)
     }
     fun glisser(dx: Float, dy: Float) { val m = carte ?: return; toucher(); m.scrollBy(-dx, -dy, 0); demander() }
@@ -413,7 +392,7 @@ class CarteNative(
         m.moveCamera(if (x >= 0 && y >= 0) CameraUpdateFactory.zoomBy(log2(max(.2, f.toDouble())), android.graphics.Point(x.toInt(), y.toInt())) else CameraUpdateFactory.zoomBy(log2(max(.2, f.toDouble()))))
         demander()
     }
-    fun recentrer() { orient = Moteur.orient; mode = if (trace != null) when (Moteur.vue) { 1 -> "etape"; 2 -> "trajet"; else -> "suivi" } else "suivi"; libreJusque = 0; zoomPlus = 0.0; camEnvoyee = null; recadrer() }
+    fun recentrer() { orient = donnees.orient; mode = if (trace != null) when (if (combine) 0 else donnees.vue) { 1 -> "etape"; 2 -> "trajet"; else -> "suivi" } else "suivi"; libreJusque = 0; zoomPlus = 0.0; camEnvoyee = null; recadrer() }
 
     /* ------------------------------ boucle d'images ------------------------------ */
     private val image = Choreographer.FrameCallback { t -> etape(t / 1_000_000) }
@@ -438,7 +417,7 @@ class CarteNative(
             ici = p.ll; capCible = if (q.ll != p.ll) Geo.cap(p.ll, q.ll) else p.cap; v = vFix
             effacer(sAff)
         } else {
-            val f = repos ?: Moteur.derniere ?: run { plafond(if (maint < animeJusque) 60 else 30); if (maint < animeJusque) demander(); return }
+            val f = repos ?: donnees.position ?: run { plafond(if (maint < animeJusque) 60 else 30); if (maint < animeJusque) demander(); return }
             ici = LL(f.lon, f.lat); capCible = f.cap ?: (if (capCam.isNaN()) 0.0 else capCam); v = f.vitesse ?: 0.0
         }
         capCam = if (capCam.isNaN()) capCible else capCam + Geo.tourne(capCam, capCible) * min(1.0, dt * 2)
@@ -449,9 +428,8 @@ class CarteNative(
 
         var zoom = m.cameraPosition.zoom
         if (r != null && mode == "suivi" && dt > 0) {
-            val x = Moteur.etat
             var z = if (v > 25) 15.2 else if (v > 16.5) 15.8 else if (v > 8) 16.5 else 16.8
-            if (x != null && x.distance < 220 && !x.arrive) z = max(z, 16.8)
+            if (donnees.distanceManoeuvre < 220 && !donnees.arrive) z = max(z, 16.8)
             if (combine) z -= .2
             zoomSuivi += (z - zoomSuivi) * min(1.0, dt * .8)
             val d3 = orient != "2d"
