@@ -77,7 +77,7 @@ import kotlin.math.sin
  */
 class CarteNative(
     private val vue: MapView, private val combine: Boolean, private val cadre: FrameLayout?,
-    private val donnees: SourceCarte, private val ipsMax: Double = if (combine) 10.0 else 24.0,
+    private val donnees: SourceCarte, private val ipsMax: Double = if (combine) 10.0 else 24.0, avecPastilles: Boolean = !combine,
 ) {
     private val ctx: Context = vue.context
     private val dens = ctx.resources.displayMetrics.density
@@ -111,16 +111,16 @@ class CarteNative(
     /** Images demandées depuis l'ouverture (mesures). */
     var images = 0L; private set
 
-    private val pastilles = if (combine || cadre == null) null else Pastilles(ctx).also { cadre.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+    private val pastilles = if (!avecPastilles || cadre == null) null else Pastilles(ctx).also { cadre.addView(it, FrameLayout.LayoutParams(-1, -1)) }
     init {
         cadre?.addView(TextView(ctx).apply { text = "© OpenStreetMap · OpenFreeMap"; textSize = 9f; alpha = .5f; setPadding(0, 0, (4 * dens).toInt(), (2 * dens).toInt()); tag = "source" },
             FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM))
+        donnees.carte = this; donnees.ouvrir()
         vue.getMapAsync { m ->
             carte = m
             m.uiSettings.apply { setAllGesturesEnabled(false); isCompassEnabled = false; isLogoEnabled = false; isAttributionEnabled = false }
             m.addOnCameraMoveStartedListener { r -> if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) camEnvoyee = null }
             donnees.position?.let { m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.lat, it.lon), 14.0)) }
-            donnees.carte = this; donnees.ouvrir()
             chargerStyle()
         }
     }
@@ -324,7 +324,7 @@ class CarteNative(
     /* ------------------------------ caméra ------------------------------ */
     private fun libreH(): Double = max(60.0, vue.height - marges[1] - marges[3].toDouble())
     private fun padSuivi(): DoubleArray { val h = vue.height.toDouble()
-        return doubleArrayOf(marges[0].toDouble(), min(h - marges[3] - 50 * dens, marges[1] + libreH() * (if (combine) .56 else .66)), marges[2].toDouble(), marges[3].toDouble()) }
+        return doubleArrayOf(marges[0].toDouble(), min(h - marges[3] - 50 * dens, marges[1] + libreH() * (donnees.hautSuivi ?: if (combine) .56 else .66)), marges[2].toDouble(), marges[3].toDouble()) }
     private fun padZone() = doubleArrayOf(marges[0].toDouble(), marges[1].toDouble(), marges[2].toDouble(), marges[3].toDouble())
 
     private fun animer(ms: Long) { animeJusque = SystemClock.uptimeMillis() + ms + 100; plafond(60); demander() }

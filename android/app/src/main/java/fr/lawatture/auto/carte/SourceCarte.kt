@@ -43,6 +43,8 @@ abstract class SourceCarte {
     abstract val semis: List<Pair<LL, String>>
     abstract fun trafic(): List<PointTrafic>
     abstract fun vigil(): List<Pair<LL, Int?>>
+    /** Place de la voiture en suivi 3D, en fraction de la hauteur libre (null : réglage de la voiture). */
+    open val hautSuivi: Double? = null
     open fun ouvrir() {}
     open fun fermer() {}
 }

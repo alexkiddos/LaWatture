@@ -74,6 +74,11 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 svg.i.sm { width: 18px; height: 18px; }
 
 #map { position: fixed; inset: 0; }
+/* appli Android en guidage : carte native sous la page (voir natifDebut dans app.js) */
+html.natif, body.natif, body.natif #map { background: transparent !important; }
+body.natif #map canvas { opacity: 0; }
+body.natif #map, body.natif #map .maplibregl-canvas-container { touch-action: none; }
+body.natif #map .maplibregl-marker, body.natif #map .maplibregl-popup { visibility: hidden !important; }
 
 /* ---------- Boutons flottants sur la carte : rectangles arrondis ---------- */
 .map-bar { position: fixed; top: calc(16px + env(safe-area-inset-top)); display: flex; gap: 10px; z-index: 5; }
