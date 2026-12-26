@@ -57,8 +57,8 @@ abstract class EcranBase(car: CarContext, protected val carte: EcranCarte) : Scr
     }
     /** Boutons posés sur la carte : icônes seules. PAN donne le déplacement aux voitures sans écran tactile. */
     protected fun boutonsCarte(): ActionStrip = ActionStrip.Builder().addAction(Action.PAN)
-        .addAction(bouton(R.drawable.ic_plus) { carte.js("LW.zoom(1)") }).addAction(bouton(R.drawable.ic_moins) { carte.js("LW.zoom(-1)") })
-        .addAction(bouton(R.drawable.ic_centrer) { carte.js("LW.recentrer()") }).build()
+        .addAction(bouton(R.drawable.ic_plus) { carte.zoom(1) }).addAction(bouton(R.drawable.ic_moins) { carte.zoom(-1) })
+        .addAction(bouton(R.drawable.ic_centrer) { carte.recentrer() }).build()
 
     /** Heure dans [s] secondes. */
     protected fun heure(s: Double): String = LocalTime.now().plusSeconds(s.toLong()).format(HEURE)
@@ -264,9 +264,9 @@ class GuidageEcran(car: CarContext, carte: EcranCarte) : EcranBase(car, carte) {
             .addAction(bouton(if (Moteur.vue == 2) R.drawable.ic_fleche else R.drawable.ic_trajet) { Moteur.basculerApercu()
                 message(when (Moteur.vue) { 1 -> "Aperçu jusqu'à ${Moteur.etat?.prochain?.nom?.ifBlank { null } ?: "la prochaine étape"}"; 2 -> "Aperçu du trajet complet"; else -> "Suivi" }) })
             .addAction(bouton(if (Moteur.orient == "2d") R.drawable.ic_boussole_2d else R.drawable.ic_boussole) {
-                Moteur.orient = if (Moteur.orient == "2d") "3d" else "2d"; carte.js("LW.recentrer()")
+                Moteur.orient = if (Moteur.orient == "2d") "3d" else "2d"; carte.recentrer()
                 message(if (Moteur.orient == "2d") "Suivi 2D : nord en haut" else "Suivi 3D : cap en haut"); invalidate() }).build())
-            .setPanModeListener { deplacement = it; if (!it) carte.js("LW.recentrer()"); invalidate() }
+            .setPanModeListener { deplacement = it; if (!it) carte.recentrer(); invalidate() }
         infos(e)?.let { b.setNavigationInfo(it) }
         if (e != null && !e.arrive) b.setDestinationTravelEstimate(Modeles.arrivee(e, carContext.carAppApiLevel, carContext))
         return b.build()

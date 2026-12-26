@@ -25,6 +25,9 @@ import fr.lawatture.auto.coeur.Trace
 import fr.lawatture.auto.carte.CarteNative
 import org.maplibre.android.MapLibre
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.MapLibreMapOptions
+import android.widget.FrameLayout
+import kotlin.math.max
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -73,9 +76,12 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
         js("LW.pause($oui)"); if (oui) page?.onPause() else page?.onResume()
     }
     override fun onVisibleAreaChanged(r: Rect) { visible = Rect(r); zone() }
-    override fun onScroll(dx: Float, dy: Float) { if (!combine) js("LW.glisser($dx,$dy)") }
+    override fun onScroll(dx: Float, dy: Float) { if (combine) return; carteNative?.glisser(dx, dy) ?: js("LW.glisser($dx,$dy)") }
     override fun onFling(vx: Float, vy: Float) {}
-    override fun onScale(x: Float, y: Float, f: Float) { if (!combine) js("LW.echelle($x,$y,$f)") }
+    override fun onScale(x: Float, y: Float, f: Float) { if (combine) return; carteNative?.echelle(x, y, f) ?: js("LW.echelle($x,$y,$f)") }
+    /** Boutons de la carte (écran central). */
+    fun zoom(d: Int) { carteNative?.zoom(d) ?: js("LW.zoom($d)") }
+    fun recentrer() { carteNative?.recentrer() ?: js("LW.recentrer()") }
 
     private fun ouvrir() {
         val c = surface ?: return; val s = c.surface ?: return
@@ -107,12 +113,21 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     }
     private fun ouvrirNatif(v: VirtualDisplay) {
         MapLibre.getInstance(car)
-        val p = Presentation(car, v.display); val m = MapView(p.context); m.onCreate(null)
+        val p = Presentation(car, v.display)
+        // Beaucoup d'écrans de voiture (et le DHU) annoncent 160 dpi : la carte serait dessinée à l'échelle 1, vue lointaine
+        // et noms minuscules. Échelle d'au moins 1,3, comme carte.js (ECHELLE).
+        val d = p.context.resources.displayMetrics.density
+        val m = MapView(p.context, MapLibreMapOptions.createFromAttributes(p.context).pixelRatio(max(d, 1.3f)).textureMode(false))
+        m.onCreate(null)
         val nuit = combine || when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
-        p.setContentView(m)
+        m.setBackgroundColor(if (nuit) Color.rgb(41, 104, 104) else Color.rgb(215, 231, 196))
+        val cadre = FrameLayout(p.context); cadre.addView(m, FrameLayout.LayoutParams(-1, -1))
+        p.setContentView(cadre)
         try { p.show() } catch (e: RuntimeException) { Log.e("LaWatture", "Carte impossible à afficher", e); fermer(); return }
         m.onStart(); m.onResume()
-        fenetre = p; vueNative = m; carteNative = CarteNative(m, nuit, combine); zone()
+        fenetre = p; vueNative = m
+        carteNative = CarteNative(m, combine, cadre, { when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode } }); zone()
+        if (surface == null) pause(true)
     }
     private fun fermer() {
         carteNative?.fermer(); carteNative = null
@@ -127,6 +142,7 @@ class EcranCarte(private val car: CarContext, private val combine: Boolean, vie:
     fun js(code: String) { if (pret) page?.evaluateJavascript("$code;", null) }
     private fun toutEnvoyer() { theme(); zone(); carteChange(); bornesChange(); traficChange(); Moteur.alerteCourante.let { (x, t) -> alerteTrafic(x, t) }; vigilChange(); alerteVigil(Moteur.alerteVigilCourante); Moteur.derniere?.let(::position) }
     fun theme() {
+        carteNative?.let { it.theme(); return }
         val nuit = when (Moteur.theme) { "night" -> true; "day" -> false; else -> car.isDarkMode }
         js("LW.theme($nuit,${JSONObject.quote(Moteur.fondCarte)})"); js("LW.orient('${Moteur.orient}')")
     }
