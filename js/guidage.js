@@ -135,11 +135,16 @@
     const nx = R.ins[x.k + 1], fin = Math.min(R.total, x.out + (Math.abs(x.sign) === 7 ? 90 : 38), nx && nx.sign !== 5 && nx.sign !== 4 && nx.d - x.out > 20 ? nx.d - 4 : Infinity);
     return fin - x.d < 8 ? null : [Math.max(0, x.d - 28), fin];
   }
-  // Zoom à l'approche d'une manœuvre (0 : zoom selon la vitesse) : plus près au rond-point et en ville
-  function zoomOf(x, dist, v) {
+  // valeur lue sur une ligne brisée [[x, y], …], constante aux deux bouts
+  const brisee = (L, x) => { if (x <= L[0][0]) return L[0][1]; for (let i = 1; i < L.length; i++) { const [a, p] = L[i - 1], [b, q] = L[i]; if (x <= b) return p + (q - p) * (x - a) / (b - a); } return L.at(-1)[1]; };
+  // Zoom du suivi selon la vitesse (m/s) : continu, pour ne pas aller et venir autour d'un palier (90 km/h par exemple)
+  const zoomVitesse = v => brisee([[7, 16.8], [14, 16.4], [19, 15.8], [28, 15.2]], v);
+  // Zoom à l'approche d'une manœuvre (0 : zoom selon la vitesse) : environ 12 s avant, entre 150 et 400 m ; plus près au rond-point
+  // et en ville. « deja » : approche déjà commencée, elle continue même si on ralentit
+  function zoomOf(x, dist, v, deja = false) {
     if (!x || x.kind === 'straight' && x.sign !== 5) return 0;
-    if (dist > 250) return 0;
-    return x.sign === 6 || v < 9 ? 17.4 : 16.9;
+    if (dist > (deja ? 450 : Math.min(400, Math.max(150, v * 12)))) return 0;
+    return x.sign === 6 ? 17.4 : brisee([[8, 17.4], [14, 16.9]], v);
   }
 
   // segment contenant la distance s (recherche dichotomique)
@@ -388,6 +393,12 @@
     }
   }
 
+  // Position prolongée dans son sens depuis la dernière reçue (1,5 s au plus) : conduite sans trajet et hors du tracé
+  function devant(f, v, cap, dt) {
+    const k = cap * RAD, m = v * clamp(dt, 0, 1.5);
+    return [f.lon + m * Math.sin(k) / (111195 * Math.cos(f.lat * RAD)), f.lat + m * Math.cos(k) / 111195];
+  }
+
   /* -------------------------------- Session -------------------------------- */
   // Une navigation en cours. opts : { path, stops, routeOpts, sim (facteur ou 0) }
   // onState(st) à chaque position ; onEvent(type, data) : 'maneuver', 'say', 'reroute', 'rerouted',
@@ -397,6 +408,7 @@
       this.o = opts; this.path = opts.path; this.R = prepare(opts.path, opts.stops);
       this.s = 0; this.sFix = 0; this.tFix = 0; this.v = 0; this.off = 0; this.onRoute = true;
       this.mi = -1; this.offN = 0; this.wrongN = 0; this.rerouting = false; this.lastReroute = 0;
+      this.colle = true; this.cap = null;
       this.reached = 0; this.arrived = false; this.lastFix = null; this.gpsWeak = false;
       this.disp = { s: 0, brg: this.R.brg[0], ll: this.R.c[0] };
       this.onState = opts.onState || (() => {}); this.onEvent = opts.onEvent || (() => {});
@@ -449,6 +461,8 @@
       let m = project(R, p, this.sFix - 60, borne ?? loin, hdg);
       if (borne != null && (m.off > 30 || hdg != null && angDiff(hdg, R.brg[m.i]) > 100)) m = project(R, p, this.sFix - 60, loin, hdg);
       if (m.off > 60) { const g = project(R, p); if (g.off < m.off - 20) m = g; }
+      // cap de la route réellement suivie (hors du tracé : flèche et caméra) ; à l'arrêt, le dernier connu
+      if (f.heading != null && !isNaN(f.heading) && v > 1.5) this.cap = f.heading; else if (hdg != null) this.cap = hdg;
       this.off = m.off;
       const thr = Math.max(30, Math.min(f.acc || 10, 50) * 1.5);
       const wrong = this.v > 4 && f.heading != null && !isNaN(f.heading) && angDiff(f.heading, R.brg[m.i]) > 120;
@@ -462,8 +476,10 @@
         if (this.okN < 3) this.offN = Math.max(3, this.offN);
       } else this.okN = 0;
       this.onRoute = this.offN < 2;
+      // flèche et caméra collées au tracé ; sinon (hors du tracé, ou à contresens dessus) elles suivent la position et le cap du GPS
+      this.colle = this.onRoute && this.wrongN < 2 && !this.lost;
       const now = performance.now(), dtf = this.tFix ? (now - this.tFix) / 1000 : 0;
-      // hors tracé : la flèche glisse de sa position affichée vers la nouvelle position pendant l'intervalle entre deux positions
+      // intervalle habituel entre deux positions (borne la prédiction)
       if (dtf > .2) this.period = clamp(this.period ? this.period * .7 + Math.min(dtf, 2.5) * .3 : Math.min(dtf, 2.5), .25, 2.5);
       if (this.onRoute) {
         const s1 = saut || trou ? m.s : Math.max(this.sFix - 30, m.s);
@@ -472,10 +488,10 @@
         this.vTrack = this.vTrack == null || saut ? vt : this.vTrack * .4 + vt * .6;
         this.vLast = vt;          // dernière vitesse mesurée : borne la prédiction quand on ralentit
         // retour sur le tracé ou grand saut : raccord en douceur depuis la position affichée (0,4 s)
-        if (!this.wasOn || Math.abs(s1 - this.disp.s) > 300) { this.blend = { ll: this.disp.ll.slice(), t0: now }; this.disp.s = s1; }
+        if (this.colle && (!this.wasColle || Math.abs(s1 - this.disp.s) > 300)) { this.blend = { ll: this.disp.ll.slice(), t0: now }; this.disp.s = s1; }
         this.sFix = s1;
-      } else this.llFrom = this.disp.ll.slice();
-      this.wasOn = this.onRoute; this.tFix = now;
+      }
+      this.wasOn = this.onRoute; this.wasColle = this.colle; this.tFix = now;
       // revenu sur le tracé, dans le bon sens, pendant un recalcul dû à un écart : on l'abandonne
       // (pas pour un demi-tour ni pour un ajout / retrait d'étape)
       if (this.rerouting && this.rrWhy === 'off' && this.onRoute && !wrong && m.off < thr / 2) {
@@ -527,7 +543,7 @@
       const lim = R.speed.find(q => s >= q.d0 && s < q.d1);
       this.onState({
         s, x, dist: x ? Math.max(0, (s < x.d ? x.d : x.out) - s) : 0, ring: !!x && s >= x.d && x.out > x.d, after: x && R.ins[x.k + 1] && R.ins[x.k + 1].d - x.out < 150 && x.sign !== 4 ? R.ins[x.k + 1] : null,
-        v: this.v, limit: lim ? lim.v : 0, sim: this.sim ? this.sim.cur : 0, onRoute: this.onRoute, rerouting: this.rerouting, lost: this.lost, off: this.off, gpsWeak: this.gpsWeak, arrived: this.arrived,
+        v: this.v, limit: lim ? lim.v : 0, sim: this.sim ? this.sim.cur : 0, onRoute: this.onRoute, colle: this.colle, rerouting: this.rerouting, lost: this.lost, off: this.off, gpsWeak: this.gpsWeak, arrived: this.arrived,
         next, nextT: Math.max(0, next.t - P.t), nextD: Math.max(0, next.d - s),
         destT: Math.max(0, dest.t - P.t), destD: Math.max(0, dest.d - s),
         stops: R.stops.slice(this.reached).map(q => ({ ...q, inT: Math.max(0, q.t - P.t), inD: Math.max(0, q.d - s) })),
@@ -537,14 +553,14 @@
     //  - sur le tracé : la flèche avance à la vitesse mesurée le long du tracé et se corrige en douceur (0,4 s)
     //    vers la position prédite depuis la dernière position reçue. Aucun retard ; jamais de recul visible
     //    (en avance, elle attend). Sans nouvelle position, la prédiction s'arrête après 2 s.
-    //  - hors du tracé : glissement de la position affichée vers la dernière position reçue.
+    //  - hors du tracé : comme en conduite sans trajet, position du GPS prolongée dans son sens, cap du GPS.
     //  - cap de la flèche et de la caméra 3D (D.brg = D.cam) : tangente au tracé. La flèche est fixe à l'écran et toujours
     //    dans l'axe de la route ; c'est la carte qui tourne dessous.
     display(dt) {
       const R = this.R, D = this.disp, f = this.lastFix, now = performance.now();
       const ease = tau => 1 - Math.exp(-dt / tau);
       if (D.cam == null) D.cam = D.brg;
-      if (this.onRoute || !f) {
+      if (this.colle || !f) {
         // vitesse moyennée, mais jamais beaucoup plus que la dernière mesurée (freinage : pas d'avance à rattraper)
         const vt = this.arrived ? 0 : Math.max(0, Math.min(this.vTrack ?? this.v, (this.vLast ?? this.v) * 1.3 + 2)), since = this.tFix ? (now - this.tFix) / 1000 : 0;
         // prédiction limitée à un peu plus que l'intervalle habituel entre deux positions (2 s au plus)
@@ -565,9 +581,9 @@
         // un lissage court (raccords, nouveau tracé), compensé par la même avance
         D.brg = D.cam = angLerp(D.brg, tangent(R, D.s + vt * .1, clamp(v * .5, 6, 14)), ease(.1));
       } else {
-        const a = this.llFrom || D.ll, k = Math.min(1, this.tFix ? (now - this.tFix) / 1000 / (this.period || 1) : 1);
-        D.ll = [a[0] + (f.lon - a[0]) * k, a[1] + (f.lat - a[1]) * k];
-        if (f.heading != null && !isNaN(f.heading) && this.v > 2) D.brg = angLerp(D.brg, f.heading, ease(.3));
+        const w = devant(f, this.v, this.cap ?? D.brg, this.tFix ? (now - this.tFix) / 1000 : 0), e = ease(.4);
+        D.ll = hav(D.ll, w) > 300 ? w : [D.ll[0] + (w[0] - D.ll[0]) * e, D.ll[1] + (w[1] - D.ll[1]) * e];
+        if (this.cap != null) D.brg = angLerp(D.brg, this.cap, ease(.35));
         D.cam = D.brg;
       }
       return D;
@@ -577,7 +593,7 @@
     restart(path, stops) {
       this.path = path; this.R = prepare(path, stops);
       this.sFix = 0; this.disp.s = 0; this.blend = { ll: this.disp.ll.slice(), t0: performance.now() }; this.reached = 0; this.mi = -1;
-      this.offN = 0; this.wrongN = 0; this.onRoute = true; this.wasOn = false; this.lost = null; this.rerouted = true;
+      this.offN = 0; this.wrongN = 0; this.onRoute = true; this.colle = true; this.wasOn = false; this.wasColle = false; this.lost = null; this.rerouted = true;
     }
     // Nouveau tracé qui reprend exactement le tracé actuel jusqu'à la position (ajout ou retrait d'un détour de recharge) :
     // aucune requête, la position et les étapes déjà atteintes sont gardées. stops : toutes les étapes (atteintes comprises), avec ci.
@@ -616,5 +632,5 @@
   }
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
-  global.LW2.guidage = { prepare, tangent, arrowOf, zoomOf, pointAt, project, segAt, waypointIdx, phrase, icon, iconSvg, road, fmtDist, sayDist, route, voice, Session, hav, bearing };
+  global.LW2.guidage = { prepare, tangent, arrowOf, zoomOf, zoomVitesse, pointAt, project, segAt, waypointIdx, phrase, icon, iconSvg, road, fmtDist, sayDist, route, voice, Session, hav, bearing, devant };
 })(window);

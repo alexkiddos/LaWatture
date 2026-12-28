@@ -58,6 +58,8 @@ abstract class SourceCarte {
     open val contournes: List<Contourne> = emptyList()
     /** Rang du dernier arrêt atteint : ce qui le précède n'est plus dessiné (repartir par la même route : le parcouru cacherait la suite). */
     open val debut: Int get() = 0
+    /** Conduite sans trajet : décidée par la source (page du téléphone) ; null : par la carte, selon la vitesse. */
+    open val enRoute: Boolean? = null
     open fun ouvrir() {}
     open fun fermer() {}
 }
@@ -65,9 +67,14 @@ abstract class SourceCarte {
 /** Android Auto : tout vient de Moteur ; les pastilles de l'écran central (vitesse, alertes) aussi. */
 class MoteurSource(private val nuitVoiture: () -> Boolean, private val combine: Boolean) : SourceCarte(), Moteur.Ecouteur {
     override val trace get() = Moteur.guidage?.trace
-    override val sGps get() = Moteur.guidage?.takeIf { it.surTrace }?.let { Moteur.etat?.s } ?: -1.0
+    override val sGps get() = Moteur.guidage?.takeIf { it.colle }?.let { Moteur.etat?.s } ?: -1.0
     override val vGps get() = Moteur.etat?.vitesse ?: Moteur.derniere?.vitesse ?: 0.0
-    override val zoomManoeuvre get() = Moteur.etat?.let { if (it.arrive || it.perdu != null) 0.0 else Phrases.zoom(it.consigne, it.distance, it.vitesse) } ?: 0.0
+    private var approche: Any? = null            // manœuvre dont l'approche a commencé
+    override val zoomManoeuvre: Double get() {
+        val e = Moteur.etat; val x = e?.consigne
+        val z = if (e == null || x == null || e.arrive || e.perdu != null) 0.0 else Phrases.zoom(x, e.distance, e.vitesse, approche === x)
+        approche = if (z > 0) x else null; return z
+    }
     override val fleche: FlecheRoute? get() {
         val g = Moteur.guidage ?: return null; val e = Moteur.etat ?: return null
         if (e.arrive || e.perdu != null || g.aLaBorne != null || e.distance > 1500) return null
@@ -125,7 +132,8 @@ class MoteurSource(private val nuitVoiture: () -> Boolean, private val combine: 
     override fun position(f: Position) { if (lireDetours()) carte?.detoursChange(); carte?.position(); if (!combine && Moteur.guidage != null && Moteur.alerteVigilCourante != null) alerteVigil(Moteur.alerteVigilCourante) }
     override fun etatChange() {
         val e = Moteur.etat
-        if (Moteur.guidage != null && e != null) { carte?.pastilleVitesse(Phrases.rond(e.vitesse * 3.6), e.limite); carte?.pastilleRue("") }
+        if (Moteur.guidage != null && e != null) { val l = Moteur.libre       // hors du tracé : la limitation et le nom de la route réellement suivie
+            carte?.pastilleVitesse(Phrases.rond(e.vitesse * 3.6), l?.limite ?: e.limite); carte?.pastilleRue(if (vue == 0) l?.rue.orEmpty() else "") }
         else Moteur.libre.let { l -> carte?.pastilleVitesse(if (l == null) -1 else Phrases.rond(l.v * 3.6), l?.limite ?: 0); carte?.pastilleRue(l?.rue.orEmpty()) }
     }
     override fun alerteTrafic(x: SurTrajet?, texte: String?) {

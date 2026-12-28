@@ -209,9 +209,18 @@ object Phrases {
         val (vus, autres) = l.partition { t -> val p = plat(t); b.any { it.contains(p) || p.split(' ', '-')[0] == it.split(' ', ',', '-')[0] } }
         return (vus + autres).take(2).joinToString(", ")
     }
-    /** Zoom à l'approche d'une manœuvre (0 : selon la vitesse), zoomOf() dans guidage.js. */
-    fun zoom(x: Consigne?, dist: Double, v: Double): Double =
-        if (x == null || x.genre == "straight" && x.sign != 5 || dist > 250) 0.0 else if (x.sign == 6 || v < 9) 17.4 else 16.9
+    /** Valeur lue sur une ligne brisée, constante aux deux bouts : brisee() dans guidage.js. */
+    private fun brisee(x: Double, vararg l: Pair<Double, Double>): Double {
+        if (x <= l[0].first) return l[0].second
+        for (i in 1 until l.size) { val (a, p) = l[i - 1]; val (b, q) = l[i]; if (x <= b) return p + (q - p) * (x - a) / (b - a) }
+        return l.last().second
+    }
+    /** Zoom du suivi selon la vitesse (m/s), continu : zoomVitesse() dans guidage.js. */
+    fun zoomVitesse(v: Double) = brisee(v, 7.0 to 16.8, 14.0 to 16.4, 19.0 to 15.8, 28.0 to 15.2)
+    /** Zoom à l'approche d'une manœuvre (0 : selon la vitesse), zoomOf() dans guidage.js ; [deja] : approche déjà commencée. */
+    fun zoom(x: Consigne?, dist: Double, v: Double, deja: Boolean = false): Double =
+        if (x == null || x.genre == "straight" && x.sign != 5 || dist > (if (deja) 450.0 else (v * 12).coerceIn(150.0, 400.0))) 0.0
+        else if (x.sign == 6) 17.4 else brisee(v, 8.0 to 17.4, 14.0 to 16.9)
     fun genre(x: Consigne): String {
         val s = x.sign
         when (s) {

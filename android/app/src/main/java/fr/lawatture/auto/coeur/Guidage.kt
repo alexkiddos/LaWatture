@@ -41,6 +41,8 @@ class Guidage(
     private var surN = 0                                  // hors du tracé : positions de suite revenues dessus
 
     val surTrace get() = horsN < 2
+    /** Flèche et caméra collées au tracé ; sinon (hors du tracé, ou à contresens dessus) elles suivent la position et le cap du GPS. */
+    val colle get() = surTrace && sensN < 2 && perdu == null
     val arretsRestants get() = trace.arrets.drop(atteints)
 
     fun demarrer() = maj(true)
