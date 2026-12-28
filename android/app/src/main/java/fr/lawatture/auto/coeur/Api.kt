@@ -8,10 +8,11 @@ import java.net.URL
 import java.net.URLEncoder
 
 data class Lieu(val nom: String, val detail: String, val lon: Double, val lat: Double) { val ll get() = LL(lon, lat) }
-data class OptionsTrajet(val eviter: Set<String> = emptySet(), val vmax: Int = 0)
+/** [profil] : celui du trajet suivi, pour qu'un recalcul reste sur la variante choisie. */
+data class OptionsTrajet(val eviter: Set<String> = emptySet(), val vmax: Int = 0, val profil: String? = null)
 /** Point demandé ; passage = point de passage sans arrêt. */
 data class Demande(val lon: Double, val lat: Double, val passage: Boolean = false)
-class Variante(val id: String, val chemin: Chemin)
+class Variante(val id: String, val chemin: Chemin, val profil: String? = null)
 
 /** Lecture des réponses, séparée du réseau pour être testée sans lui. */
 object Lecture {
@@ -30,7 +31,7 @@ object Lecture {
             List(ins.length()) { i -> ins.getJSONObject(i).let { x -> val v = x.getJSONArray("interval")
                 ConsigneBrute(x.getInt("sign"), texte(x, "street_name"), texte(x, "street_ref"), x.optInt("exit_number", 0), v.getInt(0), v.getInt(1), x.optDouble("distance", 0.0), x.optDouble("time", 0.0),
                     texte(x, "street_destination"), texte(x, "street_destination_ref"), texte(x, "motorway_junction")) } },
-            coords(p.optJSONObject("snapped_waypoints")), details, alts(p.getJSONObject("points")))
+            coords(p.optJSONObject("snapped_waypoints")), details, alts(p.getJSONObject("points")), p.optString("profil").ifEmpty { null })
     }
     /**
      * Vitesse maximale : durées allongées là où le profil prévoit plus vite, d'après le détail « time » (durée de chaque
@@ -48,8 +49,28 @@ object Lecture {
         }
         return Chemin(p.coords, p.distance, p.temps + total, p.consignes.mapIndexed { i, c -> c.copy(temps = c.temps + plus[i]) }, p.accroches, p.details - "time")
     }
-    /** Profil du serveur, comme profil() dans js/routage.js : à 110 km/h ou moins, la route est choisie pour cette vitesse. */
-    fun profil(o: OptionsTrajet) = if ("tolls" in o.eviter) "car_sans_peage" else if (o.vmax in 1..110) "car_110" else "car"
+    /**
+     * Profil du serveur, comme profil() dans js/routage.js : « Éviter les péages » passe avant le profil du trajet suivi. La vitesse
+     * maximale ne change pas le profil : les durées sont corrigées (plafonner), puis les variantes comparées (trier).
+     */
+    fun profil(o: OptionsTrajet) = if ("tolls" in o.eviter) "car_sans_peage" else o.profil ?: "car"
+    /** Longueur à péage d'un tracé (m). */
+    fun peage(c: Chemin) = c.details["toll"].orEmpty().filter { it.v.isNotEmpty() && !it.v.equals("no", true) }
+        .sumOf { x -> (x.a until x.b).sumOf { Geo.dist(c.coords[it], c.coords[it + 1]) } }
+    /**
+     * Tri des variantes, même règle que trier() dans js/routage.js : « car » en tête, sauf si une autre va plus vite de plus
+     * d'une minute ; les suivantes ne sont gardées que si elles font gagner des kilomètres (3 %, entre 1 et 15 km) ou 30 km de péage
+     * face à chacune des précédentes, sans durer plus de 1,3 fois la première ; « sans péage » si la première est payante.
+     */
+    fun trier(l: List<Variante>): List<Variante> {
+        class X(val v: Variante) { val t = v.chemin.temps; val d = v.chemin.distance; val p = peage(v.chemin) }
+        val x = l.map(::X); val car = x.firstOrNull { it.v.id == "rapide" } ?: x.firstOrNull() ?: return emptyList()
+        val vite = x.minByOrNull { it.t }!!; val tete = if (vite.t < car.t - 60000) vite else car; val r = mutableListOf(tete)
+        for (y in x.filter { it !== tete }.sortedBy { it.t })
+            if (if (y.v.id == "eco") tete.p > 0 && r.none { it.p < 1000 && it.t <= y.t + 60000 }
+                else y.t <= tete.t * 1.3 && r.all { it.d - y.d >= (it.d * .03).coerceIn(1000.0, 15000.0) || it.p - y.p >= 30000 }) r += y
+        return r.map { it.v }
+    }
     /** Le tracé part-il à l'opposé du cap de la voiture ? (comme aContresens() dans js/guidage.js) */
     fun aContresens(p: Chemin, cap: Double): Boolean {
         val c = p.coords; var d = 0.0; var i = 0
@@ -182,10 +203,10 @@ class Api {
         return JSONObject().put("points", JSONArray(pts.map { JSONArray(listOf(it.lon, it.lat)) })).put("profile", Lecture.profil(o))
             .put("points_encoded", false).put("instructions", true).put("locale", "fr").put("elevation", true).put("details", JSONArray(details))
     }
-    private fun chemins(p: JSONObject, o: OptionsTrajet): List<Chemin> {
+    private fun chemins(p: JSONObject, o: OptionsTrajet, strict: Boolean = false): List<Chemin> {
         val rep = try { ouvrir(gh, p.toString()) } catch (e: IOException) {
-            // « car_110 » absent du serveur : profil « car », durées corrigées
-            if (p.getString("profile") != "car_110" || e.message?.contains("does not exist") != true) throw e
+            // trajet suivi « Équilibré » ou « Économe » dont le profil manque sur le serveur : profil « car »
+            if (strict || p.getString("profile") !in setOf("car_equilibre", "car_court") || e.message?.contains("does not exist") != true) throw e
             ouvrir(gh, JSONObject(p.toString()).put("profile", "car").toString())
         }
         val a = JSONObject(rep).optJSONArray("paths") ?: JSONArray()
@@ -193,20 +214,21 @@ class Api {
         return List(a.length()) { Lecture.plafonner(Lecture.chemin(a.getJSONObject(it)), o.vmax) }
     }
     /**
-     * Le plus rapide, et seulement s'il emprunte des péages, le trajet sans péage, comme variantes() dans js/routage.js.
-     * Pas d'« autres couloirs » (alternative_route) : même en mode rapide, 15 à 30 s pour Lille → Marseille sur le serveur.
-     * Sans péage en échec : le plus rapide reste proposé.
+     * Trois profils demandés en même temps (« car », « car_equilibre », « car_court »), puis le trajet sans péage seulement si « car »
+     * emprunte des péages, comme variantes() dans js/routage.js. Que des requêtes rapides : pas d'« autres couloirs »
+     * (alternative_route), 4 à 13 s pour Lille → Marseille sur le serveur. Une variante en échec est ignorée, sauf « car ».
      */
     fun variantes(pts: List<Demande>, o: OptionsTrajet): List<Variante> {
-        val rapide = chemins(requete(pts, o), o).first()
-        val l = mutableListOf(Variante("rapide", rapide))
-        if ("tolls" !in o.eviter && rapide.details["toll"].orEmpty().any { it.v.isNotEmpty() && !it.v.equals("no", true) }) try {
-            val s = o.copy(eviter = o.eviter + "tolls"); l += Variante("eco", chemins(requete(pts, s), s).first())
-        } catch (_: IOException) {}
-        return tri(l)
+        fun une(id: String, q: OptionsTrajet, strict: Boolean = false) = Variante(id, chemins(requete(pts, q), q, strict).first(), Lecture.profil(q))
+        if ("tolls" in o.eviter) return listOf(une("rapide", o))
+        fun autre(id: String, profil: String) = runCatching { une(id, o.copy(profil = profil), true) }.getOrNull()
+        val plus = java.util.Collections.synchronizedList(mutableListOf<Variante>())
+        val fils = listOf("equilibre" to "car_equilibre", "court" to "car_court").map { (id, p) -> kotlin.concurrent.thread { autre(id, p)?.let(plus::add) } }
+        val rapide = une("rapide", o.copy(profil = "car"))
+        fils.forEach { it.join() }
+        if (Lecture.peage(rapide.chemin) > 0) autre("eco", "car_sans_peage")?.let(plus::add)
+        return Lecture.trier(listOf(rapide) + plus)
     }
-    fun tri(l: List<Variante>) = l.sortedBy { it.chemin.temps }.fold(listOf<Variante>()) { r, v ->
-        if (r.any { Math.abs(it.chemin.distance - v.chemin.distance) < it.chemin.distance * .01 && Math.abs(it.chemin.temps - v.chemin.temps) < 90000 }) r else r + v }.take(3)
 
     /**
      * Un seul tracé. Si [cap] (celui de la voiture) est à l'opposé du départ du tracé, le départ a sans doute été accroché à la

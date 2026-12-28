@@ -116,7 +116,7 @@
     }
     const buts = stops.map(q => q.name || '').concat(stops.map(q => q.label || ''));
     for (const x of ins) x.dir = direction(x, buts);
-    return { c, n, cum, tcum, brg, ins, speed, stops: st, total: cum[n - 1], time: tcum[n - 1] };
+    return { c, n, cum, tcum, brg, ins, speed, stops: st, total: cum[n - 1], time: tcum[n - 1], profil: path.profil };
   }
 
   // Direction des panneaux (OpenStreetMap, par GraphHopper) : deux noms au plus, d'abord celui d'une étape du trajet ;

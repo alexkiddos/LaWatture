@@ -109,6 +109,7 @@ object Moteur {
         if (reglages.orient != orientAvant) prefs.edit().remove("orient").apply()
         if (reglages.vigil != vigilAvant) prefs.edit().remove("vigil").apply()
         if (reglages.electrique != modeAvant) prefs.edit().remove("mode").apply()
+        if (reglages.options.eviter != eviterAvant) profilSuivi = null
         if (reglages.options.eviter != eviterAvant) prefs.edit().remove("eviter").apply()
         if (reglages.options.vmax != vmaxAvant) prefs.edit().remove("vmax").apply()
         if (reglages.vehiculeId != vehiculeAvant) prefs.edit().remove("vehicule").apply()
@@ -143,7 +144,10 @@ object Moteur {
     val options: OptionsTrajet get() = OptionsTrajet(
         prefs.getString("eviter", null)?.let { s -> s.split(',').filter { it.isNotEmpty() }.toSet() } ?: reglages.options.eviter,
         if (prefs.contains("vmax")) prefs.getInt("vmax", 0) else reglages.options.vmax)
-    fun eviter(k: String, oui: Boolean) { val e = options.eviter.toMutableSet(); if (oui) e += k else e -= k
+    /** Profil de la variante suivie en guidage : les recalculs et les détours restent dessus. */
+    private var profilSuivi: String? = null
+    private val optionsSuivi get() = options.copy(profil = profilSuivi)
+    fun eviter(k: String, oui: Boolean) { profilSuivi = null; val e = options.eviter.toMutableSet(); if (oui) e += k else e -= k
         prefs.edit().putString("eviter", e.sorted().joinToString(",")).apply(); optionsChange() }
     var vmax: Int get() = options.vmax
         set(v) { prefs.edit().putInt("vmax", v).apply(); optionsChange() }
@@ -332,12 +336,12 @@ object Moteur {
         arretsApercu = arrets.mapIndexed { i, a -> a.copy(final = i == arrets.size - 1, ci = -1) }; passagesApercu = passages; figeApercu = fige
         val ici = derniere
         if (fige != null) {
-            if (ici == null || Geo.dist(fige.coords.first(), ici.ll) < Fige.PROCHE) { calcul = false; variantes = listOf(Variante("enregistre", fige)); traceChange(); return }
-            val k = Fige.raccord(fige, ici.ll); val o = options
+            if (ici == null || Geo.dist(fige.coords.first(), ici.ll) < Fige.PROCHE) { calcul = false; variantes = listOf(Variante("enregistre", fige, fige.profil)); traceChange(); return }
+            val k = Fige.raccord(fige, ici.ll); val o = options.copy(profil = fige.profil)
             prevenir { it.carteChange() }
             fond({ Fige.joindre(fige, k, api.depuis(listOf(Demande(ici.lon, ici.lat), Demande(fige.coords[k].lon, fige.coords[k].lat)), null, o), ici.ll) }) { r ->
                 if (n != apercuN) return@fond
-                calcul = false; variantes = r.getOrNull()?.let { listOf(Variante("enregistre", it)) }.orEmpty(); erreurApercu = r.exceptionOrNull()?.let { it.message ?: "Calcul impossible" }
+                calcul = false; variantes = r.getOrNull()?.let { listOf(Variante("enregistre", it, fige.profil)) }.orEmpty(); erreurApercu = r.exceptionOrNull()?.let { it.message ?: "Calcul impossible" }
                 traceChange()
             }
             return
@@ -361,7 +365,7 @@ object Moteur {
 
     fun demarrer() {
         val v = variantes.getOrNull(choisie) ?: return
-        val s = soc
+        val s = soc; profilSuivi = v.profil
         val g = Guidage(traceDe(v), { t, a -> voix.dire(t, a) }, ::evenement)
         variantes = emptyList(); bornesAffichees = emptyList(); vue = 0
         guidage = g; suivre(g, s); etat = g.demarrer(); veille.oublier(); suspendu = false
@@ -376,7 +380,7 @@ object Moteur {
      */
     private fun reconnaitreDetours(g: Guidage, base: Trace?) {
         val r = g.trace; if (r.arrets.none { it.recharge && !it.final && !it.enDetour }) return
-        val o = options; val p = listOf(r.c.first().let { Demande(it.lon, it.lat) }) + r.arrets.filter { !it.recharge || it.final }.map { Demande(it.lon, it.lat) }
+        val o = optionsSuivi; val p = listOf(r.c.first().let { Demande(it.lon, it.lat) }) + r.arrets.filter { !it.recharge || it.final }.map { Demande(it.lon, it.lat) }
         fond({ Detours.marquer(r, base ?: Trace(api.depuis(p, null, o), emptyList())) }) { x ->
             val n = x.getOrNull(); if (n == null || n === r || guidage !== g || g.trace !== r) return@fond
             echanger(g, n)
@@ -435,20 +439,20 @@ object Moteur {
         // rejointe avant la prochaine étape, et avant la sortie de son détour
         val pro = a.firstOrNull(); val borne = min((if (pro != null && pro.enDetour && pro.d0 > g.s + 100) pro.d0 else pro?.d ?: r.total) - 60, r.total - 60); val sj = min(max(p.s, g.s) + 1000, borne)
         if (sj <= g.s + 30) complet(g, f, a) else {
-            val j = r.pointA(sj); val c = api.depuis(listOf(Demande(f.lon, f.lat), Demande(j.ll.lon, j.ll.lat)), capDe(f, g.v), options)
+            val j = r.pointA(sj); val c = api.depuis(listOf(Demande(f.lon, f.lat), Demande(j.ll.lon, j.ll.lat)), capDe(f, g.v), optionsSuivi)
             val i = min(r.n - 2, r.segment(sj) + 1)
             val k = c.coords.size - i
             Trace(Recomposer.retour(c, r, sj), a.map { val d = it.enDetour && it.ea >= i; it.copy(ci = max(it.ci, i) + k, ea = if (d) it.ea + k else -1, eb = if (d) it.eb + k else -1, contourne = if (d) it.contourne else null) })
         }
     }, fini)
     private fun complet(g: Guidage, f: Position, a: List<Arret>, ajoute: Arret? = null): Trace {
-        val c = api.depuis(listOf(Demande(f.lon, f.lat)) + a.map { Demande(it.lon, it.lat) }, capDe(f, g.v), options)
+        val c = api.depuis(listOf(Demande(f.lon, f.lat)) + a.map { Demande(it.lon, it.lat) }, capDe(f, g.v), optionsSuivi)
         val t = Trace(c, a.map { it.copy(ci = -1, ea = -1, eb = -1, contourne = null) })
         // les détours restent en vert : reconnus en comparant au même trajet sans eux (sans réponse : tout en bleu)
         val det = a.filter { it === ajoute || it.enDetour && !it.final && !g.engage(it) }; if (det.isEmpty()) return t
         return runCatching {
             val sans = a.filter { x -> det.none { it === x } }
-            val base = Trace(api.depuis(listOf(Demande(f.lon, f.lat)) + sans.map { Demande(it.lon, it.lat) }, capDe(f, g.v), options), emptyList())
+            val base = Trace(api.depuis(listOf(Demande(f.lon, f.lat)) + sans.map { Demande(it.lon, it.lat) }, capDe(f, g.v), optionsSuivi), emptyList())
             Detours.marquer(t, base) { x -> det.any { Arrets.meme(it, x) } }
         }.getOrDefault(t)
     }
@@ -462,7 +466,7 @@ object Moteur {
      * [sans] : arrêt remplacé.
      */
     private fun ajouter(n: Arret, sans: Arret?, fini: (String?) -> Unit) {
-        val g = guidage ?: return; val f = derniere ?: return fini("Position inconnue"); val o = options; val q = ++requete; calcul = true; prevenir { it.etatChange() }
+        val g = guidage ?: return; val f = derniere ?: return fini("Position inconnue"); val o = optionsSuivi; val q = ++requete; calcul = true; prevenir { it.etatChange() }
         val r = if (sans != null) Detours.sans(g.trace, sans) else g.trace; val entier = sans == null || r !== g.trace; val s0 = g.s
         fond({
             val m = r.projeter(LL(n.lon, n.lat), s0)

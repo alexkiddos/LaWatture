@@ -31,6 +31,8 @@ class Chemin(
     val consignes: List<ConsigneBrute>, val accroches: List<LL>,
     val details: Map<String, List<Detail>>,
     val alt: List<Double>? = null,
+    /** Profil du serveur d'un tracé enregistré : ses recalculs restent dessus. */
+    val profil: String? = null,
 )
 data class ConsigneBrute(val sign: Int, val rue: String, val ref: String, val sortie: Int, val a: Int, val b: Int, val distance: Double, val temps: Double,
     /** Panneaux (OpenStreetMap) : destinations, route annoncée, nom de l'échangeur. */

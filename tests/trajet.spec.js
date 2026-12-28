@@ -378,3 +378,26 @@ test('poignées des tiroirs : pas de faux clic dans la tuile', async ({ page }) 
   for (let i = 0; i < 2; i++) await toucher('#sheetNavBat .handle-zone', 'low', '#sheetNavBat');
   expect(erreurs).toEqual([]);
 });
+
+// Variantes : la carte choisie donne le profil des recalculs en guidage, même après un rechargement de la page.
+test('variante choisie : les recalculs restent sur son profil', async ({ page }) => {
+  const erreurs = await ouvrirTrajet(page), recues = [];
+  await page.route('https://api.lawatture.fr/**', (r) => {
+    const q = JSON.parse(r.request().postData() || '{"points":[]}'), c = chemin(q.points), f = { car: 1, car_equilibre: .95, car_court: .9, car_sans_peage: .97 }[q.profile];
+    recues.push(q.profile); c.distance *= f; c.time *= { car: 1, car_equilibre: 1.05, car_court: 1.15, car_sans_peage: 1.4 }[q.profile];
+    if (q.profile === 'car_sans_peage') c.details.toll = [];
+    return r.fulfill({ json: { paths: [c] }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+  });
+  await page.evaluate(() => document.querySelector('#btnOptOk').click());         // options validées : trajet recalculé avec ses variantes
+  const cartes = page.locator('#plCar .pl-card');
+  await expect(cartes).toHaveCount(4, { timeout: 20_000 });
+  for (const [k, nom] of ['Recommandé', 'Équilibré', 'Économe', 'Sans péage'].entries()) await expect(cartes.nth(k)).toContainText(nom);
+  await page.evaluate(() => document.querySelector('#plPills [data-pill="2"]').click());
+  await expect(page.locator('#plSum')).toContainText('Économe');
+  await demarrer(page);
+  recues.length = 0;
+  await page.evaluate(() => window.__nav.S.reroute());
+  expect([...new Set(recues)]).toEqual(['car_court']);
+  expect(await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('ve:navSave')).profil; })).toBe('car_court');
+  expect(erreurs).toEqual([]);
+});
