@@ -104,6 +104,8 @@ class CarteNative(
     private var voiture: DoubleArray? = null
     private var camEnvoyee: CameraPosition? = null
     private var repos: Position? = null
+    /** Dernière position affichée, et raccord en douceur (0,4 s) quand la voiture quitte ou rejoint le tracé. */
+    private var montre: LL? = null; private var colle = false; private var raccord: LL? = null; private var raccordA = 0L
     /** Conduite sans trajet : la carte suit la voiture comme en guidage dès 15 km/h ; position affichée entre deux points du GPS. */
     private var conduite = false; private var vite = 0; private var lentA = 0L; private var aff: LL? = null
 
@@ -138,7 +140,7 @@ class CarteNative(
      * Flèche du suivi : vue fixe posée sur la carte. Dans la carte (source « voiture »), elle est redessinée une image
      * après la caméra et tremble ; ici la caméra défile dessous. Hors suivi (aperçus, geste), retour à la carte.
      */
-    private val cote = ((if (combine) 40 else 46) * ech).toInt()
+    private val cote = ((if (combine) COTE_COMBINE else COTE) * ech).toInt()
     private val flecheFixe = cadre?.let { f -> android.widget.ImageView(ctx).also {
         // sans vue qui couvre la carte, Android tient la fenêtre pour transparente au-dessus du SurfaceView et n'affiche pas
         // une flèche apparue après la mise en page (combiné ; ailleurs, les pastilles couvrent déjà tout)
@@ -183,7 +185,8 @@ class CarteNative(
 
     private fun couleurs() = if (nuit()) Triple("#5f9dff", "#1d2c40", "#4d6f9e") else Triple("#1f6fe5", "#ffffff", "#9cc0f0")
     /** Tracé suivi : [à parcourir, sa bordure, parcouru, sa bordure]. Bordure claire sur fond sombre, foncée sur fond clair. */
-    private fun couleursTrace() = if (nuit() && (combine || donnees.fond != "liberty")) listOf("#3d8bff", "#d3e5ff", "#5f86a8", "#9dbad2")
+    private fun sombre() = nuit() && (combine || donnees.fond != "liberty")
+    private fun couleursTrace() = if (sombre()) listOf("#3d8bff", "#d3e5ff", "#5f86a8", "#9dbad2")
         else listOf("#1f6fe5", "#0f3f8f", "#a9c6f2", "#7096cf")
     private fun largeur(a: Float, b: Float) = Expression.interpolate(Expression.linear(), Expression.zoom(), stop(5, a), stop(13, b))
 
@@ -252,10 +255,10 @@ class CarteNative(
         for ((n, b) in listOf("fin" to repere("#ffffff", 0), "etape" to repere("#ffffff", 1), "recharge" to repere("#1f9d55", 2))) s.addImage("rep-$n", x2(b))
         s.addLayer(SymbolLayer("reperes", "reperes").withProperties(P.iconImage(get("img")), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconAllowOverlap(true), P.iconIgnorePlacement(true)))
         s.addLayer(SymbolLayer("durees", "durees").withProperties(P.iconImage(get("img")), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.symbolSortKey(get("choisi"))))
-        s.addImage("voiture", x2(fleche()))
+        s.addImage("voiture", x2(fleche())); flecheFixe?.setImageBitmap(fleche().apply { density = Bitmap.DENSITY_NONE })      // couleurs du jour ou de la nuit
         s.addLayer(SymbolLayer("voiture", "voiture").withProperties(P.iconImage("voiture"), P.iconRotate(get("cap")),
             P.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), P.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
-            P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconSize(if (combine) 40f / 48 else 46f / 48)))
+            P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconSize((if (combine) COTE_COMBINE else COTE) / 96f)))
     }
     /** Images dessinées à 2x : densité 320 pour que MapLibre les affiche à moitié de leur taille en pixels. */
     private fun x2(b: Bitmap) = b.also { it.density = 320 }
@@ -284,19 +287,22 @@ class CarteNative(
     private fun pt(ll: LL) = Point.fromLngLat(ll.lon, ll.lat)
 
     /* ------------------------------ moteur → carte ------------------------------ */
+    fun toutChange() = toutDessiner()
     private fun toutDessiner() { carteChange(); bornesChange(); peagesChange(); traficChange(); vigilChange() }
 
     fun carteChange() {
         if (style == null) return
         val g = donnees.trace
         if (g != null) {
-            conduite = false; aff = null
+            conduite = false
             if (g !== trace) nouveauTrace(g, max(0.0, donnees.sGps))
             val v = if (combine) 0 else donnees.vue
             val m = when (v) { 1 -> "etape"; 2 -> "trajet"; else -> "suivi" }
             if (m != mode || v != 0) { mode = m; libreJusque = 0; recadrer() }
         } else {
-            if (trace != null) { trace = null; blocs = emptyList(); src("trace")?.setGeoJson(fc(emptyList())); src("proche")?.setGeoJson(fc(emptyList())); src("contourne")?.setGeoJson(fc(emptyList())); filtres(-1); sFix = -1.0; sAff = -1.0; mode = "suivi"; zoomPlus = 0.0 }
+            if (trace != null) { trace = null; blocs = emptyList(); src("trace")?.setGeoJson(fc(emptyList())); src("proche")?.setGeoJson(fc(emptyList())); src("contourne")?.setGeoJson(fc(emptyList())); filtres(-1); sFix = -1.0; sAff = -1.0; mode = "suivi"; zoomPlus = 0.0
+                if (donnees.enRoute ?: (vFix > 4.2)) { conduite = true; lentA = SystemClock.uptimeMillis() } }     // « Fin » en roulant : la conduite continue
+            else if (donnees.enRoute == true) conduite = true
             reperes(if (donnees.variantes.isNotEmpty()) donnees.arretsApercu else emptyList())
             if (!combine) src("bornes")?.setGeoJson(points(donnees.bornes))
             variantes()
@@ -367,13 +373,17 @@ class CarteNative(
     /** Nouvelle position (GPS) : abscisse sur le tracé en guidage, sinon position libre. */
     fun position() {
         val f = donnees.position; val s = donnees.sGps
+        // la même position peut être renvoyée (changement de vue, de boussole) : la prédiction part toujours de sa réception
+        val neuve = f == null || repos.let { it == null || it.lon != f.lon || it.lat != f.lat } || (trace != null && s != sFix)
         if (trace != null && s >= 0) {
+            if (sFix < 0) sAff = -1.0                    // retour sur le tracé : on s'y place directement, raccord en douceur
             if (s < max(sAff, effaceMax) - 60) { sAff = -1.0; effaceMax = s; effaceA = -1.0 }     // retour en arrière (demi-tour, GPS aberrant) : le tracé réapparaît devant la voiture
             sFix = s
         } else sFix = -1.0
-        vFix = donnees.vGps; tFix = SystemClock.uptimeMillis()
+        vFix = donnees.vGps; if (neuve) tFix = SystemClock.uptimeMillis()
         repos = f
-        if (f != null && trace == null && donnees.variantes.isEmpty() && donnees.bornes.isEmpty()) {
+        if (donnees.enRoute != null) { if (!conduite && donnees.enRoute == true && trace == null) { conduite = true; aff = null }; if (trace != null) conduite = false }
+        else if (f != null && trace == null && donnees.variantes.isEmpty() && donnees.bornes.isEmpty()) {
             val v = f.vitesse ?: 0.0; vite = if (v > 4.2) vite + 1 else 0
             if (v > .8) lentA = tFix
             if (!conduite && vite >= 2) { conduite = true; aff = null; zoomSuivi = carte?.cameraPosition?.zoom ?: 14.0; camEnvoyee = null }
@@ -530,11 +540,15 @@ class CarteNative(
         if (r != null && sFix >= 0) {
             val pred = min(r.total, sFix + vFix * min(1.5, (maint - tFix) / 1000.0))
             sAff = if (sAff < 0) pred else max(sAff, sAff + (pred - sAff) * min(1.0, dt * 4))
-            ici = r.pointA(sAff).ll; v = vFix; capCible = r.tangente(sAff + v * .1, (v * .5).coerceIn(6.0, 14.0)); tau = .1
-            aff = null; effacer(sAff)
+            val sur = r.pointA(sAff).ll
+            if (!colle) { colle = true; raccord = montre?.takeIf { Geo.dist(it, sur) < 300 }; raccordA = maint }
+            ici = raccord?.let { a -> val e = ((maint - raccordA) / 400.0).coerceIn(0.0, 1.0).let { b -> b * (2 - b) }; if (e >= 1) raccord = null
+                LL(a.lon + (sur.lon - a.lon) * e, a.lat + (sur.lat - a.lat) * e) } ?: sur
+            aff = ici; v = vFix; capCible = r.tangente(sAff + v * .1, (v * .5).coerceIn(6.0, 14.0)); tau = .1
+            effacer(sAff)
         } else {
             val f = repos ?: donnees.position ?: run { plafond(if (maint < animeJusque) 60 else 30); if (maint < animeJusque) demander(); return }
-            v = f.vitesse ?: 0.0; tau = .35
+            v = if (r != null || libre) vFix else f.vitesse ?: 0.0; tau = .35
             capCible = f.cap?.takeIf { v > 1.5 } ?: (if (capCam.isNaN()) f.cap ?: 0.0 else capCam)
             if (r != null || libre) {
                 // hors du tracé ou sans trajet : la position du GPS, prolongée dans son sens
@@ -542,7 +556,9 @@ class CarteNative(
                 val but = LL(f.lon + m1 * sin(k) / (111320 * cos(f.lat * PI / 180)), f.lat + m1 * cos(k) / 110540); val e = 1 - exp(-dt / .4)
                 ici = aff?.takeIf { Geo.dist(it, but) < 300 }?.let { LL(it.lon + (but.lon - it.lon) * e, it.lat + (but.lat - it.lat) * e) } ?: but; aff = ici
             } else ici = LL(f.lon, f.lat)
+            colle = false; raccord = null
         }
+        montre = ici
         capCam = if (capCam.isNaN()) capCible else capCam + Geo.tourne(capCam, capCible) * (1 - exp(-dt / tau))
         val brg = if (r != null || libre) capCam else capCible
 
@@ -553,7 +569,7 @@ class CarteNative(
 
         var zoom = m.cameraPosition.zoom
         if ((r != null || libre) && mode == "suivi" && dt > 0) {
-            var z = if (v > 25) 15.2 else if (v > 16.5) 15.8 else if (v > 8) 16.5 else 16.8
+            var z = Phrases.zoomVitesse(v)
             if (r != null) z = max(z, donnees.zoomManoeuvre)
             if (combine) z -= .2
             zoomSuivi += (z - zoomSuivi) * min(1.0, dt * .8)
@@ -607,12 +623,13 @@ class CarteNative(
         return LL(c[i].lon + t * (c[i + 1].lon - c[i].lon), c[i].lat + t * (c[i + 1].lat - c[i].lat))
     }
 
-    /** Même pastille que la voiture du site : disque blanc, disque bleu, flèche blanche (96 px). */
+    /** Flèche de la voiture : disque bleu, flèche et bord blancs ; couleurs inversées sur carte sombre (CAR_SVG dans app.js). */
     private fun fleche(): Bitmap {
-        val n = 96; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG); val k = n / 48f
-        p.setShadowLayer(3 * k, 0f, 1.5f * k, Color.argb(90, 0, 0, 0)); p.color = Color.WHITE; c.drawCircle(24 * k, 24 * k, 20 * k, p); p.clearShadowLayer()
-        p.color = Color.parseColor("#1a73e8"); c.drawCircle(24 * k, 24 * k, 16.5f * k, p)
-        p.color = Color.WHITE; c.drawPath(Path().apply { moveTo(24 * k, 12f * k); lineTo(32.5f * k, 33 * k); lineTo(24 * k, 28.5f * k); lineTo(15.5f * k, 33 * k); close() }, p)
+        val n = 192; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG); val k = n / 48f
+        val bleu = Color.parseColor("#1a73e8"); val (bord, fond) = if (sombre()) bleu to Color.WHITE else Color.WHITE to bleu
+        p.setShadowLayer(3 * k, 0f, 1.5f * k, Color.argb(90, 0, 0, 0)); p.color = bord; c.drawCircle(24 * k, 24 * k, 20 * k, p); p.clearShadowLayer()
+        p.color = fond; c.drawCircle(24 * k, 24 * k, 17.4f * k, p)
+        p.color = bord; c.drawPath(Path().apply { moveTo(24 * k, 10.5f * k); lineTo(35.5f * k, 35 * k); lineTo(24 * k, 29.6f * k); lineTo(12.5f * k, 35 * k); close() }, p)
         return b
     }
     /** Repères du site (bulle de 30×38) : arrivée (drapeau), étape (point), recharge (éclair sur vert), dessinés à 2x. */
@@ -740,6 +757,7 @@ class CarteNative(
     }
 
     companion object {
+        private const val COTE = 56; private const val COTE_COMBINE = 49        // image de la voiture (dp) ; le disque en occupe 40/48
         private const val ORANGE = "#f08c00"
         private val LIMITES = listOf(20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130)
         private val TRAFIC_ICONES = listOf("accident", "panne", "feu", "objet", "animal", "eboulement", "fermee", "sortie", "bouchon", "travaux", "manif", "neige", "brouillard", "vent", "inondation", "voie", "regle")

@@ -81,6 +81,12 @@ svg.i.sm { width: 18px; height: 18px; }
 .lb-rue[hidden] { display: none; }
 body.land .lb-rue { left: calc(50% + var(--pw, 0px) / 2); bottom: 20px; max-width: 40vw; }
 body.libre #sheetHome:not(.searching) #modeCard { display: none; }
+/* boussole de la conduite sans trajet, sous le menu, comme pendant le guidage */
+#lbCompass { display: none; }
+body.libre #lbCompass { display: grid; }
+body.libre .map-bar.right { flex-direction: column; }
+body.libre .recenter { left: 104px; }
+body.libre .recenter:not(.hidden) ~ .lb-rue, body.libre:has(#nvRecenter:not(.hidden)) .lb-rue { display: none; }
 body.libre .info-btn, body.libre .peek-btn { opacity: 0; pointer-events: none; }
 html.natif, body.natif, body.natif #map { background: transparent !important; }
 body.natif #map canvas { opacity: 0; }
@@ -762,7 +768,9 @@ body.nv-exp .nv-side .map-btn { pointer-events: none; }
 .nv-say { position: fixed; z-index: 6; left: 12px; right: 76px; bottom: calc(var(--sheet-h, 0px) + 96px); max-width: 420px; background: rgba(20,24,28,.86); color: #fff;
   border-radius: 14px; padding: 10px 14px; font-size: 14px; line-height: 1.35; transition: opacity .25s, transform .25s; pointer-events: none; }
 .nv-say.hidden, body.nv-exp .nv-say { opacity: 0; transform: translateY(8px); }
-.nv-car svg { width: 46px; height: 46px; display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+.nv-car .b { fill: #fff; } .nv-car .f { fill: #1a73e8; }
+.carte-sombre .nv-car .b { fill: #1a73e8; } .carte-sombre .nv-car .f { fill: #fff; }
+.nv-car svg { width: 56px; height: 56px; display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
 #sheetNav .handle-zone, #nvHead { touch-action: none; cursor: pointer; }
 #sheetNav.dragging { transition: none; }
 .nv-big { font-size: 40px; font-weight: 500; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -1157,6 +1165,10 @@ body.land .map-bar.right { right: calc(16px + env(safe-area-inset-right)); }
 body.land .peek-btn { right: calc(142px + env(safe-area-inset-right)); bottom: 19px; }
 body.land .info-btn, body.land.peek-on .info-btn { bottom: 80px; right: calc(16px + env(safe-area-inset-right)); }
 body.land .menu.info-pop { bottom: 116px; }
+/* zoom + / − : tablette en paysage (guidage, conduite et préparation), au milieu du bord droit */
+.zoom-bar { display: none; }
+@media (min-height: 600px) { body.land .zoom-bar { position: fixed; z-index: 5; right: calc(16px + env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; } }
+body.land.nav .zoom-bar { right: calc(12px + env(safe-area-inset-right)); }
 body.land .recenter { left: calc(var(--pl) + 12px); bottom: 16px; }
 body.land .toast, body.land.nav .toast { left: calc(var(--pl) + (100vw - var(--pl)) / 2); top: calc(16px + env(safe-area-inset-top)); max-width: calc(100vw - var(--pl) - 140px); }
 body.land .nv-top { left: calc(12px + env(safe-area-inset-left)); right: auto; width: var(--pw); margin: 0; }
@@ -1166,7 +1178,7 @@ body.land #sheetNav { top: auto; bottom: 0; border-radius: 22px 22px 0 0; paddin
 body.land .nv-speed { left: calc(var(--pl) + 8px); bottom: 12px; }
 body.land .nv-fab { right: calc(12px + env(safe-area-inset-right)); bottom: 16px; }
 body.land .nv-say { left: calc(var(--pl) + 12px); bottom: 96px; }
-body.land #nvRecenter { left: calc(var(--pl) + 96px); }
+body.land #nvRecenter, body.land.libre .recenter { left: calc(var(--pl) + 96px); }
 body.land #sheetOptions { left: auto; right: calc(12px + env(safe-area-inset-right)); width: min(380px, calc(100vw - var(--pl) - 36px)); }
 body.land #sheetOptions.hidden { transform: translateX(calc(100% + 40px)); }
 body.land #sheetRoute .pl-peek, body.land #rtGrip { display: none; }

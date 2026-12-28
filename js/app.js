@@ -180,6 +180,7 @@
   let NATIF_THEME = null;                                       // posé avec le pont de la carte native (plus bas)
   function applyTheme(reloadMap = true) {
     document.body.dataset.theme = mode();
+    document.body.classList.toggle('carte-sombre', mode() === 'night' && variant !== 'liberty');      // couleurs de la voiture
     setSeg($('#segTheme'), themePref);
     setSeg($('#segVariant'), variant);
     const url = styleUrl();
@@ -1369,8 +1370,8 @@
     if (untouched && !map.getBounds().contains([me.lng, me.lat])) map.jumpTo(opts);
   }
   // la carte a-t-elle été manipulée depuis l'ouverture (glisser, zoomer, recherche…) ?
-  let touched = false;
-  map.on('movestart', e => { if (e.originalEvent) touched = true; });
+  let touched = false, gesteA = -1e9;
+  map.on('movestart', e => { if (e.originalEvent) { touched = true; gesteA = performance.now(); } });
   function locate({ quiet = false, startup = false } = {}) {
     if (!navigator.geolocation) { if (!quiet) toast('Géolocalisation indisponible'); return; }
     $('#btnLocate').classList.add('on');
@@ -1378,7 +1379,10 @@
     // au démarrage : une position récente (≤ 5 min) suffit, réponse plus rapide
     { enableHighAccuracy: !startup, timeout: 10000, maximumAge: startup ? 300000 : 0 });
   }
-  $('#btnLocate').addEventListener('click', () => { if (lb.vue) return; locate(); suivreMoi(true); });
+  $('#btnLocate').addEventListener('click', () => { // en vue de conduite : carte libre à explorer (la vue ne revient plus seule) ; nouvel appui : suivi repris
+    if (lb.vue && lb.libre) return lbRecentrer();
+    if (lb.vue) { lb.on = false; lbQuitter(); return toast('Carte libre · « Ma position » reprend le suivi'); }
+    touched = false; gesteA = -1e9; locate(); geoVeille(true); });
   // Démarrage : la position (demandée dès le début de la page, window.__geo) arrive pendant l'écran logo ;
   // la carte est posée directement dessus (jumpTo), et le logo s'efface une fois la carte dessinée là.
   // Refus, pas de GPS ou trop lent : le logo s'efface quand même et la carte reste sur la dernière vue.
@@ -1396,8 +1400,8 @@
     const geo = window.__geo || Promise.resolve(null);
     const left = Math.max(0, GEO_WAIT - performance.now());
     const p = await Promise.race([geo, new Promise(r => setTimeout(r, left, undefined))]);
-    if (p) { showMe(p, 'hidden'); suivreMoi(true); }
-    else if (p === undefined) geo.then(q => q && showMe(q, splash.isConnected && !splash.classList.contains('out') ? 'hidden' : 'late'));
+    if (p) { showMe(p, 'hidden'); geoVeille(true); }
+    else if (p === undefined) geo.then(q => { if (q) { showMe(q, splash.isConnected && !splash.classList.contains('out') ? 'hidden' : 'late'); geoVeille(true); } });
     // le logo reste jusqu'à ce que le fond de carte de la zone soit chargé et dessiné : style, tuiles,
     // textes et icônes de la carte (« idle » après le jumpTo : les tuiles de l'ancienne vue ne comptent pas) ;
     // au plus 5 s de plus sur réseau lent, la carte se complète alors sous les yeux
@@ -2648,7 +2652,7 @@
     }
   }
   function endRoute(goHome = true) {
-    if (nav) stopNav();                                       // nouvel itinéraire (recherche, favori…) pendant un guidage
+    if (nav) stopNav(false);                                  // nouvel itinéraire (recherche, favori…) pendant un guidage
     clearMarkers(); showRecenter(false); placeAltTags(null); closeOv();
     sheets.route.classList.remove('planned', 'expanded'); $('#rtTitle').textContent = 'Destinations';
     rt = null; rtDrag = null; setLines(null); hideTip(); updateRouteChargers();
@@ -3932,7 +3936,13 @@
   // ?sim=4 : 4 fois plus vite partout ; ?sim=auto (ou auto40…) : vitesse réelle autour des manœuvres, ×20 (×40…) ailleurs
   const SIM = (q => !q ? 0 : /^auto/i.test(q) ? { auto: true, fast: +q.slice(4) || 20 } : +q || 1)(new URLSearchParams(location.search).get('sim'));
   GD.voice.mode = store.get('navVoice', 'tout');
-  const CAR_SVG = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#fff"/><circle cx="24" cy="24" r="17.5" fill="#1a73e8"/><path d="M24 11.5 33 34l-9-5-9 5z" fill="#fff"/></svg>';
+  // disque bleu, flèche et bord blancs ; couleurs inversées sur carte sombre (app.css) ; même dessin que fleche() dans CarteNative.kt
+  const CAR_SVG = '<svg viewBox="0 0 48 48"><circle class="b" cx="24" cy="24" r="20"/><circle class="f" cx="24" cy="24" r="17.4"/><path class="b" d="M24 10.5 35.5 35 24 29.6 12.5 35z"/></svg>';
+  // zoom d'approche de la manœuvre en cours (0 : selon la vitesse) ; une approche commencée continue même si on ralentit
+  function navApproche(st, v) {
+    const z = !st || st.arrived || st.lost ? 0 : GD.zoomOf(st.x, st.dist, v, !!st.x && nav.approche === st.x);
+    nav.approche = z ? st.x : null; return z;
+  }
   const refCls = r => /^[AN]\s?\d/i.test(r) ? 'r' : /^D\s?\d/i.test(r) ? 'y' : /^E\s?\d/i.test(r) ? 'g' : '';
   const nvTop = $('#nvTop'), nvIn = $('#nvIn'), nvBan = $('#nvBan');
 
@@ -4003,11 +4013,11 @@
     if (nav.S.R !== natifR) { natifTrace(); natifBornes(); } else if (performance.now() - (nav.brT || 0) > 120000) natifBornes();                       // recalcul, détour : nouveau tracé
     const f = nav.S.lastFix, fl = navFlecheDe(st);
     // boussole : la carte de la page est immobile, l'aiguille suit le cap de la carte native
-    if (nav.follow) nav.capLibre = nav.orient === '3d' ? (st.onRoute ? GD.tangent(nav.S.R, st.s, 10) : f?.heading ?? 0) : 0; else if (nav.view !== 'follow' && !nav.touche) nav.capLibre = 0;
+    if (nav.follow) nav.capLibre = nav.orient === '3d' ? (st.colle ? GD.tangent(nav.S.R, st.s, 10) : nav.S.cap ?? 0) : 0; else if (nav.view !== 'follow' && !nav.touche) nav.capLibre = 0;
     natifAiguille();
-    window.LWNatif.etat(JSON.stringify({ s: st.s, sur: !!st.onRoute, v: st.v, zm: st.arrived || st.lost ? 0 : GD.zoomOf(st.x, st.dist, st.v), fl: fl ? [r6(fl.a), r6(fl.b), fl.n === 'v' ? 1 : 0] : null, fini: !!st.arrived,
+    window.LWNatif.etat(JSON.stringify({ s: st.s, sur: !!st.colle, v: st.v, zm: navApproche(st, st.v), fl: fl ? [r6(fl.a), r6(fl.b), fl.n === 'v' ? 1 : 0] : null, fini: !!st.arrived,
       fin: st.stops?.[0]?.d ?? null, vue: nav.view === 'next' ? 1 : nav.view === 'trip' ? 2 : 0, orient: nav.orient,
-      lon: f?.lon, lat: f?.lat }));
+      lon: f?.lon, lat: f?.lat, cap: nav.S.cap }));
   }
   // marges : bandeau en haut, panneau en bas (ou à gauche en paysage) ; suivi 3D : même marge haute que la carte de la page
   function natifMarges() {
@@ -4040,91 +4050,179 @@
   if (NATIF) {
     map.getCanvasContainer().addEventListener('pointerdown', () => { if (nav?.natif && !navVerrou()) window.LWNatif.toucher(); });
     // geste reconnu par la carte native : vue libre, comme sur la carte de la page
-    window.lwGeste = cap => { if (!nav?.natif) return; nav.capLibre = cap; navLibre(); natifAiguille(); };
+    window.lwGeste = cap => { if (lb.natif) return lbLibre(); if (!nav?.natif) return; nav.capLibre = cap; navLibre(); natifAiguille(); };
   }
-  // ---------- Conduite sans trajet ----------
-  // La position est suivie tant que l'accueil est affiché. À l'arrêt : le point bleu avance, la carte le suit s'il y est centré.
-  // En roulant (15 km/h) : même vue que le guidage, cap en haut et inclinée (ou 2D nord en haut, réglage de la boussole),
-  // avec la vitesse, la limitation et le nom de la route. Un geste sur la carte ou l'ouverture d'un panneau la quitte ;
-  // le bouton « Ma position » y revient. Appli Android : la carte native, comme en guidage.
+  // ---------- Position : trois régimes ----------
+  // 1. Préparation (appli ouverte, à l'arrêt) : une position toutes les GEO_PAS secondes, juste assez pour se situer et partir
+  //    d'ici. Le GPS se repose entre deux.
+  // 2. Conduite sans trajet : dès qu'un déplacement est détecté, une position par seconde ; à 15 km/h, la carte passe d'elle-même
+  //    en vue de conduite. Arrêté depuis LB_REPOS, retour au régime 1.
+  // 3. Guidage : une position par seconde, demandée par la session (js/guidage.js). « Fin » en roulant : régime 2 aussitôt.
+  // Même règle dans la voiture (Moteur.demander, 5 s puis 1 s). Appli masquée hors guidage : aucune position.
+  // Vue de conduite, la même que le guidage : cap en haut et inclinée, carte verrouillée sur la voiture ; ou 2D nord en haut, libre
+  // au doigt, retour seul au suivi après 10 s. Avec la vitesse, la limitation et le nom de la route. L'ouverture d'un panneau la
+  // quitte, le retour à l'accueil y revient. Appli Android : la carte native, comme en guidage.
   // Limitation et nom : un court trajet demandé au serveur droit devant (R), lu à la position ; redemandé quand on en sort.
-  const LB_V = 4.2, lb = { watch: null, on: false, vue: false, f: null, v: 0, cap: null, R: null, t: 0, vite: 0, lent: 0, raf: 0 };
-  function suivreMoi(centrer) {
+  // Hors du tracé pendant un guidage : même suivi, même limitation, même nom de route (navHors).
+  const LB_V = 4.2, GEO_PAS = 10000, LB_REPOS = 90000;
+  const lb = { watch: null, pasT: 0, on: false, vue: false, libre: false, f: null, ref: null, v: 0, cap: null, R: null, t: 0, vite: 0, lent: 0, raf: 0, plus: 0 };
+  const geoDe = p => lbFix(p.coords, p.timestamp), geoRefus = e => { if (e.code === 1) geoArret(); };
+  function geoVeille(centrer) {
     if (centrer) lb.on = true;
-    if (nav || document.hidden || lb.watch != null || !navigator.geolocation) return;
-    lb.watch = navigator.geolocation.watchPosition(p => lbFix(p.coords, p.timestamp), () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    if (nav || document.hidden || lb.watch != null || lb.pasT || !navigator.geolocation) return;
+    const lire = () => { navigator.geolocation.getCurrentPosition(p => { if (lb.pasT) geoDe(p); }, geoRefus, { enableHighAccuracy: true, maximumAge: 3000, timeout: GEO_PAS - 1000 }); };
+    lb.pasT = setInterval(lire, GEO_PAS); lire();
   }
-  function lbArret() { if (lb.watch != null) navigator.geolocation.clearWatch(lb.watch); lb.watch = null; lbQuitter(); }
-  // quitte la vue de conduite ; libre : la carte reste où elle est, le point bleu n'est plus suivi
-  function lbQuitter(libre = false) {
-    if (libre) lb.on = false;
+  function geoRoule() {
+    if (nav || document.hidden || lb.watch != null || !navigator.geolocation) return;
+    clearInterval(lb.pasT); lb.pasT = 0; lb.lent = performance.now();
+    lb.watch = navigator.geolocation.watchPosition(geoDe, geoRefus, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  }
+  function geoArret() {
+    if (lb.watch != null) navigator.geolocation.clearWatch(lb.watch);
+    clearInterval(lb.pasT); lb.pasT = 0; lb.watch = null; lb.ref = null; lbQuitter();
+  }
+  // quitte la vue de conduite
+  function lbQuitter() {
     lb.vite = 0; if (!lb.vue) return;
-    lb.vue = false; clearTimeout(lb.cadT); cancelAnimationFrame(lb.raf); lb.car?.remove();
-    document.body.classList.remove('libre'); syncPad(); $('#nvSpeed').classList.add('hidden'); $('#lbRue').hidden = true;
-    if (lb.natif) { lb.natif = false; natifFin(); }
+    lb.vue = false; clearTimeout(lb.cadT); clearTimeout(lb.libreT); cancelAnimationFrame(lb.raf); lb.car?.remove();
+    document.body.classList.remove('libre'); $('#btnLocate').classList.remove('on'); syncPad(); $('#nvSpeed').classList.add('hidden'); $('#lbRue').hidden = true; $('#nvRecenter').classList.add('hidden');
+    if (lb.natif) { lb.natif = false; natifFin(); } else gestes(true);
     if (nav) return;
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    if (me) { meMarker?.setLngLat([me.lng, me.lat]).addTo(map); map.jumpTo({ center: [me.lng, me.lat], zoom: Math.min(map.getZoom(), LOCATE_ZOOM), bearing: libre ? map.getBearing() : 0, pitch: 0 }); }
+    if (me) { meMarker?.setLngLat([me.lng, me.lat]).addTo(map); map.jumpTo({ center: [me.lng, me.lat], zoom: Math.min(map.getZoom(), LOCATE_ZOOM), bearing: 0, pitch: 0 }); }
   }
   function lbFix(c, t) {
     if (nav || c.accuracy > 100) return;
-    const p = [c.longitude, c.latitude], prec = lb.f;
+    const p = [c.longitude, c.latitude], prec = lb.f, now = performance.now();
     let v = c.speed; if (v == null || isNaN(v)) v = prec ? hav(prec.p, p) / Math.max(.5, (t - prec.t) / 1000) : 0;
     lb.v = v > 90 ? lb.v : v * .6 + lb.v * .4;
     if (c.heading != null && !isNaN(c.heading) && v > 1.5) lb.cap = c.heading; else if (prec && v > 3 && hav(prec.p, p) > 6) lb.cap = GD.bearing(prec.p, p);
-    lb.f = { p, t, at: performance.now() }; me = { lat: p[1], lng: p[0] };
+    lb.f = { p, t, at: now }; me = { lat: p[1], lng: p[0] };
     meMarker?.setLngLat(p);
+    if (lb.watch == null) {
+      // préparation : déplacement détecté (vitesse du GPS, ou nettement plus loin que l'imprécision depuis la position de repos)
+      const bouge = c.speed > 2.5 || lb.ref && hav(lb.ref.p, p) > Math.max(40, 1.5 * (c.accuracy + lb.ref.acc));
+      if (!lb.ref || bouge) lb.ref = { p, acc: c.accuracy };
+      if (bouge) geoRoule();
+    } else if (v > .8) lb.lent = now;
+    else if (now - lb.lent > LB_REPOS) {
+      geoArret(); geoVeille();
+      if (lb.reprise) { lb.reprise = false; if (lbIci() && localStorage.getItem('ve:navSave')) openOv('sheetResume'); }
+      return;
+    }              // arrêté : retour à la carte de la page (bornes, recherche)
     lb.vite = lb.v > LB_V ? lb.vite + 1 : 0;
-    const ici = current === 'home' && !sheets.home.classList.contains('searching') && !rt && !$('#scrim').classList.contains('on');
-    if (lb.vue) {
-      if (lb.v > .8) lb.lent = performance.now();
-      if (!ici || performance.now() - lb.lent > 90000) return lbQuitter();            // arrêté depuis 1 min 30 : retour à la carte de la page (bornes, recherche)
-    } else if (lb.on && ici) {
-      if (lb.vite >= 2 && lb.cap != null) lbEntrer();
-      else if (!map.isMoving() && hav([map.getCenter().lng, map.getCenter().lat], p) > 8) map.easeTo({ center: p, duration: 600 });
+    // on roule sans avoir répondu à « Guidage interrompu » : la fiche se replie, elle revient à l'arrêt
+    if (lb.vite >= 2 && !$('#sheetResume').classList.contains('hidden')) { closeOv(); lb.reprise = true; }
+    const ici = lbIci();
+    if (lb.vue) { if (!ici) return lbQuitter(); }
+    else if (lb.on && ici) {
+      if (lb.vite >= 2 && lb.cap != null && now - gesteA > FREE_MS) lbEntrer();      // carte en cours d'exploration : on attend
+      else if (!map.isMoving() && !touched && hav([map.getCenter().lng, map.getCenter().lat], p) > 8) map.easeTo({ center: p, duration: 600 });
     }
     if (lb.vue) { lbLimite(p); lbAffiche(); if (lb.natif) lbNatif(); }
   }
+  // l'accueil seul à l'écran : ni recherche, ni trajet en préparation, ni panneau
+  const lbIci = () => current === 'home' && !sideSheet && !sheets.home.classList.contains('searching') && !rt && !$('#scrim').classList.contains('on');
   function lbEntrer() {
-    lb.vue = true; lb.lent = lb.last = performance.now(); lb.aff = null; lb.brg = lb.cap; lb.zoom = Math.max(15, map.getZoom()); lb.cam = null;
-    document.body.classList.add('libre'); syncPad(); $('#nvSpeed').hidden = false; $('#nvSpeed').classList.remove('hidden', 'vg', 'vg-in');
-    if (NATIF) { lb.natif = true; natifOuvrir(); window.LWNatif.libre(); window.LWNatif.marges(sheetL(), 0, 0, sheetH() + 10, .56); lbNatif(); return; }
+    lb.vue = true; lb.libre = false; lb.plus = 0; lb.last = performance.now(); lb.aff = null; lb.brg = lb.cap; lb.zoom = Math.max(15, map.getZoom()); lb.cam = null;
+    document.body.classList.add('libre'); $('#btnLocate').classList.add('on'); syncPad(); $('#nvSpeed').hidden = false; $('#nvSpeed').classList.remove('hidden', 'vg', 'vg-in'); lbBoussole();
+    if (NATIF) { lb.natif = true; natifOuvrir(); window.LWNatif.libre(); lbMarges(); lbNatif(); return; }
+    gestes(!lbVerrou());
     if (!lb.car) { const el = document.createElement('div'); el.className = 'nv-car'; el.innerHTML = CAR_SVG; lb.car = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }); }
     lb.car.setLngLat(lb.f.p).addTo(map); meMarker?.remove(); lbImage(performance.now());
   }
-  const lbOrient = () => store.get('navOrient', '3d') === '2d' ? '2d' : '3d';
+  const lbOrient = () => store.get('navOrient', '3d') === '2d' ? '2d' : '3d', lbVerrou = () => lb.vue && lbOrient() === '3d';
+  const lbMarges = () => window.LWNatif.marges(sheetL(), 0, 0, sheetH() + 10, .56);
   function lbNatif() { window.LWNatif.etat(JSON.stringify({ s: -1, sur: false, v: lb.v, vue: 0, orient: lbOrient(), lon: lb.f.p[0], lat: lb.f.p[1], cap: lb.cap })); }
+  // geste en 2D : carte libre, « Recentrer », retour seul au suivi 10 s après
+  function lbLibre() {
+    if (!lb.vue || lbVerrou()) return;
+    lb.libre = true; $('#nvRecenter').classList.remove('hidden');
+    clearTimeout(lb.libreT); lb.libreT = setTimeout(lbRecentrer, FREE_MS);
+  }
+  function lbRecentrer() {
+    if (!lb.vue) return;
+    clearTimeout(lb.libreT); lb.libre = false; lb.cam = null; lb.plus = 0; $('#nvRecenter').classList.add('hidden');
+    if (lb.natif) window.LWNatif.recentrer();
+  }
+  function lbBoussole() {
+    const d3 = lbOrient() === '3d', b = $('#lbCompass');
+    $('#lbBadge').textContent = d3 ? '3D' : '2D'; b.classList.toggle('d2', !d3);
+    b.setAttribute('aria-label', d3 ? 'Suivi 3D, cap en haut (appui : 2D, nord en haut)' : 'Suivi 2D, nord en haut (appui : 3D)');
+    $('#lbNeedle').setAttribute('transform', `rotate(${(d3 ? -(lb.cap || 0) : 0).toFixed(1)} 15 15)`);
+  }
+  $('#lbCompass').addEventListener('click', () => {
+    if (!lb.vue) return; if (lb.libre) return lbRecentrer();
+    store.set('navOrient', lbOrient() === '3d' ? '2d' : '3d'); lb.cam = null; lbBoussole();
+    if (lb.natif) lbNatif(); else gestes(!lbVerrou());
+    toast(lbOrient() === '3d' ? 'Suivi 3D : cap en haut' : 'Suivi 2D : nord en haut');
+  });
   // carte de la page : position prolongée entre deux points du GPS, à la cadence du défilement (comme navEtape)
   function lbImage(t) {
     if (!lb.vue || lb.natif) return;
-    const dt = Math.min(.6, (t - lb.last) / 1000), f = lb.f, k = lb.cap * Math.PI / 180, m = lb.v * Math.min(1.5, (performance.now() - f.at) / 1000); lb.last = t;
-    const w = [f.p[0] + m * Math.sin(k) / (111320 * Math.cos(f.p[1] * Math.PI / 180)), f.p[1] + m * Math.cos(k) / 110540], e = 1 - Math.exp(-dt / .4);
-    lb.aff = lb.aff ? [lb.aff[0] + (w[0] - lb.aff[0]) * e, lb.aff[1] + (w[1] - lb.aff[1]) * e] : w;
+    const dt = Math.max(0, Math.min(.6, (t - lb.last) / 1000)), f = lb.f, w = GD.devant({ lon: f.p[0], lat: f.p[1] }, lb.v, lb.cap, (performance.now() - f.at) / 1000), e = 1 - Math.exp(-dt / .4); lb.last = t;
+    lb.aff = lb.aff && hav(lb.aff, w) < 300 ? [lb.aff[0] + (w[0] - lb.aff[0]) * e, lb.aff[1] + (w[1] - lb.aff[1]) * e] : w;
     lb.brg += ((((lb.cap - lb.brg) % 360) + 540) % 360 - 180) * (1 - Math.exp(-dt / .35));
-    const d3 = lbOrient() === '3d', z = lb.v > 25 ? 15.2 : lb.v > 16.5 ? 15.8 : lb.v > 8 ? 16.5 : 16.8; lb.zoom += (z - lb.zoom) * Math.min(1, dt * .8);
+    const d3 = lbOrient() === '3d', z = GD.zoomVitesse(lb.v); lb.zoom += (z - lb.zoom) * Math.min(1, dt * .8);
     const H = map.getContainer().clientHeight, b = sheetH() + 10;
-    const cm = { center: lb.aff, bearing: d3 ? ((lb.brg % 360) + 540) % 360 - 180 : 0, pitch: d3 ? 52 : 0, zoom: lb.zoom, padding: { top: Math.max(0, Math.min(H * (d3 ? .56 : .1), H - b - 110)), bottom: b, left: sheetL(), right: 0 } };
-    if (lb.v > .3 || !lb.cam) { lb.car.setLngLat(lb.aff).setRotation(lb.brg); map.jumpTo(cm); lb.cam = cm; }
+    const cm = { center: lb.aff, bearing: d3 ? ((lb.brg % 360) + 540) % 360 - 180 : 0, pitch: d3 ? 52 : 0, zoom: lb.zoom + lb.plus - (d3 ? 0 : .3), padding: { top: d3 ? Math.max(0, Math.min(H * .56, H - b - 110)) : 0, bottom: b, left: sheetL(), right: 0 } };
+    if (lb.v > .3 || !lb.cam) { lb.car.setLngLat(lb.aff).setRotation(lb.brg); if (!lb.libre) { map.jumpTo(cm); lb.cam = cm; } }
     lb.cadT = setTimeout(() => { lb.raf = requestAnimationFrame(lbImage); }, lb.v > 1 ? 34 : 250);
   }
+  // route sous la voiture : { lim, nom }, lue sur le court trajet demandé droit devant
+  function lbLu() {
+    const R = lb.R, m = R && lb.f && GD.project(R, lb.f.p); if (!m || m.off >= 25) return null;
+    const q = R.speed.find(q => m.s >= q.d0 && m.s < q.d1), x = R.ins.filter(x => x.d <= m.s + 1 && x.sign !== 4).pop(), r = x && GD.road(x);
+    return { lim: q ? Math.round(q.v) : 0, nom: r ? [r.ref.split(/[;,]/)[0].trim(), r.name].filter(Boolean).join(' · ') : '' };
+  }
+  const lbNom = nom => { $('#lbRue').hidden = !nom; $('#lbRue').textContent = nom || ''; };
   function lbAffiche() {
-    const R = lb.R, m = R && GD.project(R, lb.f.p), sur = m && m.off < 25, lim = sur && R.speed.find(q => m.s >= q.d0 && m.s < q.d1);
-    const kmh = Math.round(lb.v * 3.6), L = lim ? Math.round(lim.v) : 0; let nom = '';
-    if (sur) { const x = R.ins.filter(x => x.d <= m.s + 1 && x.sign !== 4).pop(), q = x && GD.road(x); if (q) nom = [q.ref.split(/[;,]/)[0].trim(), q.name].filter(Boolean).join(' · '); }
+    const q = lbLu(), kmh = Math.round(lb.v * 3.6), L = q?.lim || 0;
     $('#nvV').textContent = kmh; $('#nvLim').hidden = !L; $('#nvLim').textContent = L || '';
     $('#nvSpeed').classList.toggle('over', !!L && kmh > L + 2);
-    $('#lbRue').hidden = !nom; $('#lbRue').textContent = nom;
+    lbNom(q?.nom); lbBoussole();
   }
   async function lbLimite(p) {
     const R = lb.R, m = R && GD.project(R, p), now = performance.now();
-    if (lb.req || now - lb.t < 8000 || (m && m.off < 25 && R.total - m.s > lb.v * 6)) return;
+    if (lb.req || lb.cap == null || now - lb.t < 8000 || (m && m.off < 25 && R.total - m.s > lb.v * 6)) return;
     lb.req = true; lb.t = now;
     const k = lb.cap * Math.PI / 180, d = Math.max(600, lb.v * 60), q = [p[0] + d * Math.sin(k) / (111320 * Math.cos(p[1] * Math.PI / 180)), p[1] + d * Math.cos(k) / 110540];
     try { const c = await GD.route([p, q], lb.cap, {}); lb.R = GD.prepare(c, []); if (lb.vue) lbAffiche(); } catch {} finally { lb.req = false; }
   }
-  map.on('dragstart', e => { if (e.originalEvent && !nav) lbQuitter(true); });
-  map.getCanvasContainer().addEventListener('pointerdown', () => { if (lb.vue) lbQuitter(true); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) lbArret(); else if (!nav && lb.on) suivreMoi(); });
+  // guidage, hors du tracé : la limitation et le nom de la route réellement suivie, comme en conduite sans trajet
+  function navHors(st) {
+    const f = nav.S.lastFix;
+    if (st.lost !== 'off' || st.arrived || !f) return lbNom('');
+    lb.f = { p: [f.lon, f.lat], t: f.t, at: performance.now() }; lb.v = st.v; lb.cap = nav.S.cap;
+    lbLimite(lb.f.p); lbNom(nav.view === 'follow' ? lbLu()?.nom : '');
+  }
+  map.on('dragstart', e => { if (e.originalEvent && !nav) lbLibre(); });
+  map.on('zoomstart', e => { if (e.originalEvent && !nav) lbLibre(); });
+  // doigt posé (2D) : le suivi s'arrête tout de suite, sinon il annulerait le geste
+  map.getCanvasContainer().addEventListener('pointerdown', () => { if (!lb.vue || lbVerrou()) return; if (lb.natif) window.LWNatif.toucher(); else lbLibre(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) geoArret(); else if (!nav && lb.on) geoVeille(); });
+  addEventListener('resize', () => { lb.cam = null; if (lb.vue && lb.natif) setTimeout(() => { if (lb.vue) lbMarges(); }, 60); });
+
+  // ---------- Boutons + et − (tablette en paysage) ----------
+  // En suivi (guidage ou conduite) : l'échelle change, la voiture reste suivie, même en 3D verrouillée ;
+  // le zoom automatique (vitesse, manœuvres) continue autour de l'échelle choisie. Ailleurs : zoom ordinaire de la carte. Bornes comme dans la voiture (CarteNative.zoom).
+  const zoomBorne = z => Math.max(-3, Math.min(3, z));
+  function zoomer(d) {
+    if (nav) {
+      if (nav.natif) { window.LWNatif.zoom(d); if (nav.view !== 'follow') armOv(); else if (!nav.follow) armFree(); return; }
+      if (nav.view === 'follow' && nav.follow) { nav.plus = zoomBorne((nav.plus || 0) + d); nav.cam = null; return; }
+      map.easeTo({ zoom: map.getZoom() + d, duration: 250 }); if (nav.view === 'follow') armFree(); else armOv();
+      return;
+    }
+    if (lb.vue) {
+      if (lb.natif) { window.LWNatif.zoom(d); if (lb.libre) lbLibre(); return; }
+      if (!lb.libre) { lb.plus = zoomBorne(lb.plus + d); lb.cam = null; return; }
+      lbLibre();
+    }
+    map.easeTo({ zoom: map.getZoom() + d, duration: 250 });
+  }
+  $('#btnZoomIn').addEventListener('click', () => zoomer(1)); $('#btnZoomOut').addEventListener('click', () => zoomer(-1));
 
   async function startNav() {
     if (!rt?.plan?.vars.length || rt.plan.busy || nav) return;
@@ -4162,7 +4260,7 @@
     const simPath = SIM && new URLSearchParams(location.search).has('manque') ? v.path : null;
     nav.S = new GD.Session({ path: C.path, stops: C.stops, routeOpts: rtOpts(), sim: SIM, simPath, onState: navState, onEvent: navEvent });
     if (SIM) window.__nav = nav;                            // simulation : accès pour les tests
-    lbArret();
+    geoArret();
     document.body.classList.add('nav');
     setTimeout(() => nav && checkBusy(), 4000);             // prochaine recharge déjà occupée au départ : signalée tout de suite
     clearMarkers(); placeAltTags(null); hideTip(); closeOv();
@@ -4182,7 +4280,8 @@
     if (NATIF) natifDebut();
     setTimeout(() => { if (nav) { navPad(); if (!nav.natif) nav.raf = requestAnimationFrame(navFrame); } }, 50);
   }
-  function stopNav() {
+  // rouler : « Fin » en roulant passe à la conduite sans trajet
+  function stopNav(rouler = true) {
     if (!nav) return;
     try { localStorage.removeItem('ve:navSave'); } catch {}
     const N = nav; nav = null; navTrans(); navNoms(); navGestes();
@@ -4196,10 +4295,21 @@
     document.body.classList.remove('nav', 'nv-exp');
     nvTop.classList.add('hidden'); $('#nvFab').classList.add('hidden'); $('#nvSpeed').classList.add('hidden'); document.body.classList.remove('nv-on'); $('#nvRecenter').classList.add('hidden'); $('#nvSay').classList.add('hidden');
     closeOv();
+    lbNom('');
+    // « Fin » en roulant : on passe directement à la conduite sans trajet, sans revenir à la préparation
+    const f = N.S.lastFix;
+    if (rouler && !SIM && f && N.S.v > LB_V && N.S.cap != null) {
+      lb.on = true; lb.f = { p: [f.lon, f.lat], t: f.t, at: performance.now() }; lb.v = N.S.v; lb.cap = N.S.cap; me = { lat: f.lat, lng: f.lon };
+      if (rt) endRoute(); else openSheet('home');
+      geoRoule(); if (lbIci()) { lbEntrer(); lbAffiche(); }
+      navNettoie(); return;
+    }
     if (me) meMarker?.addTo(map);
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).easeTo({ pitch: 0, bearing: 0, duration: 500 });
     if (rt?.legs) { setLines(rt.legs); placePoints(); openSheet('route'); setTimeout(fitRoute, 520); } else openSheet('home');
-    suivreMoi();
+    geoVeille(); navNettoie();
+  }
+  function navNettoie() {
     $('#nvTrafic').hidden = true; $('#nvTrafic2').hidden = true; $('#nvTrPop').hidden = true; $('#nvVigil').hidden = true; $('#nvSpeed').classList.remove('vg', 'vg-in'); updateRouteTraffic();
   }
   // écran allumé pendant le guidage (redemandé au retour dans l'appli)
@@ -4278,15 +4388,14 @@
     detTrail(D);                      // détour vert en cours, coupé de la même façon
     if (nav.view === 'follow' && nav.follow && !nav.hold) {
       const v = nav.S.v, st = nav.st;
-      // la vue ne recule vraiment qu'au-delà de 60 km/h (v en m/s), comme Google Maps ; mêmes niveaux qu'Android Auto
-      let z = v > 25 ? 15.2 : v > 16.5 ? 15.8 : v > 8 ? 16.5 : 16.8;
-      if (st && !st.arrived && !st.lost) z = Math.max(z, GD.zoomOf(st.x, st.dist, v));       // on se rapproche avant une manœuvre
+      // la vue recule avec la vitesse (v en m/s) et se rapproche avant une manœuvre ; mêmes niveaux qu'Android Auto
+      const z = Math.max(GD.zoomVitesse(v), navApproche(st, v));
       nav.zoom += (z - nav.zoom) * Math.min(1, dt * .8);
       // passage 3D ↔ 2D en douceur (≈ 0,5 s) : cap, inclinaison et place de la voiture
       const tk = nav.orient === '3d' ? 1 : 0, moving = nav.k !== tk;
       if (moving) nav.k = tk > nav.k ? Math.min(1, nav.k + dt * 2) : Math.max(0, nav.k - dt * 2);
       const k = smooth(nav.k), cam = ((D.cam % 360) + 540) % 360 - 180;
-      const cm = { center: D.ll, bearing: cam * k, pitch: 52 * k, zoom: nav.zoom - .3 * (1 - k) };     // caméra 3D : dans l'axe de la route sous la voiture
+      const cm = { center: D.ll, bearing: cam * k, pitch: 52 * k, zoom: nav.zoom + (nav.plus || 0) - .3 * (1 - k) };     // caméra 3D : dans l'axe de la route sous la voiture
       if (moving || nav.padT3 == null) { if (nav.padT3 == null) navPad(); cm.padding = navFollowPad(); }
       if (dt > 0) navDefil(dt, D, cm.zoom, k > .5);
       if (!memeCam(cm, nav.cam)) { nav.cam = cm; map.jumpTo(cm); navRedraw = true; }
@@ -4333,13 +4442,14 @@
     box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
   }
   function navFollow() {
-    if (!nav) return;
+    if (!nav) return lbRecentrer();
+    nav.plus = 0;
     clearTimeout(nav.freeT); clearTimeout(nav.ovT); nav.follow = true; nav.hold = false; nav.touche = false; nav.view = 'follow';
     $('#nvRecenter').classList.add('hidden');
     viewUi(); compassUi(); navPad();
     if (nav.natif) window.LWNatif.recentrer();
   }
-  $('#nvRecenter').addEventListener('click', navFollow);
+  $('#nvRecenter').addEventListener('click', () => navFollow());
   // ----- Aperçus (nord en haut) : jusqu'à la prochaine étape, puis tout le trajet restant -----
   // Bouton : suivi → prochaine étape → trajet complet → suivi (sans étape intermédiaire : suivi ↔ trajet complet).
   // Raccourcis du panneau : ligne du prochain arrêt → prochaine étape ; ligne de l'arrivée (panneau déplié) → trajet complet.
@@ -4685,6 +4795,7 @@
     else if (prev && nav.back && st.s - prev.s >= 5000) { nav.odo += st.s - prev.s; nav.used += pctR(nav.S.R, prev.s, st.s); awayJump(st.s - prev.s); }
     if (!nvIn.classList.contains('swap')) renderBanner();
     renderNavSheet(); navSheets();
+    navHors(st);
     if (nav.view !== 'follow') {
       // en roulant, une manœuvre passe sous 500 m (ou une nouvelle arrive déjà sous 500 m) : retour au suivi
       const near = st.x && !st.arrived && st.v > 3 && st.dist < OV_TURN && (!prev || prev.x !== st.x || prev.dist >= OV_TURN);
@@ -4790,7 +4901,7 @@
     setHtml(nvIn, h);
     const kmh = Math.round(st.v * 3.6);
     $('#nvV').textContent = kmh;
-    const lim = st.lost ? 0 : st.limit;                 // hors du tracé : la limitation du tracé ne vaut pas ici
+    const lim = st.lost === 'off' ? lbLu()?.lim : st.lost ? 0 : st.limit;                 // hors du tracé : la limitation de la route réellement suivie
     $('#nvLim').hidden = !lim; $('#nvLim').textContent = lim ? Math.round(lim) : '';
     $('#nvSpeed').classList.toggle('over', !!lim && kmh > Math.round(lim) + 2);
     const then = !A && !M && !st.arrived && !st.rerouting && st.after && st.dist < 300;

@@ -55,7 +55,7 @@ const cas = [[14, 12, 'ville'], [10, 24, 'route'], [6, 33, 'autoroute'], [24, 9,
     horloge += 1000; S.fix(f);
     pos.push({ f, r: { s: st.s, k: st.x ? st.x.k : -1, dist: st.dist, apres: st.after ? st.after.k : -1, v: st.v, limite: st.lost ? 0 : st.limit, perdu: st.lost || '', arrive: st.arrived, destT: st.destT, destD: st.destD, proT: st.nextT }, dit: dit.splice(0), ev: ev.splice(0) });
   }
-  return { nom, ...t, depart, tangentes: [0, .1, .25, .5, .77, 1].map(k => [R.total * k, 6 + 8 * k, GD.tangent(R, R.total * k, 6 + 8 * k)]), consignes: R.ins.map(x => ({ fleche: GD.arrowOf(R, x) || [], fin: x.out, det: !!x.det, dir: x.dir, zoom: [GD.zoomOf(x, 100, 5), GD.zoomOf(x, 200, 30), GD.zoomOf(x, 300, 5)], genre: GD.icon(x), delta: x.delta, phrase: GD.phrase(x), futur: GD.phrase(x, true) })), total: R.total, temps: R.time, positions: pos };
+  return { nom, ...t, depart, tangentes: [0, .1, .25, .5, .77, 1].map(k => [R.total * k, 6 + 8 * k, GD.tangent(R, R.total * k, 6 + 8 * k)]), consignes: R.ins.map(x => ({ fleche: GD.arrowOf(R, x) || [], fin: x.out, det: !!x.det, dir: x.dir, zoom: [GD.zoomOf(x, 100, 5), GD.zoomOf(x, 200, 30), GD.zoomOf(x, 300, 5), GD.zoomOf(x, 300, 30), GD.zoomOf(x, 420, 11, true), GD.zoomVitesse(3 + x.d % 30), 3 + x.d % 30], genre: GD.icon(x), delta: x.delta, phrase: GD.phrase(x), futur: GD.phrase(x, true) })), total: R.total, temps: R.time, positions: pos };
 });
 const dites = [12, 87, 240, 310, 949, 950, 1000, 1500, 1950, 2000, 12340].map(d => [d, GD.sayDist(d)]);
 // Réseaux regroupés et filtres : le code même de js/app.js, sur des noms qui couvrent tous ses cas (LW_STATIONS : vrai stations.json)

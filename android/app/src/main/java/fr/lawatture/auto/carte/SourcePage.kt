@@ -53,6 +53,8 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
     override var semis: List<Pair<LL, String>> = emptyList(); private set
     override var peages: List<Pair<LL, String>> = emptyList(); private set
     override val hautSuivi get() = haut
+    private var libre0 = false
+    override val enRoute get() = libre0
     override var detours: List<Detour> = emptyList(); private set
     override var contournes: List<Contourne> = emptyList(); private set
     override var debut = 0; private set
@@ -76,7 +78,7 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
             val a = o.optJSONArray("arrets") ?: JSONArray()
             val arrets = List(a.length()) { a.getJSONObject(it).let { q -> Arret(q.optString("nom"), q.getDouble("lon"), q.getDouble("lat"), recharge = q.optBoolean("r"), final = q.optBoolean("f"), ci = q.optInt("ci", -1)) } }
             if (ll.size < 2) return@ui
-            detours = emptyList(); contournes = emptyList(); debut = 0
+            detours = emptyList(); contournes = emptyList(); debut = 0; libre0 = false; s = -1.0; pos = null
             trace0 = Trace(Chemin(ll, 0.0, 0.0, emptyList(), emptyList(), emptyMap()), arrets)
             ouvrirCarte()
             carte?.carteChange()
@@ -121,7 +123,7 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
             carte?.vigilChange()
         }
         /** Conduite sans trajet : la carte suit les positions reçues par etat(). */
-        @JavascriptInterface fun libre() = ui { trace0 = null; detours = emptyList(); contournes = emptyList(); fl = null; s = -1.0; vue0 = 0; semis = emptyList(); peages = emptyList(); ouvrirCarte(); carte?.carteChange() }
+        @JavascriptInterface fun libre() = ui { trace0 = null; detours = emptyList(); contournes = emptyList(); fl = null; s = -1.0; vue0 = 0; semis = emptyList(); peages = emptyList(); trafic0 = emptyList(); vigil0 = emptyList(); libre0 = true; ouvrirCarte(); carte?.toutChange() }
         /** Bornes le long du trajet : [[lon,lat,disponibilité]…]. */
         @JavascriptInterface fun bornes(j: String) = ui {
             val a = JSONArray(j); semis = List(a.length()) { a.getJSONArray(it).let { p -> LL(p.getDouble(0), p.getDouble(1)) to p.optString(2) } }
@@ -135,7 +137,10 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
         /** Doigt posé sur la carte (et non sur un bouton ou un panneau de la page) : ses mouvements vont à la carte native. */
         @JavascriptInterface fun toucher() = ui { if (mv != null && !surCarte) { surCarte = true; attente.forEach { mv?.dispatchTouchEvent(it); it.recycle() }; attente.clear() } }
         @JavascriptInterface fun recentrer() = ui { carte?.recentrer() }
-        @JavascriptInterface fun fin() = ui { fermerCarte() }
+        /** Boutons + et − (tablette en paysage). */
+        @JavascriptInterface fun zoom(d: Int) = ui { carte?.zoom(d) }
+        /** Fermée un peu plus tard : du guidage à la conduite sans trajet (ou l'inverse), la même carte sert, sans écran vide. */
+        @JavascriptInterface fun fin() = ui { page.removeCallbacks(fermeture); enFermeture = true; page.postDelayed(fermeture, 400) }
     }
 
     /*
@@ -156,8 +161,10 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
         geste0 = t; page.evaluateJavascript("window.lwGeste&&lwGeste($cap)", null)
     }
 
+    private var enFermeture = false; private val fermeture = Runnable { fermerCarte() }
     private fun ouvrirCarte() {
-        if (mv != null) return
+        val reprise = enFermeture; enFermeture = false; page.removeCallbacks(fermeture)
+        if (mv != null) { if (reprise) { carte?.recentrer(); page.evaluateJavascript("window.lwNatifPret&&lwNatifPret()", null) }; return }
         org.maplibre.android.MapLibre.getInstance(act)
         val m = MapView(act, MapLibreMapOptions.createFromAttributes(act).textureMode(false))
         m.onCreate(null); m.setBackgroundColor(if (nuit0) Color.rgb(41, 104, 104) else Color.rgb(215, 231, 196))
@@ -171,6 +178,7 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
         page.evaluateJavascript("window.lwNatifPret&&lwNatifPret()", null)
     }
     private fun fermerCarte() {
+        enFermeture = false; page.removeCallbacks(fermeture)
         val m = mv ?: return
         page.setOnTouchListener(null); attente.forEach { it.recycle() }; attente.clear(); surCarte = false
         carte?.fermer(); mv = null; trace0 = null; s = -1.0

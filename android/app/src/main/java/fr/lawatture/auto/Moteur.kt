@@ -289,7 +289,7 @@ object Moteur {
             if (v > 90) brute else brute.copy(vitesse = v, cap = brute.cap ?: if (m > 5) Geo.cap(av.ll, brute.ll) else av.cap) }
         derniere = f; recue = SystemClock.elapsedRealtime()
         val g = guidage
-        if (g != null) { etat = g.position(f); libre = null } else conduire(f)
+        if (g != null) { etat = g.position(f); if (g.perdu == "off" && !g.arrive) conduire(f, true) else libre = null } else conduire(f)
         prevenir { it.position(f) }
         if (fondPerime(f)) actualiserFond()
         if (g != null && electrique && SystemClock.elapsedRealtime() - occupeeLe > 120_000) {
@@ -299,15 +299,15 @@ object Moteur {
     }
 
     /* ------------------------ Conduite sans trajet ------------------------ */
-    /** Vitesse (m/s), limitation et nom de la route sous la voiture ; null à l'arrêt et en guidage. */
+    /** Vitesse (m/s), limitation et nom de la route sous la voiture ; null à l'arrêt et en guidage sur le tracé. */
     class Libre(val v: Double, val limite: Int, val rue: String)
     var libre: Libre? = null; private set
     private var route: Trace? = null; private var routeLe = 0L; private var routeEnCours = false
     /** Limitation et nom : un court trajet demandé au serveur droit devant, lu à la position, redemandé quand on en sort (lbLimite dans app.js). */
-    private fun conduire(f: Position) {
+    private fun conduire(f: Position, hors: Boolean = false) {
         val t = SystemClock.elapsedRealtime(); val v = f.vitesse ?: 0.0
         if (v > 3) { rouleA = t; if (!roule) { roule = true; ajusterCadence() } } else if (roule && t - rouleA > 90_000) { roule = false; ajusterCadence() }
-        if (!roule) { if (libre != null) { libre = null; prevenir { it.etatChange() } }; return }
+        if (!roule && !hors) { if (libre != null) { libre = null; prevenir { it.etatChange() } }; return }
         val r = route; val m = r?.projeter(f.ll)?.takeIf { it.ecart < 25 }
         libre = Libre(v, if (m != null) r.limiteA(m.s) else 0, if (m != null) r.consignes.lastOrNull { it.d <= m.s + 1 && it.sign != 4 }?.let(Phrases::route).orEmpty() else "")
         prevenir { it.etatChange() }
