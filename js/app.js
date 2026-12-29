@@ -1185,14 +1185,18 @@
       : `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`;
     location.href = url;
   });
+  // Partage d'un texte et d'un lien : menu du téléphone (appli Android : pont LWPartage, une WebView n'a pas
+  // navigator.share), sinon copie. Partage annulé : rien ; refusé par le navigateur : copie.
+  async function partager({ title, text, url }, copie = 'Lien copié') {
+    if (window.LWPartage) return window.LWPartage.texte(title, `${text}\n${url}`);
+    if (navigator.share) { try { return await navigator.share({ title, text, url }); } catch (e) { if (e?.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(`${text}\n${url}`); toast(copie); } catch { toast('Partage impossible'); }
+  }
   $('#btnMoreShare').addEventListener('click', async () => {
     const s = selected; if (!s) return;
     const url = `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`;
     const text = [s.net, s.site, s.addr, s.kw ? s.kw + ' kW' : ''].filter(Boolean).join(' · ');
-    try {
-      if (navigator.share) await navigator.share({ title: s.net, text, url });
-      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Lien copié'); }
-    } catch {}
+    partager({ title: s.net, text, url });
   });
 
   // ---------- Feuilles ----------
@@ -1958,10 +1962,7 @@
     if (!pin) return;
     const url = `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lon}`;
     const text = [pin.name, pin.label].filter(Boolean).join(' · ');
-    try {
-      if (navigator.share) await navigator.share({ title: pin.name, text, url });
-      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Lien copié'); }
-    } catch {}
+    partager({ title: pin.name, text, url });
   });
 
   // ---------- Itinéraire : fiche « Destinations », tracé estimé, points de passage ----------
@@ -3300,7 +3301,7 @@
     // « Recommandé », pas « Le plus rapide » : le profil « car » du serveur pèse aussi un peu la distance (15 s par km) et
     // les petites routes ; une autre variante peut être plus rapide de moins d'une minute
     const nom = { equilibre: 'Équilibré', court: 'Économe', eco: 'Sans péage' }[v.id];
-    const badge = v.id === 'enregistre' ? '<span class="pl-badge">Tracé enregistré</span>' : k === 0 ? '<span class="pl-badge">Recommandé</span>' : `<span class="pl-badge grey">${nom ? nom + ' · ' : ''}${d < 1 ? nom ? 'même durée' : 'Même durée' : '+' + d + ' min'}</span>`;
+    const badge = v.id === 'enregistre' ? `<span class="pl-badge">${rt.recu && !savedEntry() ? 'Trajet partagé' : 'Tracé enregistré'}</span>` : k === 0 ? '<span class="pl-badge">Recommandé</span>' : `<span class="pl-badge grey">${nom ? nom + ' · ' : ''}${d < 1 ? nom ? 'même durée' : 'Même durée' : '+' + d + ' min'}</span>`;
     return `<div class="pl-top"><span class="pl-dur">${fmtLong(last.arr - s[0].dep)}</span>${badge}</div>
       <div class="pl-meta"><span><svg class="i"><use href="#i-route"/></svg>${fmtKm(v.dist)}</span><span><svg class="i"><use href="#i-flag"/></svg>Arrivée ${hhmm(last.arr)}</span>${relief}${via ? `<span>par ${esc(via)}</span>` : ''}${extra}${trafficTag(v)}</div>`;
   }
@@ -3883,7 +3884,7 @@
     const pts = x.pts.map(p => ({ ...p }));
     if (pts[0].icon === 'locate' && me) Object.assign(pts[0], { lon: me.lng, lat: me.lat });
     rt = { pts, legs: null, err: '', seq: 0, ask: null, nReq: 0 };
-    rt.saved = { key: x.key, sig: keyOf(pts), v: null };
+    rt.saved = { key: x.key, sig: keyOf(pts), v: null }; rt.recu = !!x.recu;
     rt.chSoc = new Map();
     rt.chUser = (x.ch || []).map(([lon, lat, b]) => { const s = stations.find(s => Math.abs(s.lon - lon) < 2e-4 && Math.abs(s.lat - lat) < 2e-4); if (s && b) rt.chSoc.set(s.id, b); return s; }).filter(Boolean);
     sheets.route.classList.remove('collapsed'); openSheet('route'); renderRoute();
@@ -3905,15 +3906,69 @@
     const f = p => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`, w = rt.pts.slice(1, -1).map(f).join('|');
     return `https://www.google.com/maps/dir/?api=1&origin=${f(rt.pts[0])}&destination=${f(rt.pts[rt.pts.length - 1])}${w ? '&waypoints=' + encodeURIComponent(w) : ''}&travelmode=driving${nav ? '&dir_action=navigate' : ''}`;
   }
-  $('#btnPlShare').addEventListener('click', async () => {
+  // ----- Partager le trajet affiché : lien LaWatture, fichier GPX ou Google Maps (js/partage.js) -----
+  const PT = window.LWPartageTrajet;
+  let ptLien = null, ptRecu = false;        // ptRecu : trajet partagé ouvert, il passe avant « Guidage interrompu » (reproposé au prochain démarrage)
+  // points du trajet pour l'envoi : « Ma position » devient un départ ordinaire (sinon le trajet partirait de chez celui qui l'ouvre)
+  const ptPts = () => rt.pts.map(({ name, label, lon, lat, icon, via, kind, stay }) => ({ ...(icon === 'locate' ? { name: 'Point de départ' } : { name, label }), lon: +lon.toFixed(5), lat: +lat.toFixed(5), via, kind, stay }));
+  // recalcul sans les options de celui qui ouvre le lien (« Éviter les péages ») : le profil du lien décide seul
+  const ptCalcul = (pts, profil) => RT.calculer(pts.map(p => ({ lat: p.lat, lng: p.lon })), { ...rtOpts(profil), eviterPeages: false });
+  async function creerLien() {
+    const v = curVar(), c = v.path.points.coordinates, pts = ptPts(), profil = v.path.profil || 'car';
+    const o = { v: 1, titre: planTitle(), pts, ch: (rt.chUser || []).map(s => [s.lon, s.lat, rt.chSoc?.get(s.id) ?? 80]), profil };
+    const p = await ptCalcul(pts, profil).catch(() => null);
+    // forme à 60 m près, 200 m au plus pour un très long trajet : le lien reste court
+    if (p && PT.meme(c, p.points.coordinates, 15)) { o.tol = Math.round(Math.min(200, Math.max(60, v.dist / 5000))); o.forme = poly.enc(PT.indices(c, o.tol).map(i => c[i])); }
+    else o.trace = packPath(PT.reduire(v.path, 1, v.idx));
+    return PT.lien(o);
+  }
+  const ptResume = () => { const v = curVar(), s = schedule(v); return `${planTitle()} · ${fmtLong(s[s.length - 1].arr - s[0].dep)} · ${fmtKm(v.dist)}`; };
+  $('#btnPlShare').addEventListener('click', () => {
+    if (!rt?.plan?.vars.length || rt.plan.busy) return;
+    $('#ptTxt').textContent = 'Le lien ouvre ce trajet dans LaWatture, sans compte. Il contient l’adresse exacte du départ, des étapes et de l’arrivée.';
+    ptLien = creerLien(); ptLien.catch(e => console.error('Partage', e)); openOv('sheetPartage');      // préparé tout de suite : le menu de partage doit s'ouvrir juste après l'appui
+  });
+  $('#btnPtNon').addEventListener('click', closeOv);
+  $('#btnPtLien').addEventListener('click', async () => {
+    const title = planTitle(), text = ptResume();
+    let url; try { url = await ptLien; } catch { return toast('Lien impossible à créer'); }
+    closeOv(); partager({ title, text, url });
+  });
+  $('#btnPtGpx').addEventListener('click', async () => {
+    const v = curVar(), titre = planTitle(), pts = ptPts().filter(p => !p.via);
+    const lieux = [...pts.map(p => ({ nom: p.name, desc: p.label, lon: p.lon, lat: p.lat })), ...(rt.chUser || []).map(s => ({ nom: `Recharge : ${s.net}`, desc: s.addr, lon: s.lon, lat: s.lat }))];
+    const x = PT.gpx(titre, lieux, v.path.points.coordinates), nom = `${slug(titre) || 'trajet'}.gpx`;
+    closeOv();
+    if (window.LWPartage) return window.LWPartage.fichier(nom, x);
+    const f = new File([x], nom, { type: 'application/gpx+xml' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) { try { return await navigator.share({ files: [f], title: titre }); } catch (e) { if (e?.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+    toast('Fichier GPX téléchargé');
+  });
+  // lien reçu : vérifié, recalculé avec le même profil (ou tracé contenu dans le lien), puis affiché comme un trajet enregistré
+  async function ouvrirPartage(texte) {
+    if (nav) return toast('Terminez le guidage avant d’ouvrir un trajet partagé');
+    let o; try { o = await PT.lire(texte); } catch (e) { console.error('Trajet partagé', e); return toast('Lien de trajet illisible ou incomplet'); }
+    ptRecu = true; if (!$('#sheetResume').classList.contains('hidden')) closeOv();
+    toast('Ouverture du trajet partagé…');
+    const t0 = Date.now(); while (!stations.length && o.ch.length && Date.now() - t0 < 15000) await new Promise(r => setTimeout(r, 400));      // recharges : base des bornes chargée
+    let trace = o.trace, autre = false;
+    if (!trace) try {
+      const p = await ptCalcul(o.pts, o.profil);
+      autre = !!o.forme && !PT.meme(p.points.coordinates, poly.dec(o.forme), o.tol + 30); trace = packPath(p);
+    } catch (e) { console.error('Trajet partagé', e); }                 // serveur injoignable : openSavedPlan réessaie et affiche l'erreur
+    if (nav) return;
+    await openSavedPlan({ pts: o.pts, ch: o.ch, trace, recu: true });
+    if (autre) toast('La carte a changé depuis l’envoi : la route peut être un peu différente');
+    else if (o.ch.length && !isEV()) toast(`Trajet prévu avec ${o.ch.length} recharge${o.ch.length > 1 ? 's' : ''} : mode Électrique pour les voir`);
+  }
+  $('#btnPtMaps').addEventListener('click', () => {
     if (!rt?.plan?.vars.length) return;
+    closeOv();
     const v = curVar(), s = schedule(v), last = s[s.length - 1];
     const text = [`${planTitle()} · ${fmtLong(last.arr - s[0].dep)} · ${fmtKm(v.dist)}`,
       ...s.map((x, k) => `${k ? hhmm(x.arr) : hhmm(x.dep)} ${x.p.name}`)].join('\n'), url = gmapsUrl(false);
-    try {
-      if (navigator.share) await navigator.share({ title: planTitle(), text, url });
-      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Trajet copié'); }
-    } catch {}
+    partager({ title: planTitle(), text, url }, 'Trajet copié');
   });
   // « Démarrer » : guidage dans l'appli (voir « Guidage » plus bas)
   $('#btnGo').addEventListener('click', () => startNav());
@@ -5167,7 +5222,7 @@
     const st = nav?.st; if (!st) return;
     const dest = st.stops[st.stops.length - 1], at = hhmm(Date.now() + st.destT * 1000 + navChargeMs(st.stops, st.stops.length - 1));
     const text = `J'arrive à ${dest.name} vers ${at} (${GD.fmtDist(st.destD)} restants)`, url = `https://www.google.com/maps/search/?api=1&query=${dest.lat},${dest.lon}`;
-    try { if (navigator.share) await navigator.share({ title: 'Mon arrivée', text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Copié'); } } catch {}
+    partager({ title: 'Mon arrivée', text, url }, 'Copié');
   });
   $('#nvOpts').addEventListener('click', () => openSheet('options'));
   nvBan.addEventListener('click', e => {
@@ -6322,7 +6377,7 @@
     if (k && Date.now() - k.t < NAV_KEEP && !sessionStorage.getItem('ve:reload')) {
       const dest = k.pts[k.pts.length - 1]?.name || 'Arrivée', min = Math.max(1, Math.round((Date.now() - k.t) / 60e3));
       $('#resumeTxt').innerHTML = `Vers <b>${esc(dest)}</b>${k.ch.length ? ` · ${k.ch.length} recharge${k.ch.length > 1 ? 's' : ''}` : ''}${k.at ? ` · arrêté à <b>${esc(k.at.name)}</b>` : ''}<br>interrompu il y a ${min < 60 ? min + ' min' : Math.round(min / 60) + ' h'} · batterie ${k.soc} %`;
-      setTimeout(() => openOv('sheetResume'), 900);
+      setTimeout(() => { if (!ptRecu) openOv('sheetResume'); }, 900);
       $('#btnResumeGo').addEventListener('click', () => { closeOv(); if (k.mode && k.mode !== appMode) setMode(k.mode); navResume(k); });
       $('#btnResumeNo').addEventListener('click', () => { try { localStorage.removeItem('ve:navSave'); } catch {} closeOv(); });
     } else try { if (k) localStorage.removeItem('ve:navSave'); } catch {}
@@ -6397,15 +6452,17 @@
     async function examiner(texte) {
       lu = null; $('#btnTrFus').classList.add('hidden'); $('#btnTrRem').classList.add('hidden');
       if (!texte.trim()) { $('#trTxt').textContent = 'Collez ici le lien ou le code copié sur l’autre appareil.'; return; }
+      if (/#trajet=|^\s*LT1\./.test(texte)) { closeOv(); return ouvrirPartage(texte); }        // lien d'un trajet partagé collé ici
       try { lu = await T.lire(texte); $('#trTxt').textContent = `À importer : ${resume(T.apercu(lu.d))}.`; $('#btnTrFus').classList.remove('hidden'); $('#btnTrRem').classList.remove('hidden'); }
       catch (e) { $('#trTxt').textContent = `Lien ou code illisible (${e.message}).`; }
     }
     const importer = async texte => { vue('Importer des données', '', { code: texte, editable: true, actions: false }); await examiner(texte); };
     $('#btnTrImporter').addEventListener('click', () => importer(''));
     zone.addEventListener('input', () => { if (!zone.readOnly) examiner(zone.value); });
-    if (navigator.share) $('#btnTrCopier').textContent = 'Envoyer mon lien de transfert';
+    if (navigator.share || window.LWPartage) $('#btnTrCopier').textContent = 'Envoyer mon lien de transfert';
     $('#btnTrCopier').addEventListener('click', async () => {
       const l = await T.lien();
+      if (window.LWPartage) { window.LWPartage.texte('Mes données LaWatture', l); $('#menu').classList.add('hidden'); return; }
       // feuille de partage du système (mail, messages, Drive…) quand elle existe ; sinon copie dans le presse-papiers
       if (navigator.share) {
         try { await navigator.share({ title: 'Mes données LaWatture', text: 'Mon lien de transfert LaWatture : ouvrez-le sur l’autre appareil.', url: l }); $('#menu').classList.add('hidden'); return; }
@@ -6424,8 +6481,12 @@
     $('#btnTrRem').addEventListener('click', () => appliquer('remplacer'));
     $('#btnTrNon').addEventListener('click', closeOv);
     if (sessionStorage.getItem('ve:imported')) { sessionStorage.removeItem('ve:imported'); setTimeout(() => toast('Données importées'), 600); }
-    const h = location.hash;                                         // lien ouvert : le fragment est retiré de l'adresse puis examiné
-    if (h.startsWith('#import=')) { history.replaceState(null, '', location.pathname + location.search); setTimeout(() => importer(h), 900); }
+    // lien ouvert (au démarrage, ou appli déjà ouverte) : le fragment est retiré de l'adresse puis examiné
+    const fragment = ms => {
+      const h = location.hash, f = h.startsWith('#import=') ? importer : h.startsWith('#trajet=') ? ouvrirPartage : null;
+      if (f) { history.replaceState(null, '', location.pathname + location.search); setTimeout(() => f(h), ms); }
+    };
+    fragment(900); addEventListener('hashchange', () => fragment(0));
   }
   // raccourci de l'appli installée (manifeste) : ?vue=bornes ouvre la liste des bornes
   if (new URLSearchParams(location.search).get('vue') === 'bornes') openSheet('chargers');

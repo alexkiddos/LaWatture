@@ -146,6 +146,7 @@ vigilance** (Affichées / Masquées), sinon le réglage du téléphone. Logique 
 |---|---|
 | `coeur/Trace.kt`, `Guidage.kt` | portage de `js/guidage.js` : projection, consignes, annonces |
 | `coeur/Energie.kt`, `Bornes.kt`, `Api.kt`, `Reglages.kt` | batterie, bornes, serveurs, réglages `ve:*` |
+| `Partage.kt` | menu « Partager » du téléphone pour le site (`window.LWPartage`) : liens, textes, fichiers GPX |
 | `Moteur.kt` | guidage en cours, partagé par les deux écrans |
 | `coeur/Veille.kt` | fin ou suspension d'un guidage laissé sans « Fin » |
 | `Trajet.kt` | manœuvres envoyées à l'ordinateur de bord |

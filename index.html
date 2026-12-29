@@ -566,6 +566,16 @@
   <button class="wide-btn danger hidden" id="btnTrRem">Remplacer mes données</button>
   <button class="link-btn" id="btnTrNon">Fermer</button>
 </section>
+<!-- partage du trajet affiché : lien qui le rouvre, fichier GPX, Google Maps (js/partage.js) -->
+<section class="sheet hidden ov-sheet" id="sheetPartage">
+  <div class="handle-zone"><div class="handle"></div></div>
+  <div class="sheet-head"><span></span><h2>Partager le trajet</h2><span></span></div>
+  <div class="veh-chk-t" id="ptTxt"></div>
+  <button class="wide-btn primary" id="btnPtLien">Envoyer un lien LaWatture</button>
+  <button class="wide-btn" id="btnPtGpx">Exporter en fichier GPX</button>
+  <button class="wide-btn" id="btnPtMaps">Envoyer le résumé et un lien Google Maps</button>
+  <button class="link-btn" id="btnPtNon">Fermer</button>
+</section>
 <!-- guidage interrompu (onglet fermé ou page rechargée) : reprise proposée au démarrage -->
 <section class="sheet hidden ov-sheet" id="sheetResume">
   <div class="handle-zone"><div class="handle"></div></div>
@@ -781,6 +791,7 @@
 <script src="js/guidage.js"></script>
 <script src="js/peages.js"></script>
 <script src="js/transfert.js"></script>
+<script src="js/partage.js"></script>
 <script src="js/trafic.js"></script>
 <script src="js/vigilance.js"></script>
 <script src="js/app.js"></script>

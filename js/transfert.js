@@ -19,6 +19,24 @@
   const deb64 = t => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
   const fluxVers = async (flux, u8) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(flux)).arrayBuffer());
 
+  /** Objet ↔ texte compressé « préfixe + z… » (ou r… sans compression). Sert aussi au partage d'un trajet (js/partage.js). */
+  async function coder(prefixe, o) {
+    const u8 = new TextEncoder().encode(JSON.stringify(o));
+    if (typeof CompressionStream === 'undefined') return prefixe + 'r' + b64(u8);
+    return prefixe + 'z' + b64(await fluxVers(new CompressionStream('gzip'), u8));
+  }
+  async function decoder(prefixe, texte, fragment) {
+    let t = String(texte || '').trim();
+    const i = t.indexOf(fragment); if (i >= 0) t = t.slice(i + fragment.length);
+    t = decodeURIComponent(t).replace(/\s+/g, '');
+    if (!t.startsWith(prefixe)) throw new Error('Code non reconnu');
+    const mode = t[prefixe.length];
+    let u8 = deb64(t.slice(prefixe.length + 1));
+    if (mode === 'z') u8 = await fluxVers(new DecompressionStream('gzip'), u8);
+    else if (mode !== 'r') throw new Error('Code non reconnu');
+    return JSON.parse(new TextDecoder().decode(u8));
+  }
+
   /** Données locales (valeurs décodées) des clés transférables. */
   function locales() {
     const d = {};
@@ -30,24 +48,14 @@
   async function creer(donnees = locales()) {
     // tracés figés des trajets enregistrés : trop lourds pour un lien ; l'autre appareil recalcule à la première ouverture
     if (Array.isArray(donnees.plans)) donnees = { ...donnees, plans: donnees.plans.map(({ trace, ...p }) => p) };
-    const u8 = new TextEncoder().encode(JSON.stringify({ v: VERSION, t: Date.now(), d: donnees }));
-    if (typeof CompressionStream === 'undefined') return PREFIXE + 'r' + b64(u8);
-    return PREFIXE + 'z' + b64(await fluxVers(new CompressionStream('gzip'), u8));
+    return coder(PREFIXE, { v: VERSION, t: Date.now(), d: donnees });
   }
 
   const lien = async donnees => location.origin + location.pathname + '#import=' + await creer(donnees);
 
   /** Lit un code ou un lien collé ; rend les données filtrées sur les clés connues, ou lève une erreur. */
   async function lire(texte) {
-    let t = String(texte || '').trim();
-    const i = t.indexOf('#import='); if (i >= 0) t = t.slice(i + 8);
-    t = decodeURIComponent(t).replace(/\s+/g, '');
-    if (!t.startsWith(PREFIXE)) throw new Error('Code non reconnu');
-    const mode = t[PREFIXE.length], corps = t.slice(PREFIXE.length + 1);
-    let u8 = deb64(corps);
-    if (mode === 'z') u8 = await fluxVers(new DecompressionStream('gzip'), u8);
-    else if (mode !== 'r') throw new Error('Code non reconnu');
-    const o = JSON.parse(new TextDecoder().decode(u8));
+    const o = await decoder(PREFIXE, texte, '#import=');
     if (!o || o.v !== VERSION || typeof o.d !== 'object' || !o.d) throw new Error('Version de code non prise en charge');
     const d = {}; for (const k of CLES) if (k in o.d) d[k] = o.d[k];
     return { t: o.t, d };
@@ -91,5 +99,5 @@
     return finales;
   }
 
-  window.LWTransfert = { CLES, creer, lien, lire, apercu, appliquer, fusion, locales };
+  window.LWTransfert = { CLES, coder, decoder, creer, lien, lire, apercu, appliquer, fusion, locales };
 })();
