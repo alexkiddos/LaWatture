@@ -181,14 +181,14 @@ class ApercuEcran(car: CarContext, carte: EcranCarte, private val titre: String,
             .addText(Moteur.erreurApercu ?: "Calcul en cours…").setOnClickListener { if (Moteur.erreurApercu != null) Moteur.reessayer() }.build()).build())
         val l = ItemList.Builder(); val elec = Moteur.electrique
         v.take(limiteListe).forEach { x ->
-            val plan = Moteur.planDe(x); val r = plan.trace; val peage = x.chemin.details["toll"].orEmpty().filter { it.v == "all" }.sumOf { r.cum[it.b] - r.cum[it.a] }
+            val plan = Moteur.planDe(x); val r = plan.trace; val peage = x.chemin.details["toll"].orEmpty().filter { it.v == "all" }.sumOf { r.cum[it.b] - r.cum[it.a] }; val prix = Moteur.peageDe(x)
             val route = principale(x, r); val arrivee = heure(x.chemin.temps / 1000 + if (elec) plan.charge else 0.0)
             val nom = if (x.id != "enregistre" && x === v.first()) "Recommandé" else when (x.id) { "enregistre" -> "Tracé enregistré"; "equilibre" -> "Équilibré"; "court" -> "Économe"; "eco" -> "Sans péage"; else -> "Autre route" }
             val n = plan.arrets.count { it.recharge }
             val soc = if (elec) " · ${Modeles.pct(plan.etapes.last().soc)} à l'arrivée" + (if (n > 0) " · $n recharge${if (n > 1) "s" else ""}" else "") else ""
             val trafic = Trafic.resume(Moteur.traficSur(x)).let { if (it.isNotEmpty()) " · ⚠ $it" else "" }
             l.addItem(Row.Builder().setTitle(SpannableString("  · $nom").apply { setSpan(DurationSpan.create((x.chemin.temps / 1000).toLong()), 0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE) })
-                .addText(avecDistance(x.chemin.distance, (if (route.isNotEmpty()) "· par $route " else "") + if (peage > 500) "· ${Phrases.rond(peage / 1000)} km à péage" else "· sans péage"))
+                .addText(avecDistance(x.chemin.distance, (if (route.isNotEmpty()) "· par $route " else "") + when { prix != null && prix.total < .005 || peage <= 500 && prix == null -> "· sans péage"; prix != null -> "· péages ${prix.texte()}"; else -> "· ${Phrases.rond(peage / 1000)} km à péage" }))
                 .addText("Arrivée $arrivee$soc$trafic").build())
         }
         l.setOnSelectedListener { Moteur.choisir(it) }.setSelectedIndex(Moteur.choisie)

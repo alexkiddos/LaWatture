@@ -2995,7 +2995,7 @@
       let len = 0; for (let k = a; k < b; k++) len += hav(c[k], c[k + 1]);
       const m = refs[legOf(a)]; m.set(ref, (m.get(ref) || 0) + len);
     }
-    const toll = (path.details?.toll || []).some(([, , v]) => v && !/^no$/i.test(v));
+    const toll = (path.details?.toll || []).some(([, , v]) => v === 'all');
     return { id, legs, T, D, refs, toll, idx, time: path.time, dist: path.distance, path };     // path : tracé complet, pour le guidage
   }
   // routes principales d'un ensemble de tronçons (les plus longues d'abord ; > 3 km)
@@ -3126,68 +3126,61 @@
   }
 
   // ----- Péages : portions payantes du tracé choisi et estimation du prix -----
-  // GraphHopper indique seulement si chaque tronçon est payant (details.toll) et sa route (details.street_ref). Tarifs
-  // par route (voiture, classe 1) dans synthese_par_route.csv, repris de LaWatture_beta :
-  //  - « lineaire » : km × cout_km de la route ;
-  //  - « forfait » (tunnels, ponts, viaducs, barrières uniques) : cout_total, compté une fois par passage continu sur la route.
-  // Route absente du fichier (ou fichier pas encore chargé) : km × TOLL_DEF. Affiché « ≈ », arrondi à l'euro supérieur.
-  const TOLL_DEF = .105;
+  // Prix officiels gare par gare (js/peages.js, peages.json) : voiture, classe 1, sans badge. Là où aucun prix n'est connu,
+  // estimation au km : montant alors affiché « ≈ », arrondi à l'euro supérieur. Grille chargée au premier trajet ; en
+  // attendant (ou hors ligne sans cache), tout est estimé au km.
+  const TK = window.LW2.peages;
   const eurUp = x => Math.max(1, Math.ceil(x - 1e-6)) + ' €';
-  const tollNorm = s => String(s || '').toUpperCase().replace(/\s+/g, '');
-  let tollTab = null;                 // Map route normalisée → { km, total, forfait, ouvrage }, null tant que non chargé
-  fetch('synthese_par_route.csv').then(r => r.ok ? r.text() : Promise.reject(r.status)).then(txt => {
-    const L = txt.trim().split(/\r?\n/), h = L[0].split(';').map(x => x.trim()), m = new Map();
-    const iN = h.indexOf('numero_route'), iK = h.indexOf('cout_km'), iT = h.indexOf('cout_total'), iY = h.indexOf('type_tarif'), iO = h.indexOf('ouvrage_identifie');
-    for (const l of L.slice(1)) {
-      const c = l.split(';').map(x => x.trim()), num = c[iN];
-      if (!num || num.includes('/')) continue;               // « A40/A42 » : raccords entre deux routes, ignorés
-      const km = parseFloat(c[iK]), total = parseFloat(c[iT]);
-      if (isNaN(km)) continue;
-      m.set(tollNorm(num), { km, total: isNaN(total) ? 0 : total, forfait: c[iY]?.toLowerCase() === 'forfait' && !isNaN(total), ouvrage: c[iO] || '' });
-    }
-    tollTab = m;
-    // trajet déjà calculé avec le tarif par défaut : on recalcule ses péages
-    for (const v of rt?.plan?.vars || []) delete v.tolls;
-    if (rt?.plan?.vars?.length && rt.legs) { setLines(rt.legs); renderPlan({ scroll: false }); }
-  }).catch(() => { tollTab = new Map(); });
-  // tarif d'un street_ref (« A 6;E 15 » : on essaie chaque numéro)
-  const tollTarif = ref => {
-    if (!tollTab) return null;
-    for (const r of String(ref || '').split(/[;,]/)) { const t = tollTab.get(tollNorm(r)); if (t) return { ref: r.trim(), ...t }; }
-    return null;
-  };
-  // portions payantes : tronçons « toll » contigus (trous de moins de 3 km comblés), au moins 1 km
-  function tollParts(v) {
-    if (v.tolls) return v.tolls;
-    const p = v.path, R = vR(v), N = R.n - 1, refs = p?.details?.street_ref || [], parts = [];
-    const segs = (p?.details?.toll || []).filter(([, , x]) => x && !/^no$/i.test(x)).map(([a, b]) => [Math.min(a, N), Math.min(b, N)]).sort((x, y) => x[0] - y[0]);
-    for (const [a, b] of segs) { const l = parts[parts.length - 1]; if (l && R.cum[a] - R.cum[l.b] < 3000) l.b = Math.max(l.b, b); else parts.push({ a, b }); }
-    const refAt = i => { for (const [a, b, r] of refs) if (i >= a && i < b) return r || ''; return ''; };
-    const res = parts.map(x => ({ ...x, da: R.cum[x.a], db: R.cum[x.b] })).filter(x => x.db - x.da > 1000).map(x => {
-      // coût : morceaux payants de la portion, découpés aux changements de route
-      const w = new Map(), ouvr = [];
-      let eur = 0, last = null;
-      for (const [a0, b0] of segs) {
-        const a = Math.max(a0, x.a), b = Math.min(b0, x.b); if (b <= a) continue;
-        const cut = new Set([a, b]);
-        for (const [s, e] of refs) { if (s > a && s < b) cut.add(s); if (e > a && e < b) cut.add(e); }
-        const pts = [...cut].sort((m, n) => m - n);
-        for (let j = 0; j < pts.length - 1; j++) {
-          const s = pts[j], e = pts[j + 1], d = R.cum[e] - R.cum[s], r = refAt(s), t = tollTarif(r);
-          const k = t?.ref || String(r).split(/[;,]/)[0].trim();
-          if (k) w.set(k, (w.get(k) || 0) + d);
-          if (t?.forfait) { if (last !== t.ref) { eur += t.total; if (t.ouvrage && !ouvr.includes(t.ouvrage)) ouvr.push(t.ouvrage); } }
-          else eur += d / 1000 * (t ? t.km : TOLL_DEF);
-          last = t?.ref || null;
-        }
-        if (b0 < x.b) last = null;          // sortie du péage entre deux tronçons payants : un forfait sera recompté
-      }
-      const ref = [...w].sort((m, n) => n[1] - m[1])[0]?.[0] || '', km = (x.db - x.da) / 1000;
-      return { ...x, ref, km, eur, ouvrage: ouvr.join(', '), ll: GD.pointAt(R, x.da).ll, from: null, to: null };
-    });
-    if (tollTab) v.tolls = res;             // en cache seulement avec les vrais tarifs
-    return res;
+  // montant : « 7,30 € » s'il vient des grilles, « ≈ 8 € » s'il est estimé, même en partie
+  const eurP = (e, approx) => approx ? '≈ ' + eurUp(e) : (Math.abs(e - Math.round(e)) < .005 ? Math.round(e) : e.toFixed(2).replace('.', ',')) + ' €';
+  let tollGrid = null, tollCalc = null, tollLoad = null;
+  function loadTolls() {
+    tollLoad ||= fetch('peages.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(T => {
+      tollCalc = TK.creer(T); tollGrid = T;
+      // trajet déjà affiché avec l'estimation : prix recalculés
+      if (rt?.plan?.vars?.length && rt.legs) { setLines(rt.legs); renderPlan({ scroll: false }); }
+      else refreshTollTags();
+    }).catch(() => { tollLoad = null; });              // nouvel essai au prochain trajet
   }
+  // heure de passage (tarifs horaires de l'A14, de l'A355 et du Duplex A86) : départ choisi + temps de conduite, sans les arrêts
+  const tollDep = () => rt?.depAt || Date.now();
+  // portions payantes du tracé : tronçons « toll » contigus (trous de moins de 3 km comblés) dont le prix n'est pas nul
+  function tollParts(v) {
+    const key = tollGrid ? Math.floor(tollDep() / 9e5) : -1;
+    if (v.tolls && (v.tolls.key === key || (nav && v.tolls.key >= 0))) return v.tolls;
+    const p = v.path, R = vR(v), N = R.n - 1, refs = p?.details?.street_ref || [], parts = [];
+    const segs = (p?.details?.toll || []).filter(([, , x]) => x === 'all').map(([a, b]) => [Math.min(a, N), Math.min(b, N)]).sort((x, y) => x[0] - y[0]);
+    for (const [a, b] of segs) { const l = parts[parts.length - 1]; if (l && R.cum[a] - R.cum[l.b] < 3000) l.b = Math.max(l.b, b); else parts.push({ a, b }); }
+    for (const x of parts) Object.assign(x, { da: R.cum[x.a], db: R.cum[x.b], eur: 0, approx: false, ouvr: [] });
+    if (!parts.length) return v.tolls = Object.assign([], { key });
+    if (!tollGrid) {
+      loadTolls();
+      for (const [a, b] of segs) { const x = parts.find(q => a >= q.a && b <= q.b); x.eur += (R.cum[b] - R.cum[a]) / 1000 * TK.TARIF_KM; x.approx = true; }
+    } else {
+      const dep = tollDep(), r = tollCalc(p, m => { const i = GD.segAt(R, m); return new Date(dep + R.tcum[i] * 1000); }), z = R.total / (r.total || 1);
+      // prix d'un passage : réparti sur les portions entre l'entrée et la sortie, sinon donné à la plus proche
+      const add = (d0, d, eur, approx, ouvrage) => {
+        const w = parts.map(x => Math.max(0, Math.min(d, x.db) - Math.max(d0, x.da))), W = w.reduce((s, q) => s + q, 0);
+        const near = parts.reduce((m, x) => { const g = Math.max(x.da - d, d - x.db, 0); return !m || g < m.g ? { x, g } : m; }, null).x;
+        parts.forEach((x, k) => {
+          const f = W > 0 ? w[k] / W : x === near ? 1 : 0; if (!f) return;
+          x.eur += eur * f; if (approx) x.approx = true; if (ouvrage && !x.ouvr.includes(ouvrage)) x.ouvr.push(ouvrage);
+        });
+      };
+      for (const l of r.lignes) if (l.eur) add(l.d0 * z, l.d * z, l.eur, false, l.t === 'ouvrage' && l.n);
+      for (const [a, b, eur] of r.estimes) add(a * z, b * z, eur, true);
+    }
+    const res = parts.filter(x => x.eur > .005 && (tollGrid || x.db - x.da > 1000)).map(x => {
+      // route la plus empruntée de la portion
+      const w = new Map();
+      for (const [a, b, r] of refs) { const d = R.cum[Math.min(b, x.b)] - R.cum[Math.max(a, x.a)], k = String(r || '').split(/[;,]/)[0].trim(); if (k && a < x.b && b > x.a) w.set(k, (w.get(k) || 0) + d); }
+      const ref = [...w].sort((m, n) => n[1] - m[1])[0]?.[0] || '';
+      return { ...x, ref, km: (x.db - x.da) / 1000, ouvrage: x.ouvr.join(', '), ll: GD.pointAt(R, x.da).ll, from: null, to: null };
+    });
+    return v.tolls = Object.assign(res, { key });
+  }
+  const tollAny = v => v.toll && tollParts(v).length > 0;       // des portions payantes sans gare franchie ne coûtent rien
+  const tollTxt = v => { const l = tollParts(v); return eurP(tollSum(v), l.some(x => x.approx)); };
   const tollSum = v => tollParts(v).reduce((t, x) => t + x.eur, 0);
   const tollKm = (v, a, b) => tollParts(v).reduce((t, x) => t + Math.max(0, Math.min(b, x.db) - Math.max(a, x.da)), 0);
   // noms des entrées / sorties (géocodage inverse, une fois par portion), pour la liste de la fiche
@@ -3216,15 +3209,14 @@
   }
   // bulles de prix : au début de chaque portion payante (x.ll) ; masquables dans les Options du trajet (drv.tolls)
   let tollTags = [];
-  const tollInfo = x => `${x.ref || 'Péage'} · ${Math.round(x.km)} km · ≈ ${eurUp(x.eur)}`;
+  const tollInfo = x => `${x.ref || 'Péage'} · ${Math.round(x.km)} km · ${eurP(x.eur, x.approx)}`;
   function placeTollTags(v) {
     tollTags.forEach(m => m.remove()); tollTags = [];
     if (nav?.natif) natifPeages();
     if (!v || !drv.tolls) return;
     tollParts(v).forEach((x, k) => {
-      if (x.km < 3) return;
       const el = document.createElement('div'); el.className = 'rt-toll-tag' + (!nav && rt?.plan?.tollSel === k ? ' sel' : '');
-      el.textContent = eurUp(x.eur);
+      el.textContent = eurP(x.eur, x.approx);
       el.addEventListener('click', e => { e.stopPropagation(); nav ? toast(tollInfo(x)) : selectToll(k, true); });
       // au-dessus du tracé (pointe vers la route) ; les bulles d'écart des variantes sont en dessous : jamais superposées
       tollTags.push(new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -3] }).setLngLat(x.ll).addTo(map));
@@ -3244,6 +3236,11 @@
       if (fromMap) toast(tollInfo(x));
     }
   }
+  function tollNote(parts) {
+    const [y, m] = (tollGrid?.tarifs || '').split('-'), mois = y && new Date(+y, m - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    const e = parts.some(x => x.approx);
+    return `Voiture (classe 1), sans badge${mois ? ` · tarifs officiels de ${mois}` : ''}${e ? ' · ≈ : estimé au kilomètre, au moins en partie' : ''}`;
+  }
   function renderToll() {
     const P = rt?.plan, v = P?.vars?.[P.sel], el = $('#plToll'); if (!el) return;
     const parts = v && !P.busy ? tollParts(v) : [];
@@ -3255,11 +3252,11 @@
     if (pos < tot) bar += `<i style="flex:${tot - pos}"></i>`;
     const nm = x => [x.ouvrage || x.ref, x.from && x.to && x.from !== x.to ? `${x.from} → ${x.to}` : `km ${Math.round(x.da / 1000)} → ${Math.round(x.db / 1000)}`].filter(Boolean).join(' · ');
     el.innerHTML = `<section class="pl-toll" aria-label="Péages du trajet">
-      <div class="pt-h"><svg class="i"><use href="#i-coin"/></svg><span>Péages</span><b>≈ ${eurUp(tollSum(v))}</b></div>
+      <div class="pt-h"><svg class="i"><use href="#i-coin"/></svg><span>Péages</span><b>${tollTxt(v)}</b></div>
       <div class="pt-bar" role="img" aria-label="${Math.round(paid)} km à péage sur ${Math.round(tot / 1000)} km">${bar}</div>
       <div class="pt-ax">${Math.round(paid)} km payants sur ${Math.round(tot / 1000)} km</div>
-      ${parts.map((x, k) => `<button class="pt-row${P.tollSel === k ? ' sel' : ''}" data-toll="${k}"><span class="dot"></span><span class="nm"><span>${esc(nm(x))}</span><small>${Math.round(x.km)} km</small></span><b>≈ ${eurUp(x.eur)}</b></button>`).join('')}
-      <div class="pt-note">Voiture (classe 1) · estimation d'après la distance, le tarif exact est affiché au péage</div></section>`;
+      ${parts.map((x, k) => `<button class="pt-row${P.tollSel === k ? ' sel' : ''}" data-toll="${k}"><span class="dot"></span><span class="nm"><span>${esc(nm(x))}</span><small>${x.km < 1 ? x.km.toFixed(1).replace('.', ',') : Math.round(x.km)} km</small></span><b>${eurP(x.eur, x.approx)}</b></button>`).join('')}
+      <div class="pt-note">${tollNote(parts)}</div></section>`;
   }
   $('#plToll').addEventListener('click', e => { const b = e.target.closest('[data-toll]'); if (b) selectToll(+b.dataset.toll); });
 
@@ -3294,8 +3291,8 @@
   map.on('mouseleave', 'rt-alt-hit', () => { if (!rtDrag) map.getCanvas().style.cursor = ''; });
 
   // ----- Fiche : carrousel des variantes, frise des étapes -----
-  // étiquette « Péages ≈ 37 € » (total estimé, arrondi à l'euro supérieur)
-  const tollTag = v => { if (!v.toll) return ''; const e = tollSum(v); return `<span class="pl-tag">Péages${e > 0 ? ' ≈ ' + eurUp(e) : ''}</span>`; };
+  // étiquette « Péages 37,40 € », ou « Péages ≈ 38 € » si le prix est estimé en partie
+  const tollTag = v => tollAny(v) ? `<span class="pl-tag">Péages ${tollTxt(v)}</span>` : '';
   function varHead(v, s, k, extra = '') {
     const P = rt.plan, d = Math.round((v.time - P.vars[0].time) / 60000), last = s[s.length - 1], via = topRefs(v.refs, 1)[0];
     const cl = v.path ? climb(vR(v)) : null, m = x => `${Math.round(x).toLocaleString('fr-FR')} m`;
@@ -3326,11 +3323,11 @@
     $('#plPager').innerHTML = P.vars.length > 1 ? P.vars.map((_, k) => `<i class="${k === P.sel ? 'on' : ''}"></i>`).join('') : '';
     if (scroll && !busy) carGo(P.sel);
     const v = P.vars[P.sel], s = sch[P.sel];
-    $('#plSum').innerHTML = `<div class="pl-card">${varHead(v, s, P.sel, (v.toll ? tollTag(v) : '<span class="pl-tag ok">Sans péage</span>') + evMeta(v, s))}${sumRow(v, s)}</div>`;
+    $('#plSum').innerHTML = `<div class="pl-card">${varHead(v, s, P.sel, (tollAny(v) ? tollTag(v) : '<span class="pl-tag ok">Sans péage</span>') + evMeta(v, s))}${sumRow(v, s)}</div>`;
     // paysage : les variantes en pastilles au-dessus du résumé (le carrousel est masqué)
-    const anyToll = P.vars.some(x => x.toll);
+    const anyToll = P.vars.some(tollAny);
     $('#plPills').innerHTML = P.vars.length > 1 ? P.vars.map((x, k) => { const q = sch[k];
-      return `<button data-pill="${k}" class="${k === P.sel ? 'on' : ''}">${fmtLong(q[q.length - 1].arr - q[0].dep)}${anyToll && !x.toll ? ' · sans péage' : ''}</button>`; }).join('') : '';
+      return `<button data-pill="${k}" class="${k === P.sel ? 'on' : ''}">${fmtLong(q[q.length - 1].arr - q[0].dep)}${anyToll && !tollAny(x) ? ' · sans péage' : ''}</button>`; }).join('') : '';
     placeEvTags(s); renderTable();
     renderToll();
     const warn = evWarn(v, s);
@@ -3510,7 +3507,7 @@
     const head = ['Étape', 'Arrivée', ...(ev ? ['Batt. arrivée', 'Batt. départ', 'Recharge'] : []), 'Distance', 'Conduite', 'Péages'];
     const rows = [];
     let d0 = dOf(s[0].i), t0 = s[0].dep;
-    const seg = (d, arr) => { const r = [fmtKm(d - d0), fmtLong(arr - t0)], e = tollEur(v, d0, d); r.push(e >= .5 ? `<span class="toll">≈ ${eurUp(e)}</span>` : '–'); return r; };
+    const seg = (d, arr) => { const r = [fmtKm(d - d0), fmtLong(arr - t0)], e = tollEur(v, d0, d), cut = tollParts(v).some(x => x.approx || (x.da < d0 - 1 && x.db > d0 + 1) || (x.da < d - 1 && x.db > d + 1)); r.push(e >= .05 ? `<span class="toll">${eurP(e, cut)}</span>` : '–'); return r; };
     rows.push([`data-stop="${s[0].i}"`, esc(s[0].p.name || s[0].p.label), hhmm(s[0].dep) + ' <small>départ</small>', ...(ev ? ['–', pct(socStart), '–'] : []), '–', '–', '–']);
     s.slice(1).forEach((x, j) => {
       for (const c of s.ch.filter(c => c.leg === j + 1)) {
@@ -3541,7 +3538,7 @@
       const rows = s.slice(1).map((x, j) => s.ch.filter(c => c.leg === j + 1).map(c => `<div class="al-r chg"><svg class="i"><use href="#i-bolt"/></svg><span>${esc(c.c.s.net)}${c.c.s.site ? ' · ' + esc(c.c.s.site) : ''}</span><b>${hhmm(c.arr)}</b></div>`).join('')
         + `<div class="al-r"><svg class="i"><use href="#i-${j === s.length - 2 ? 'flag' : 'pin'}"/></svg><span>${esc(x.p.name || x.p.label)}${j === s.length - 2 && x.soc != null ? ' · ' + pct(x.soc) : ''}</span><b>${hhmm(x.arr)}</b></div>`).join('');
       const via = topRefs(v.refs, 2);
-      return `<button class="pl-card al${k === P.sel ? ' on' : ''}" data-var="${k}">${varHead(v, s, k, `<span class="pl-brk"></span>${v.toll ? tollTag(v) : '<span class="pl-tag ok">Sans péage</span>'}`).replace(/<span>par [^<]*<\/span>/, via.length ? `<span>par ${esc(via.join(', '))}</span>` : '')}${rows}</button>`;
+      return `<button class="pl-card al${k === P.sel ? ' on' : ''}" data-var="${k}">${varHead(v, s, k, `<span class="pl-brk"></span>${tollAny(v) ? tollTag(v) : '<span class="pl-tag ok">Sans péage</span>'}`).replace(/<span>par [^<]*<\/span>/, via.length ? `<span>par ${esc(via.join(', '))}</span>` : '')}${rows}</button>`;
     }).join('');
   }
   $('#btnPlVars').addEventListener('click', () => { if (!rt?.plan?.vars.length) return; renderVars(); openOv('sheetVars'); });
@@ -4045,8 +4042,8 @@
   }
   // prix des péages de la trace principale, comme les bulles de la carte de la page (placeTollTags)
   function natifPeages() {
-    const l = drv.tolls ? tollParts(nav.base).filter(x => x.km >= 3) : [];
-    window.LWNatif.peages(JSON.stringify(l.map(x => { const p = maplibregl.LngLat.convert(x.ll); return [r6(p.lng), r6(p.lat), eurUp(x.eur)]; })));
+    const l = drv.tolls ? tollParts(nav.base) : [];
+    window.LWNatif.peages(JSON.stringify(l.map(x => { const p = maplibregl.LngLat.convert(x.ll); return [r6(p.lng), r6(p.lat), eurP(x.eur, x.approx)]; })));
   }
   // carte native prête (style à venir) : tout lui est renvoyé
   NATIF_THEME = () => { if (nav?.natif || lb.natif) window.LWNatif.style(mode() === 'night', variant); };

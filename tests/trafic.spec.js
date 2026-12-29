@@ -1,7 +1,7 @@
 // Info trafic et zones de vigilance : seulement le long du tracé calculé, icône ronde par cas, pilules à côté de la
 // batterie en guidage, anneau orange du compteur. Itinéraire simulé (ligne droite Paris → Rouen), données simulées.
 import { test, expect } from '@playwright/test';
-import { preparer } from './aide.js';
+import { barrieres, preparer } from './aide.js';
 
 // la carte est dessinée sans carte graphique sur GitHub : 30 à 45 s par test, parfois plus
 test.describe.configure({ timeout: 150_000 });
@@ -26,6 +26,7 @@ function chemin(points) {
 
 async function ouvrirTrajet(page) {
   const erreurs = await preparer(page);
+  await barrieres(page, [C[150], 7.3]);
   await donnees(page);
   await page.route('https://api.lawatture.fr/**', (r) => r.fulfill({ json: { paths: [chemin(JSON.parse(r.request().postData() || '{"points":[]}').points)] }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }));
   await page.addInitScript((pts) => {

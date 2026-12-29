@@ -1,0 +1,8 @@
+[
+{"lon": 1.861482, "lat": 43.578429, "nom": "A69 Maurens-Scopont – Puylaurens", "prix": "manuel:a69-maurens", "raison": "portique absent d’OpenStreetMap"},
+{"lon": 1.861501, "lat": 43.578391, "nom": "A69 Maurens-Scopont – Puylaurens", "prix": "manuel:a69-maurens", "raison": "idem, autre sens"},
+{"lon": 5.3959397, "lat": 43.2797513, "nom": "Tunnel Prado Sud", "ouvrage": "Tunnel Prado Sud", "raison": "flux libre, aucun portique dans OpenStreetMap"},
+{"lon": 2.821656, "lat": 42.525244, "nom": "Le Boulou (entrée nord)", "gares": ["asf:LE BOULOU (F)", "asf:LE BOULOU (O)"], "raison": "entrée sans cabine dans OpenStreetMap"},
+{"lon": 2.976165, "lat": 46.333307, "nom": "Montmarault", "gares": ["aprr:MONTMARAULT", "cof:MONTMARAULT"], "raison": "idem"},
+{"lon": 2.095706, "lat": 49.247182, "nom": "Méru", "gares": ["snf:MÉRU"], "raison": "idem"}
+]

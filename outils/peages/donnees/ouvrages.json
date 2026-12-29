@@ -1,0 +1,17 @@
+[
+{"n": "Viaduc de Millau", "osm": ["Péage viaduc de Millau"], "p": [["06-15", "09-15", 13.8]], "base": 11.3, "source": "arrêté du 28/01/2026, Journal officiel du 30/01/2026", "date": "2026-02-01"},
+{"n": "Pont de Normandie", "osm": ["Pont de Normandie"], "base": 6.1, "source": "relevé en 2026, à recontrôler sur le site du gestionnaire", "date": "2026-02-01"},
+{"n": "Pont de Tancarville", "osm": ["Gare de Péage du Pont de Tancarville"], "base": 2.9, "source": "relevé en 2026, à recontrôler sur le site du gestionnaire", "date": "2026-02-01"},
+{"n": "Pont de l'Île de Ré", "z": [46.175, -1.235, 5], "p": [["03-02", "06-14", 8], ["06-15", "09-15", 16], ["09-16", "11-14", 8]], "base": 4, "sensunique": 1, "source": "relevé en 2026, à recontrôler sur le site du gestionnaire", "date": "2026-02-01"},
+{"n": "Tunnel Duplex A86", "z": [48.83, 2.175, 8], "a86": 1, "base": 9.9, "source": "Tarifs_A86.txt (VINCI), grille horaire ; prix de base si la tranche manque", "date": "2026-02-01"},
+{"n": "Périphérique nord de Lyon", "z": [45.795, 4.835, 6], "base": 2.6, "source": "relevé en 2026, à recontrôler sur le site du gestionnaire", "date": "2026-02-01"},
+{"n": "Tunnel Prado-Carénage", "osm": ["Péage du tunnel Prado Carénage"], "z": [43.283, 5.385, 2.2], "base": 3.3, "source": "relevé en 2026, à recontrôler sur le site du gestionnaire", "date": "2026-02-01"},
+{"n": "Tunnel du Puymorens", "z": [42.55, 1.81, 7], "base": 7.8, "source": "relevé en 2026, à recontrôler sur le site du gestionnaire", "date": "2026-02-01"},
+{"n": "A14 (Montesson)", "osm": ["Montesson"], "creux": "isole:TARIF REDUIT", "prix": "isole:PEAGE DE MONTESSON"},
+{"n": "Tunnel Maurice-Lemaire", "osm": ["Péage du Tunnel Maurice-Lemaire"], "prix": "ouvert:LUSSE"},
+{"n": "Tunnel du Mont-Blanc", "osm": ["Péage tunnel du mont blanc"], "base": 55.5, "source": "grille ATMB/TMB au 01/01/2026, aller simple côté France", "date": "2026-01-01"},
+{"n": "Tunnel du Fréjus", "osm": ["Tunnel de Fréjus"], "base": 55.5, "source": "grille SFTRF au 01/01/2026, aller simple côté France", "date": "2026-01-01"},
+{"n": "A13 (Buchelay)", "osm": ["Buchelay", "Rosny-sur-Seine"], "prix": "sapn:CHAUFOUR à GAILLON|sapn:POISSY / ORGEVAL à MANTES-SUD"},
+{"n": "A355 (Ittenheim)", "osm": ["Barrière de péage d'Ittenheim"], "a355": 1, "base": 4.4, "source": "Tarifs_Arcos.txt (VINCI), grille horaire ; prix de base si la tranche manque", "date": "2026-02-01"},
+{"n": "Tunnel Prado Sud", "osm": ["Tunnel Prado Sud"], "base": 2.9, "source": "site tiers (à confirmer auprès du concessionnaire)", "date": "2026-02-01"}
+]

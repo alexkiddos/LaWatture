@@ -167,5 +167,6 @@ et `PariteTest` exige les mêmes du moteur Kotlin, à chaque compilation.
   là où elle allonge le moins le chemin en ligne droite, ce qui peut tomber sur le mauvais tronçon d'un aller-retour.
 
 - Une borne ajoutée pendant le guidage devient une étape du trajet, recalculé en entier ; pas de détour en pointillé.
-- Pas d'ajout automatique des recharges, de prix des péages ni de calibrage de la consommation : à préparer sur le téléphone.
+- Prix des péages : montant total de chaque variante avant le départ (`coeur/Peages.kt`, comme `js/peages.js`) ; pas de détail par gare.
+- Pas d'ajout automatique des recharges ni de calibrage de la consommation : à préparer sur le téléphone.
 - Un guidage interrompu par l'arrêt de l'application n'est pas repris.

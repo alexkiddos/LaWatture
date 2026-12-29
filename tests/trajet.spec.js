@@ -1,7 +1,7 @@
 // Trajet planifié et guidage : bulles de prix des péages et tiroir « Bornes à venir ».
 // Le calcul d'itinéraire est simulé (ligne droite Paris → Rouen, payante du quart à la moitié du tracé).
 import { test, expect } from '@playwright/test';
-import { preparer } from './aide.js';
+import { barrieres, preparer } from './aide.js';
 
 // la carte est dessinée sans carte graphique sur GitHub : 30 à 45 s par test, parfois plus
 test.describe.configure({ timeout: 150_000 });
@@ -26,6 +26,7 @@ function chemin(points) {
 
 async function ouvrirTrajet(page) {
   const erreurs = await preparer(page);
+  await barrieres(page, [C[150], 7.3]);
   await page.route('https://api.lawatture.fr/**', (r) => r.fulfill({ json: { paths: [chemin(JSON.parse(r.request().postData() || '{"points":[]}').points)] }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }));
   await page.addInitScript((pts) => {
     localStorage.setItem('ve:mode', '"ev"');
@@ -54,6 +55,10 @@ const glisser = async (page, cible, dy) => {
 
 test('prix des péages : au début de la portion payante, masquables dans les options', async ({ page }) => {
   const erreurs = await ouvrirTrajet(page);
+  // prix exact lu dans la grille (barrière à 7,30 €) : bulle, étiquette et fiche dépliée
+  await expect(page.locator('.rt-toll-tag')).toHaveText('7,30 €');
+  await expect(page.locator('#plSum .pl-tag').first()).toHaveText('Péages 7,30 €');
+  await expect(page.locator('#plToll')).toContainText('tarifs officiels de février 2026');
   // la bulle est à un quart du trajet (début de la portion), entre le départ et l'arrivée sur la carte
   await page.waitForTimeout(1500);
   const pointe = async (s) => { const b = await page.locator(s).first().boundingBox(); return b.x + b.width / 2; };
@@ -400,4 +405,15 @@ test('variante choisie : les recalculs restent sur son profil', async ({ page })
   expect([...new Set(recues)]).toEqual(['car_court']);
   expect(await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('ve:navSave')).profil; })).toBe('car_court');
   expect(erreurs).toEqual([]);
+});
+
+test('péages : gare sans prix estimée au km (≈), portion payante sans gare gratuite', async ({ page }) => {
+  await ouvrirTrajet(page);
+  const prix = (grille) => page.evaluate(([T, coordinates]) => {
+    const r = window.LW2.peages.creer(T)({ points: { coordinates }, details: { toll: [[100, 200, 'all']], street_ref: [] } }); return [r.sur, r.eurKm];
+  }, [grille, C]);
+  const T = { prix: {}, ouvrages: [], km: {}, a86: [], a355: [], duo: {} };
+  const [sur, estime] = await prix({ ...T, points: [[...C[150], [], 'Inconnue', null, null]] });
+  expect(sur).toBe(0); expect(estime).toBeGreaterThan(2); expect(estime).toBeLessThan(4);
+  expect(await prix({ ...T, points: [] })).toEqual([0, 0]);
 });
