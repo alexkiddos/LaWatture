@@ -15,6 +15,16 @@ En ligne : **https://alexkiddos.github.io/LaWatture/** (GitHub Pages, branche `m
   sur l'autre appareil (ou « Importer un lien ou un code »). Favoris, trajets, véhicules, filtres et réglages sont compressés
   dans le fragment `#import=…` de l'adresse (jamais envoyé à un serveur) ; « Fusionner » garde les données locales et ajoute
   les autres (par `id`), « Remplacer » prend celles du lien. Code dans `js/transfert.js`, tests dans `tests/transfert.spec.js`.
+- **Partage d'un trajet** (bouton Partager du trajet préparé, `js/partage.js`, tests dans `tests/partage.spec.js`) :
+  - *lien LaWatture* `#trajet=LT1.…` : étapes, points glissés, recharges, profil de calcul et forme simplifiée du tracé,
+    compressés dans l'adresse (rien n'est stocké sur un serveur). Environ 800 caractères pour Paris → Lille, moins de
+    3 000 pour Brest → Nice. À l'ouverture, le trajet est recalculé avec le même profil. Avant l'envoi, l'appli vérifie
+    que ce calcul redonne la même route ; sinon le lien contient le tracé lui-même (plus long). Si la carte du serveur
+    a changé depuis l'envoi et que la route diffère, celui qui l'ouvre est prévenu ;
+  - *fichier GPX* : étapes, recharges et tracé complet avec altitudes ;
+  - *Google Maps* : résumé et étapes seulement (Google calcule sa propre route).
+
+  Un lien peut aussi être collé dans ☰ → « Importer un lien ou un code » (utile dans l'appli Android).
 
 ### Historique du dépôt
 
@@ -346,7 +356,7 @@ Batterie et recharges selon le mode (voir « Modes » plus haut).
   proche : sur autoroute, ces points sont espacés de plusieurs km et faussaient l'ordre et le détour. Le bouton « Itinéraire » de la fiche station devient « Ajouter au trajet ».
 - **Variantes** (liste) : chaque variante avec l'heure à chaque étape ; toucher = choisir.
 - **Enregistrer** : trajet gardé dans le navigateur (`ve:plans`, 20 au plus), retrouvé dans la
-  recherche. **Partager** : résumé + lien Google Maps. **Démarrer** : guidage dans l'appli (voir plus bas).
+  recherche. **Partager** : lien LaWatture, fichier GPX, ou résumé + lien Google Maps. **Démarrer** : guidage dans l'appli (voir plus bas).
 - Modifier une étape, un point de passage ou les options du trajet recalcule les variantes en
   gardant la variante choisie si elle existe encore. « Retour » revient à la fiche « Destinations ».
 
@@ -580,6 +590,7 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | `js/routage.js` | recherche et calcul d'itinéraires GraphHopper |
 | `js/guidage.js` | guidage : projection GPS sur le tracé, consignes, annonces vocales, recalcul, simulation |
 | `js/trafic.js` | info trafic partagée par le site et la carte d'Android Auto : catégories, couleurs, icônes (`assets/trafic/`) |
+| `js/partage.js` | partage d'un trajet : lien `#trajet=…` et fichier GPX |
 | `js/vigilance.js` | zones de vigilance partagées par le site et la carte d'Android Auto : portions du tracé, pictogramme |
 | `styles/day.json` / `styles/night.json` | styles jour / nuit |
 | `styles/day-carto.json` / `styles/night-carto.json` | variante : tracé coloré des routes d'[openstreetmap-carto-de](https://github.com/giggls/openstreetmap-carto-de) (autoroutes orange à bande centrale jaune, voies rapides roses à bande blanche, nationales roses, D pêche/jaune, rues blanches, chemins colorés) |

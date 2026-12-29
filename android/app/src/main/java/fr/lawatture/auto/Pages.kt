@@ -14,7 +14,7 @@ import androidx.webkit.WebViewAssetLoader
  * et la voiture partagent les mêmes réglages.
  */
 object Pages {
-    private const val HOTE = "alexkiddos.github.io"
+    const val HOTE = "alexkiddos.github.io"
     const val SITE = "https://$HOTE/LaWatture/"
     const val CARTE = "${SITE}auto/carte.html?role="
 

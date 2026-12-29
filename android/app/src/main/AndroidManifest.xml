@@ -49,7 +49,19 @@
                 <data android:scheme="google.navigation" />
                 <data android:scheme="geo" />
             </intent-filter>
+            <!-- lien d'un trajet partagé ou de transfert : dans « Ouvrir par défaut », Android laisse l'utilisateur l'activer -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="alexkiddos.github.io" android:pathPrefix="/LaWatture/" />
+            </intent-filter>
         </activity>
+
+        <!-- fichiers GPX envoyés à une autre appli (Partage.kt) -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.partage" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/partage" />
+        </provider>
 
         <service android:name=".voiture.ServiceVoiture" android:exported="true">
             <intent-filter>

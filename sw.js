@@ -20,7 +20,7 @@ const C = { app: `app-${V}`, lib: 'lib-v2', tiles: `tiles-${V}`, data: `data-${V
 const TILE_MAX = 2500;           // ≈ 60–100 Mo de tuiles vectorielles au plus
 const APP_TIMEOUT = 2500, DATA_TIMEOUT = 4000;
 
-const SHELL = ['./', 'index.html', 'styles/app.css', 'js/app.js', 'js/trafic.js', 'js/vigilance.js', 'js/routage.js', 'js/guidage.js', 'js/peages.js', 'js/transfert.js', 'manifest.webmanifest', 'peages.json',
+const SHELL = ['./', 'index.html', 'styles/app.css', 'js/app.js', 'js/trafic.js', 'js/vigilance.js', 'js/routage.js', 'js/guidage.js', 'js/peages.js', 'js/transfert.js', 'js/partage.js', 'manifest.webmanifest', 'peages.json',
   'styles/day.json', 'styles/night.json', 'styles/shields.json', 'styles/shields.png', 'styles/shields@2x.json', 'styles/shields@2x.png',
   'assets/icon-192.png', 'assets/fonts/inter-latin-wght-normal.woff2', 'assets/fonts/inter-latin-ext-wght-normal.woff2', 'assets/splash-logo.png', 'assets/search-logo.png', 'assets/logo-compact-32.png', 'assets/logo-compact-64.png', 'assets/logo-compact-192.png',
   ...['accident', 'panne', 'feu', 'objet', 'animal', 'eboulement', 'fermee', 'sortie', 'bouchon', 'travaux', 'manif', 'neige', 'brouillard', 'vent', 'inondation', 'voie', 'regle'].map(k => `assets/trafic/${k}.png`)];

@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
         // guidage : carte native sous la page (voir SourcePage) ; « adb shell setprop debug.lawatture.web 1 » garde la carte de la page
         val natif = runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.lawatture.web") != "1" }.getOrDefault(true)
         if (natif) carte = SourcePage(this, page, cadre).also { page.addJavascriptInterface(it.Pont(), "LWNatif") }
+        page.addJavascriptInterface(Partage(this), "LWPartage")
         ViewCompat.setOnApplyWindowInsetsListener(cadre) { v, i -> val s = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.displayCutout())
             v.setPadding(s.left, s.top, s.right, s.bottom); WindowInsetsCompat.CONSUMED }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (page.canGoBack()) page.goBack() else moveTaskToBack(true) } })
@@ -67,6 +68,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); if (chargee) chercher(i) }
     /** « Ouvrir avec LaWatture » depuis une autre appli : l'adresse est placée dans la recherche du site. */
     private fun chercher(i: Intent?) {
+        // lien LaWatture (trajet partagé, transfert) : la page lit le fragment de son adresse
+        i?.data?.takeIf { it.scheme == "https" && it.host == Pages.HOTE }?.let { u ->
+            setIntent(Intent()); u.encodedFragment?.let { page.evaluateJavascript("location.hash=${JSONObject.quote(it)}", null) }; return
+        }
         val d = Destination.lire(i) ?: return; setIntent(Intent())
         // point reçu : ses coordonnées (et son nom), que la page reconnaît telles quelles au lieu de chercher le nom
         val t = d.lieu?.let { "${it.lat}, ${it.lon}" + if (it.nom != "Destination") " (${it.nom})" else "" } ?: d.recherche
