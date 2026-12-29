@@ -243,7 +243,7 @@ profiles:            # chacun avec turn_costs: { vehicle_types: [motorcar, motor
   - name: car_court            # « Économe » : le plus court des trajets raisonnables
     custom_model_files: [car.json, ville.json]
   - name: car_sans_peage       # « Sans péage »
-    custom_model_files: [car.json, ville.json, sans_peage.json]
+    custom_model_files: [grandes_routes.json, ville.json, sans_peage.json]
 profiles_ch:         # les quatre
 custom_models.directory: custom_models
 graph.encoded_values: car_access, car_average_speed, road_access, road_class, toll, max_speed, average_slope, max_slope, urban_density
@@ -254,6 +254,8 @@ graph.urban_density.threads: 4
   `equilibre.json` : le même avec 45. `car.json` (fourni par GraphHopper) : 90.
 - `ville.json` : sur ces mêmes routes, 30 km/h au plus en ville et 40 km/h en zone habitée (`urban_density`), et priorité × 0,5
   là où la vitesse est limitée à 30 km/h ou moins : le contournement est préféré au centre.
+- `grandes_routes.json` : `distance_influence` 15, priorité × 0,85 sur les routes secondaires et × 0,7 sur les tertiaires, petites
+  routes et rues : sans autoroute, le trajet reste sur les nationales.
 - `sans_peage.json` : `{ "priority": [{ "if": "toll == ALL", "multiply_by": "0.02" }] }`
 - Ne pas activer `max_speed_calculator` : il invente les limitations manquantes, que l'appli afficherait comme des panneaux.
 
@@ -400,6 +402,7 @@ L'ancien mode « Planificateur » (recharges recalculées pendant le guidage) es
   Fiche dépliée : bloc « Péages » (total, barre de la part payante, une ligne par portion avec autoroute ou ouvrage,
   entrée → sortie par géocodage inverse, km et prix) ; toucher une portion ou sa bulle la met en avant et cadre la carte
   dessus. Frise : « dont N km à péage » par tronçon. Le fichier est mis en cache par le service worker (hors ligne).
+  Une grille officielle, gare par gare, est prête mais **pas encore utilisée par l'appli** : voir « Péages par gares ».
 - **Consommation selon la vitesse** : pour la **température extérieure** réglée dans la fiche Véhicule (`ve:temp`),
   valeurs interpolées entre froid et doux ; puis Wh/km(v) = A + B·v², courbe qui passe par la valeur ville à 35 km/h
   et la valeur autoroute à 110 km/h (sous 35 km/h : valeur ville ; au-delà de 110 : la part aérodynamique continue de
@@ -586,10 +589,39 @@ d'OpenFreeMap (schéma OpenMapTiles), sans clé d'API.
 | `styles/outils/make_shields.py` | génère le sprite des cartouches |
 | `outils/irve_build.py` | construit les fichiers de bornes depuis la Base nationale IRVE |
 | `outils/trafic_build.py` | construit `trafic.json` (événements routiers Bison Futé) |
+| `peages.json` | grille des péages par gares (générée, pas encore lue par l'appli) |
+| `outils/peages/` | construit et contrôle `peages.json`, calcule le prix d'un tracé |
+| `outils/vigilance_build.py` | construit les zones de vigilance |
 | `.github/workflows/irve.yml` | lance `irve_build.py` et `trafic_build.py` toutes les 10 min, publie sur la branche `data` |
 
 Les styles chargent les cartouches depuis ce dépôt :
 `https://raw.githubusercontent.com/alexkiddos/LaWatture/main/styles/shields`
+
+## Péages par gares (`peages.json`)
+
+Prix officiels en voiture (classe 1, sans badge) : les gares franchies sont repérées sur le tracé, puis leur prix est lu dans
+les grilles des autoroutes. Détails dans [`outils/peages/README.md`](outils/peages/README.md).
+
+- **Repérage** : cabine ou portique OpenStreetMap à 3 m au plus du tracé, près d'une portion payante. La chaussée d'en face et
+  la route gratuite parallèle ne comptent donc pas.
+- **Prix** : couple entrée → sortie (ticket), prix fixe (barrière, flux libre) ou prix de l'ouvrage (pont, tunnel, viaduc), selon
+  la date et l'heure pour l'A14, l'A355, le Duplex A86, Millau et l'île de Ré.
+- **Repli** : estimation au kilomètre là où aucun prix n'est connu.
+- **Sources** : APRR et AREA (data.gouv.fr), VINCI Autoroutes, Sanef et SAPN, Journal officiel et sites des autres
+  concessionnaires. Chaque prix recopié à la main porte sa source et sa date.
+
+## Mettre à jour les données
+
+| Données | Quand | Comment |
+|---|---|---|
+| Bornes, disponibilité, info trafic | toutes les 10 min | automatique (`.github/workflows/irve.yml`) |
+| Tarifs des péages | chaque année, début février | déposer les PDF Sanef et SAPN, relever les prix manuels, puis `python3 outils/peages/maj.py` |
+| Gares et tronçons payants | à chaque reconstruction du graphe | `python3 outils/peages/maj.py --osm france.osm.pbf`, avec l'extrait qui a servi au graphe |
+| Routes (graphe GraphHopper) | deux à quatre fois par an, ou à l'ouverture d'une autoroute | scripts et mode d'emploi du dossier `maj-graphe` du serveur d'itinéraire |
+| Zones de vigilance | chaque année | `python3 outils/vigilance_build.py` (voir « Zones de vigilance ») |
+
+`maj.py` n'écrit rien si un prix manque, varie anormalement ou date de l'année passée : il explique quoi corriger dans un
+rapport. Contrôle ensuite sur 370 trajets : `node outils/peages/tester.mjs`.
 
 ## Régénérer
 
