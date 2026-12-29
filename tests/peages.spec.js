@@ -1,9 +1,9 @@
-// Calcul des péages par gares (outils/peages/moteur.mjs) avec la vraie grille peages.json, sans réseau.
+// Calcul des péages par gares (js/peages.js) avec la vraie grille peages.json, sans réseau.
 import { test, expect } from '@playwright/test';
 import fs from 'fs';
-import { creer } from '../outils/peages/moteur.mjs';
+import '../js/peages.js';
 
-const T = JSON.parse(fs.readFileSync(new URL('../peages.json', import.meta.url))), calcul = creer(T);
+const T = JSON.parse(fs.readFileSync(new URL('../peages.json', import.meta.url))), calcul = globalThis.LW2.peages.creer(T);
 const point = (nom) => T.points.find((p) => p[3] === nom);
 const prix = (a, b) => T.prix[`${a}|${b}`] ?? T.prix[`${b}|${a}`];
 const MARDI = new Date(2026, 11, 29, 11);

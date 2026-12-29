@@ -16,6 +16,8 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import fr.lawatture.auto.coeur.*
 import org.json.JSONObject
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
@@ -89,6 +91,14 @@ object Moteur {
 
     /** Travail hors du fil principal ; le résultat revient sur le fil principal. */
     fun <T> fond(travail: () -> T, suite: (Result<T>) -> Unit) { executeur.execute { val r = runCatching(travail); main.post { suite(r) } } }
+
+    /* ------------------------------ Péages ------------------------------ */
+    private val grillePeages by lazy { runCatching { Peages(JSONObject(ctx.assets.open("peages.json").use { it.reader().readText() })) }.getOrNull() }
+    private val prixPeages = Collections.synchronizedMap(WeakHashMap<Chemin, PrixPeage>())
+    /** Lecture de la grille et calcul : hors du fil principal. */
+    private fun calculerPeage(c: Chemin) { runCatching { grillePeages?.let { prixPeages[c] = it.prix(c) } } }
+    /** Prix des péages d'une variante, null tant qu'il n'est pas calculé. */
+    fun peageDe(v: Variante): PrixPeage? = prixPeages[v.chemin]
 
     /* ------------------------------ Réglages ------------------------------ */
     private const val CLE_WEB = "web"
@@ -336,10 +346,11 @@ object Moteur {
         arretsApercu = arrets.mapIndexed { i, a -> a.copy(final = i == arrets.size - 1, ci = -1) }; passagesApercu = passages; figeApercu = fige
         val ici = derniere
         if (fige != null) {
-            if (ici == null || Geo.dist(fige.coords.first(), ici.ll) < Fige.PROCHE) { calcul = false; variantes = listOf(Variante("enregistre", fige, fige.profil)); traceChange(); return }
+            if (ici == null || Geo.dist(fige.coords.first(), ici.ll) < Fige.PROCHE) { calcul = false; variantes = listOf(Variante("enregistre", fige, fige.profil)); traceChange()
+                fond({ calculerPeage(fige) }) { if (n == apercuN) prevenir { it.traficChange() } }; return }
             val k = Fige.raccord(fige, ici.ll); val o = options.copy(profil = fige.profil)
             prevenir { it.carteChange() }
-            fond({ Fige.joindre(fige, k, api.depuis(listOf(Demande(ici.lon, ici.lat), Demande(fige.coords[k].lon, fige.coords[k].lat)), null, o), ici.ll) }) { r ->
+            fond({ Fige.joindre(fige, k, api.depuis(listOf(Demande(ici.lon, ici.lat), Demande(fige.coords[k].lon, fige.coords[k].lat)), null, o), ici.ll).also(::calculerPeage) }) { r ->
                 if (n != apercuN) return@fond
                 calcul = false; variantes = r.getOrNull()?.let { listOf(Variante("enregistre", it, fige.profil)) }.orEmpty(); erreurApercu = r.exceptionOrNull()?.let { it.message ?: "Calcul impossible" }
                 traceChange()
@@ -349,7 +360,8 @@ object Moteur {
         if (ici == null) { calcul = false; erreurApercu = "Position inconnue : attendez le signal GPS."; prevenir { it.carteChange() }; return }
         val pts = listOf(Demande(ici.lon, ici.lat)) + Arrets.demandes(arrets, passages); val o = options
         prevenir { it.carteChange() }
-        fond({ api.variantes(pts, o) }) { r ->
+        fond({ grillePeages }) {}                              // grille lue pendant le calcul d'itinéraire
+        fond({ api.variantes(pts, o).onEach { calculerPeage(it.chemin) } }) { r ->
             if (n != apercuN) return@fond
             calcul = false; variantes = r.getOrNull().orEmpty(); erreurApercu = r.exceptionOrNull()?.let { it.message ?: "Calcul impossible" }
             traceChange()

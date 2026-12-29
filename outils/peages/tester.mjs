@@ -4,7 +4,8 @@
 //   node outils/peages/tester.mjs --masse      trajets entre gares voisines de toute la France : liste les gares sans prix (~10 min)
 //   GH=http://localhost:8989 node …            autre serveur (graphe en préparation)
 import fs from 'fs';
-import { creer } from './moteur.mjs';
+import '../../js/peages.js';
+const { creer } = globalThis.LW2.peages;
 const lire = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url)));
 const GH = process.env.GH || 'https://api.lawatture.fr', opt = process.argv[2] || '';
 const T = lire('../../peages.json'), calcul = creer(T), DATE = new Date(2026, 11, 29, 11);   // mardi 11 h : tarifs horaires toujours comparables

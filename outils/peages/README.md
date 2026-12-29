@@ -3,13 +3,14 @@
 Prix des péages d'un trajet en **voiture (classe 1), sans badge ni abonnement**, à partir des grilles officielles des
 autoroutes et des gares relevées dans OpenStreetMap.
 
-> L'appli n'utilise pas encore cette grille : elle affiche toujours l'estimation au kilomètre de `synthese_par_route.csv`.
+> Utilisée par le site (`js/peages.js`) et par l'écran de la voiture (`android/…/coeur/Peages.kt`). Toute modification du calcul se
+> fait dans les deux : `node android/outils/parite.mjs`, puis les tests Android, vérifient qu'ils donnent les mêmes prix.
 
 | Fichier | Rôle |
 |---|---|
 | `../../peages.json` | la grille finale, **générée** : ne jamais la modifier à la main |
 | `maj.py` | la commande qui la construit, la contrôle et la compare à la précédente |
-| `moteur.mjs` | le calcul du prix d'un tracé |
+| `../../js/peages.js` | le calcul du prix d'un tracé |
 | `tester.mjs` | contrôle sur de vrais trajets |
 | `donnees/` | ce qui se corrige à la main (voir plus bas) |
 | `sources/` | grilles téléchargées et `rapport.md` (hors Git) |
@@ -58,7 +59,9 @@ Les péages changent le **1er février** (tunnels du Mont-Blanc et du Fréjus : 
    node outils/peages/tester.mjs --accepter
    npx playwright test tests/peages.spec.js
    ```
-6. Faire un commit de `peages.json` et de `outils/peages/donnees/`.
+6. Faire un commit de `peages.json` et de `outils/peages/donnees/`. Le site est à jour dès que c'est sur `main` ; l'application
+   Android contient sa propre copie de la grille : lancer à la main l'action GitHub « Android » (un changement de tarifs seul ne la
+   déclenche pas), puis déposer le fichier produit sur Google Play.
 
 ## Nouveaux tronçons ou nouvelles gares (à chaque reconstruction du graphe)
 
@@ -99,6 +102,7 @@ même gare qui revient souvent est à corriger.
 | `ouvrages.json` | ponts, tunnels, viaducs, tarifs selon la date ou l'heure |
 | `concessions.json` | grilles à ticket recopiées à la main |
 | `prix-manuels.json` | prix isolés, chacun avec source et date |
+| `synthese_par_route.csv` | prix moyen au km par route, pour les estimations « ≈ » |
 | `essais.json` | trajets de référence et prix attendus |
 | `gares-osm.json`, `troncons-osm.json`, `gares-sans-tarif.json` | générés par `maj.py`, servent à repérer les changements |
 

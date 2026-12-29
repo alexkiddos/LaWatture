@@ -133,28 +133,5 @@
     return trier([{ id: 'rapide', path }, ...plus.filter(Boolean)]);
   }
 
-  /* ----------------------- Tarifs des péages (CSV) ----------------------- */
-  const norm = (s) => (s || '').toUpperCase().replace(/\s+/g, '');
-  let tarifs = null;
-  async function chargerTarifs() {
-    if (tarifs) return tarifs;
-    tarifs = new Map();
-    try {
-      const txt = await (await fetch('./synthese_par_route.csv')).text();
-      const L = txt.trim().split('\n'), h = L[0].split(';').map((x) => x.trim());
-      const iN = h.indexOf('numero_route'), iK = h.indexOf('cout_km'), iT = h.indexOf('cout_total'), iY = h.indexOf('type_tarif'), iO = h.indexOf('ouvrage_identifie');
-      for (let i = 1; i < L.length; i++) {
-        const c = L[i].split(';'), num = (c[iN] || '').trim();
-        if (!num || num.includes('/')) continue;
-        const coutKm = parseFloat(c[iK]), coutTotal = parseFloat(c[iT]);
-        if (isNaN(coutKm)) continue;
-        tarifs.set(norm(num), { coutKm, coutTotal: isNaN(coutTotal) ? 0 : coutTotal,
-          forfait: (c[iY] || '').trim().toLowerCase() === 'forfait' && !isNaN(coutTotal), ouvrage: (c[iO] || '').trim() });
-      }
-    } catch (e) { /* sans tarifs : péages à 0 € */ }
-    return tarifs;
-  }
-  const tarif = (ref) => (tarifs && tarifs.get(norm(ref))) || null;
-
-  global.LW2.routage = { chercher, calculer, variantes, trier, chargerTarifs, tarif, norm };
+  global.LW2.routage = { chercher, calculer, variantes, trier };
 })(window);

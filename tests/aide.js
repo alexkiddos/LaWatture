@@ -25,3 +25,9 @@ export async function preparer(page) {
   }
   return erreurs;
 }
+
+// Grille des péages simulée : une barrière à prix fixe au point donné ([lon, lat] ou plusieurs).
+export async function barrieres(page, ...pts) {
+  await page.route('**/peages.json', (r) => r.fulfill({ json: { version: 1, tarifs: '2026-02-01', prix: {}, ouvrages: [], km: {}, a86: [], a355: [], duo: {},
+    points: pts.map(([p, prix], k) => [p[0], p[1], [], `Barrière ${k + 1}`, null, prix]) } }));
+}

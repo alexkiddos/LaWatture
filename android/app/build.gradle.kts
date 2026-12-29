@@ -6,7 +6,7 @@ plugins {
 // Le site (racine du dépôt) est recopié dans l'application à chaque compilation : rien n'est dupliqué dans android/.
 val copierSite by tasks.registering(Sync::class) {
     from(rootDir.parentFile) {
-        include("index.html", "manifest.webmanifest", "synthese_par_route.csv", "js/**", "styles/*.css", "styles/*.json", "styles/*.png", "assets/**")
+        include("index.html", "manifest.webmanifest", "peages.json", "js/**", "styles/*.css", "styles/*.json", "styles/*.png", "assets/**")
     }
     into(layout.buildDirectory.dir("site"))
 }

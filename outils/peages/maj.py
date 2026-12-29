@@ -402,7 +402,7 @@ def construire(gares):
         if a in utiles and b in utiles and Q.get(f'{b}|{a}') != p:
             Q[c] = p
     kms = {}
-    with open(os.path.join(RACINE, 'synthese_par_route.csv'), encoding='utf-8') as f:
+    with open(os.path.join(DON, 'synthese_par_route.csv'), encoding='utf-8') as f:
         for r in csv.DictReader(f, delimiter=';'):
             if r['type_tarif'] == 'lineaire' and float(r['cout_km'] or 0) > 0:
                 kms[r['numero_route'].replace(' ', '')] = float(r['cout_km'])

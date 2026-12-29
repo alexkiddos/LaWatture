@@ -73,7 +73,31 @@ const filtrer = new Function('stations', 'filters', 'store', `${extrait('  const
 const base = { speed: 0, minStalls: 0, nets: [], netMode: 'only' }, essais = [{}, { speed: 1 }, { speed: 2 }, { speed: 3 }, { speed: 4 }, { minStalls: 8 }, { nets: noms.slice(1, 2) }, { nets: [noms[1], noms[noms.length - 4]], netMode: 'exclude' }, { speed: 2, minStalls: 4, nets: noms.slice(0, 12) }]
   .map(f => { const filtre = { ...base, ...f }; return { filtre: JSON.parse(JSON.stringify(filtre)), ...filtrer(stations, filtre, { set() {} }) }; });
 const reseaux = { stations, groupes: essais[0].groupes, essais: essais.map(({ filtre, gardes }) => ({ filtre, gardes })) };
+// péages : trajets inventés d'une gare à l'autre avec la vraie grille, à plusieurs dates (tarifs horaires, fériés)
+(0, eval)(fs.readFileSync(path.join(racine, 'js/peages.js'), 'utf8'));
+const grille = JSON.parse(fs.readFileSync(path.join(racine, 'peages.json'), 'utf8')), prixDe = globalThis.LW2.peages.creer(grille);
+const DATES = ['2026-12-29T11:00:00', '2027-07-14T17:20:00', '2027-03-26T08:10:00', '2027-09-18T23:40:00', '2027-04-05T14:30:00'];
+const duo = grille.points.filter(p => / (Ouest|Est)$/.test(p[3]) && grille.duo[p[3].replace(/ (Ouest|Est)$/, '')]);
+// PEAGES_TRACES : fichier facultatif de vrais tracés [{ c: coordonnées, d: détails }]
+const vrais = process.env.PEAGES_TRACES ? JSON.parse(fs.readFileSync(process.env.PEAGES_TRACES, 'utf8')) : [];
+const essaiPeage = (k) => {
+  if (vrais[k]) return { coordinates: vrais[k].c, details: vrais[k].d };
+  const src = k % 5 === 0 ? grille.points.filter(p => p[4] != null) : k % 11 === 0 ? duo : grille.points, a = src[Math.floor(alea() * src.length)];
+  const pres = grille.points.filter(p => Math.hypot(p[0] - a[0], p[1] - a[1]) < 1.2), c = [[a[0] - .02, a[1] - .01]];
+  for (let n = 0; n < 2 + k % 5; n++) {
+    const p = n ? pres[Math.floor(alea() * pres.length)] : a, u = alea() * 7;
+    c.push([p[0] - .002 * Math.cos(u), p[1] - .002 * Math.sin(u)], [p[0] + .002 * Math.cos(u), p[1] + .002 * Math.sin(u)]);
+    if (alea() < .15) c.push([p[0] - .002 * Math.cos(u), p[1] - .002 * Math.sin(u)]);                            // demi-tour à la gare
+  }
+  const z = c.length - 1, m = 1 + Math.floor(alea() * (z - 1));
+  return { coordinates: c, details: { toll: alea() < .7 ? [[0, z, 'all']] : [[0, m, 'all'], [m, z, 'no']], street_ref: [[0, m, ['A 13', 'A6;E 15', 'N 12'][k % 3]], [m, z, 'A 7']] } };
+};
+const peages = Array.from({ length: vrais.length || 300 }, (_, k) => {
+  const { coordinates, details } = essaiPeage(k), p = { distance: 0, time: 0, points: { coordinates }, details };
+  return { path: p, prix: DATES.map(d => { const r = prixDe(p, new Date(d)); return [d, r.sur, r.eurKm]; }) };
+});
+console.log(`péages : ${peages.length} trajets, ${peages.filter(p => p.prix[0][1] > 0).length} avec un prix, ${peages.filter(p => p.prix[0][2] > 0).length} estimés en partie, ${peages.filter(p => p.prix.some(q => q[1] !== p.prix[0][1])).length} selon la date`);
 const dest = path.join(ici, '../app/src/test/resources/parite.json');
-fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, JSON.stringify({ dites, cas, reseaux }));
+fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, JSON.stringify({ dites, cas, reseaux, peages }));
 console.log(`${noms.length} réseaux, ${essais.map(e => e.gardes.reduce((a, b) => a + b)).join(' ')} bornes gardées selon le filtre`);
 console.log(cas.map(c => `${c.nom} : ${c.positions.length} positions, ${c.positions.flatMap(p => p.dit).length} annonces, ${c.positions.flatMap(p => p.ev).join(' ')}`).join('\n'));
