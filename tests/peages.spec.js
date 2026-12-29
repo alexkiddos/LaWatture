@@ -49,3 +49,12 @@ test('A79 : deux portiques à la suite = tarif de transit, un seul = tarif de br
   expect(calcul(trace([o, e]), MARDI).sur).toBe(T.duo['Le Montet'].T);
   expect(calcul(trace([o]), MARDI).sur).toBe(T.duo['Le Montet'].O);
 });
+
+test('Duplex A86 : prix selon l\'entrée (Rueil, Vaucresson par l\'A13, Vélizy)', () => {
+  const io = T.ouvrages.findIndex((o) => o.a86), gare = (lat) => T.points.filter((p) => p[4] === io).sort((a, b) => Math.hypot(a[0] - 2.152, a[1] - lat) - Math.hypot(b[0] - 2.152, b[1] - lat))[0];
+  const [rueil, vaucresson, velizy] = [48.8699, 48.8324, 48.7828].map(gare), l = T.a86.find((r) => r[0] === 'Mardi' && r[1] === 'non' && r[2] === '11H');
+  const eur = (k) => parseFloat(l[k].replace(',', '.')), prix = (...g) => calcul(trace(g), MARDI).sur;
+  expect(prix(vaucresson)).toBe(eur(7));
+  expect(prix(rueil, vaucresson)).toBe(eur(5));
+  expect(prix(velizy)).toBe(eur(9));
+});

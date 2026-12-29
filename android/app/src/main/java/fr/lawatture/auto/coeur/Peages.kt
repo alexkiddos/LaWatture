@@ -74,9 +74,10 @@ class Peages(t: JSONObject) {
     }
     private fun heure(s: String) = HEURE.find(s)!!.let { it.groupValues[1].toInt() + (it.groupValues[2].toIntOrNull() ?: 0) / 60.0 }
     private fun jour(t: LocalDateTime, alsace: Boolean = false) = if (ferie(t, alsace)) 0 else t.dayOfWeek.value % 7      // 0 : dimanche
-    private fun duplex(t: LocalDateTime, sud: Boolean): Double? {
+    // tarif selon l'entrée, reconnue à la latitude de la première gare franchie : Vélizy au sud, Rueil au nord, Vaucresson (A13) entre les deux
+    private fun duplex(t: LocalDateTime, lat: Double): Double? {
         val j = JOURS[jour(t)]; val h = t.hour + t.minute / 60.0
-        return a86.firstOrNull { it[0].startsWith(j) && it[1] == "non" && h >= heure(it[2]) && h < heure(it[3]) }?.get(if (sud) 5 else 9)?.replace(',', '.')?.toDoubleOrNull()
+        return a86.firstOrNull { it[0].startsWith(j) && it[1] == "non" && h >= heure(it[2]) && h < heure(it[3]) }?.get(if (lat < 48.8) 9 else if (lat > 48.85) 5 else 7)?.replace(',', '.')?.toDoubleOrNull()
     }
     // libellés officiels « du lundi au jeudi, de 09h00 à 15h29, les samedis de… »
     private fun ittenheim(t: LocalDateTime): Double? {
@@ -157,7 +158,7 @@ class Peages(t: JSONObject) {
             if (x.ouvrage != null) {
                 seule()
                 val o = ouvrages[x.ouvrage]; val t = quand(x.d); val av = vus[o.nom]
-                val eur = (if (o.a86) duplex(t, x.hy < 0) else null) ?: (if (o.a355) ittenheim(t) else null) ?: saison(o, t)
+                val eur = (if (o.a86) duplex(t, points[x.j].lat) else null) ?: (if (o.a355) ittenheim(t) else null) ?: saison(o, t)
                 // plusieurs portiques du même ouvrage : un seul prix, sauf au retour ou bien plus loin
                 if (av == null || x.d - av.d > 20000 || x.hx * av.hx + x.hy * av.hy < -.3) { vus[o.nom] = x; ligne(eur, x.d, x.d) }
                 else vus[o.nom] = Passage(av.j, av.e, x.d, av.noms, av.osm, av.ouvrage, av.fixe, av.hx, av.hy)
