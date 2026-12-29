@@ -1,9 +1,9 @@
 /* ============================================================================
    routage.js — recherche d'adresses (Photon, BAN de la Géoplateforme IGN en repli) et calcul
    d'itinéraires GraphHopper (api.lawatture.fr), toujours en mode rapide (contraction hierarchies) :
-   aucun réglage n'est envoyé avec la requête, seulement le nom d'un profil préparé sur le serveur,
-   « car », « car_110 » ou « car_sans_peage ». Jamais de custom_model, ch.disable, headings ni pass_through :
-   ils sortent du mode rapide (plusieurs secondes de calcul au lieu de quelques dizaines de ms).
+   aucun réglage n'est envoyé avec la requête, seulement le nom d'un profil préparé sur le serveur :
+   « car » (recommandé), « car_equilibre », « car_court » (économe) ou « car_sans_peage ». Jamais de custom_model,
+   ch.disable, headings, pass_through ni alternative_route : plusieurs secondes de calcul au lieu de quelques dizaines de ms.
    Issu de LaWatture_beta/js/routage.js ; LaWatture est autonome : ce fichier évolue ici seul.
    ========================================================================== */
 (function (global) {
@@ -33,11 +33,11 @@
     }
   }
 
-  // points : [{lat, lng}] ; options : { eviterPeages, limite (km/h, 0 = aucune) }
+  // points : [{lat, lng}] ; options : { eviterPeages, limite (km/h, 0 = aucune), profil (celui du trajet suivi, pour un recalcul) }
   const DETAILS = ['street_ref', 'toll', 'max_speed', 'roundabout'];
-  // Profil du serveur. À 110 km/h ou moins, la route est choisie pour cette vitesse (une 2×2 voies peut battre l'autoroute).
-  // Pas de profil « 110 sans péage » : sans autoroute à péage, la limite change rarement la route.
-  const profil = (o) => o.eviterPeages ? 'car_sans_peage' : o.limite > 0 && o.limite <= 110 ? 'car_110' : 'car';
+  // Profil du serveur : l'option « Éviter les péages » passe avant le profil du trajet suivi. La vitesse maximale ne change
+  // pas le profil : les durées sont corrigées ici (plafonner), et les variantes comparées après cette correction.
+  const profil = (o) => o.eviterPeages ? 'car_sans_peage' : o.profil || 'car';
   function charge(points, o, profile) {
     return {
       points: points.map((x) => [x.lng, x.lat]), profile, points_encoded: false,
@@ -93,23 +93,44 @@
   }
   async function chemins(points, o = {}, profile = profil(o)) {
     const { ok, data } = await post(charge(points, o, profile));
-    // « car_110 » absent du serveur : profil « car », durées corrigées
-    if (!ok && profile === 'car_110' && /does not exist/i.test(data.message)) return chemins(points, o, 'car');
+    // trajet suivi « Équilibré » ou « Économe » dont le profil manque sur le serveur : profil « car »
+    if (!ok && !o.strict && (profile === 'car_equilibre' || profile === 'car_court') && /does not exist/i.test(data.message)) return chemins(points, o, 'car');
     if (!ok || !data.paths || !data.paths.length) throw new Error((data && data.message) || "Impossible de calculer l'itinéraire.");
-    return data.paths.map((x) => plafonner(x, o.limite));
+    return data.paths.map((x) => Object.assign(plafonner(x, o.limite), { profil: profile }));     // profil gardé : il sert aux recalculs
   }
   const calculer = async (points, o) => (await chemins(points, o))[0];
-  const aPeage = (path) => (path.details?.toll || []).some(([, , v]) => v && !/^no$/i.test(v));
-  // Variantes : le plus rapide, et seulement s'il emprunte des péages, le trajet sans péage (une requête de plus).
-  // Pas d'« autres couloirs » (alternative_route) : même en mode rapide, 15 à 30 s pour Lille → Marseille sur le serveur.
-  // « Éviter les péages » : le seul tracé est calculé sans péage. Sans péage en échec : le plus rapide reste proposé.
-  async function variantes(points, o = {}) {
-    const rapide = await calculer(points, o), ok = [{ id: 'rapide', path: rapide }];
-    if (!o.eviterPeages && aPeage(rapide)) {
-      const eco = await calculer(points, { ...o, eviterPeages: true }).catch(() => null);
-      if (eco) ok.push({ id: 'eco', path: eco });
+  // longueur à péage d'un tracé (m)
+  const metresPeage = (path) => (path.details?.toll || []).reduce((t, [a, b, v]) => {
+    if (v && !/^no$/i.test(v)) for (let i = a; i < b; i++) t += metres(path.points.coordinates[i], path.points.coordinates[i + 1]);
+    return t;
+  }, 0);
+  // Tri des variantes, sur les durées déjà corrigées de la vitesse maximale. Même règle dans l'appli Android : Lecture.trier.
+  //  - la première est la recommandée : « car », sauf si une autre va plus vite de plus d'une minute (ex. 90 km/h au plus :
+  //    la nationale peut battre l'autoroute) ;
+  //  - une autre n'est gardée que si elle fait gagner, face à chacune des précédentes, des kilomètres (3 %, entre 1 et
+  //    15 km) ou 30 km de péage, sans durer plus de 1,3 fois la recommandée ;
+  //  - « sans péage » : gardée dès que la recommandée est payante, sauf si une autre est déjà gratuite et aussi rapide.
+  const MINUTE = 60000;
+  function trier(l) {
+    const X = l.map((v) => ({ v, t: v.path.time, d: v.path.distance, p: metresPeage(v.path) })), car = X.find((x) => x.v.id === 'rapide') || X[0];
+    if (!car) return [];
+    const vite = X.reduce((m, x) => x.t < m.t ? x : m, car), tete = vite.t < car.t - MINUTE ? vite : car, r = [tete];
+    for (const x of X.filter((y) => y !== tete).sort((a, b) => a.t - b.t)) {
+      if (x.v.id === 'eco' ? tete.p > 0 && !r.some((y) => y.p < 1000 && y.t <= x.t + MINUTE)
+        : x.t <= tete.t * 1.3 && r.every((y) => y.d - x.d >= Math.min(15000, Math.max(1000, y.d * .03)) || y.p - x.p >= 30000)) r.push(x);
     }
-    return ok;
+    return r.map((x) => x.v);
+  }
+  // Variantes : trois profils demandés en même temps (« car », « car_equilibre », « car_court »), puis le trajet sans péage
+  // seulement si « car » emprunte des péages. Que des requêtes rapides, avec ou sans étapes : pas d'« autres couloirs »
+  // (alternative_route), 4 à 13 s pour Lille → Marseille sur le serveur.
+  // « Éviter les péages » : le seul tracé est calculé sans péage. Une variante en échec est ignorée, sauf « car ».
+  async function variantes(points, o = {}) {
+    if (o.eviterPeages) return [{ id: 'rapide', path: await calculer(points, o) }];
+    const autre = (id, p) => calculer(points, { ...o, profil: p, strict: true }).then((path) => ({ id, path }), () => null);
+    const [path, ...plus] = await Promise.all([calculer(points, { ...o, profil: 'car' }), autre('equilibre', 'car_equilibre'), autre('court', 'car_court')]);
+    if (metresPeage(path) > 0) plus.push(await autre('eco', 'car_sans_peage'));
+    return trier([{ id: 'rapide', path }, ...plus.filter(Boolean)]);
   }
 
   /* ----------------------- Tarifs des péages (CSV) ----------------------- */
@@ -135,5 +156,5 @@
   }
   const tarif = (ref) => (tarifs && tarifs.get(norm(ref))) || null;
 
-  global.LW2.routage = { chercher, calculer, variantes, chargerTarifs, tarif, norm };
+  global.LW2.routage = { chercher, calculer, variantes, trier, chargerTarifs, tarif, norm };
 })(window);

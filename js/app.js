@@ -1343,8 +1343,8 @@
     drv[b.dataset.d] = !drv[b.dataset.d]; store.set('drv', drv); drvApply(); if (b.dataset.d === 'avail') refresh(); if (b.dataset.d === 'tolls') refreshTollTags(); if (b.dataset.d === 'trafic') { traficVis(); loadTrafic(); updateRouteTraffic(true); if (rt?.plan?.vars?.length && !nav) renderPlan({ scroll: false }); } if (b.dataset.d === 'vigil') { loadVigil(); vigilUpdate(true); } });
   $('#avoid').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const v = b.dataset.v;
     plan.avoid = plan.avoid.includes(v) ? plan.avoid.filter(x => x !== v) : [...plan.avoid, v]; renderOpts(); });
-  $('#btnOptOk').addEventListener('click', () => { Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); sideSheet === 'options' ? closeSide() : closeAll(); toast('Options enregistrées');
-    if (nav) { nav.S.o.routeOpts = rtOpts(); navRecalc().catch(() => toast('Recalcul impossible')); } else if (rt?.plan) planRoute({ keepSel: true }); evChanged(); });
+  $('#btnOptOk').addEventListener('click', () => { const evitait = saved.avoid.includes('tolls'); Object.assign(saved, structuredClone(plan)); store.set('plan', saved); renderOpts(); sideSheet === 'options' ? closeSide() : closeAll(); toast('Options enregistrées');
+    if (nav) { if (saved.avoid.includes('tolls') !== evitait) nav.profil = null; nav.S.o.routeOpts = rtOpts(nav.profil); navRecalc().catch(() => toast('Recalcul impossible')); } else if (rt?.plan) planRoute({ keepSel: true }); evChanged(); });
   new ResizeObserver(renderOpts).observe($('.soc'));
   renderOpts();
 
@@ -1984,7 +1984,7 @@
   const estOpts = () => ({ limite: saved.vmax || 0 });   // variante « estimé » de « Planifier » : péages compris
   const rtMk = { pts: [], label: null, ask: null };
   const IN_FRANCE = p => p && p.lng > -5.6 && p.lng < 10 && p.lat > 41 && p.lat < 51.6;
-  const rtOpts = () => ({ eviterPeages: saved.avoid.includes('tolls'), limite: saved.vmax || 0 });
+  const rtOpts = profil => ({ eviterPeages: saved.avoid.includes('tolls'), limite: saved.vmax || 0, ...(profil ? { profil } : {}) });      // profil : celui du trajet suivi (recalculs)
   const fmtDur = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
   const hav = (a, b) => { const k = Math.PI / 180, s = Math.sin((b[1] - a[1]) * k / 2) ** 2 + Math.cos(a[1] * k) * Math.cos(b[1] * k) * Math.sin((b[0] - a[0]) * k / 2) ** 2;
     return 12742e3 * Math.asin(Math.sqrt(s)); };
@@ -2971,7 +2971,7 @@
   // Fiche dépliée : frise des étapes (heures de passage, durée et routes de chaque tronçon), Bornes sur le
   // trajet, Variantes, Enregistrer, Partager. Toucher le départ ou une étape : heure de départ, durée d'arrêt.
   // Pas de véhicule pour l'instant : ni consommation ni % de batterie.
-  const PL_MAX = 3, CORRIDOR = 5000;
+  const PL_MAX = 4, CORRIDOR = 5000;
   const fmtLong = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m / 60} h`; };
   const fmtKm = m => `${Math.round(m / 1000).toLocaleString('fr-FR')} km`;
   const hhmm = t => { const d = new Date(t), h = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -3075,12 +3075,13 @@
       if (!rt || seq !== rt.seq) return;
       const all = res.map(r => ({ id: r.id, path: r.path }));
       if (est) all.push({ id: 'estime', path: est });
-      let vars = all.map(r => makeVar(r.id, r.path)).sort((a, b) => a.time - b.time);
+      let vars = all.map(r => makeVar(r.id, r.path));                       // déjà triées (routage.js), la recommandée d'abord
+      if (est) vars.sort((a, b) => a.time - b.time);
       const same = (v, w) => Math.abs(w.dist - v.dist) < Math.max(500, v.dist * .01) && Math.abs(w.time - v.time) < 90000;
       const E = vars.find(v => v.id === 'estime');
       // une variante identique au tracé estimé : on garde l'estimé, qui respecte alors les options
       if (E) { E.ok = vars.some(v => v !== E && same(v, E)); vars = vars.filter(v => v === E || !same(v, E)); }
-      vars = vars.filter((v, k) => !vars.slice(0, k).some(w => same(v, w)));
+      if (E) vars = vars.filter((v, k) => !vars.slice(0, k).some(w => same(v, w)));
       if (E) { const o = vars.filter(v => v !== E).slice(0, PL_MAX - 1); vars = [...o, E].sort((a, b) => a.time - b.time); }
       else vars = vars.slice(0, PL_MAX);
       // choix par défaut : la plus rapide qui respecte les options (le tracé estimé les ignore)
@@ -3299,9 +3300,10 @@
     const P = rt.plan, d = Math.round((v.time - P.vars[0].time) / 60000), last = s[s.length - 1], via = topRefs(v.refs, 1)[0];
     const cl = v.path ? climb(vR(v)) : null, m = x => `${Math.round(x).toLocaleString('fr-FR')} m`;
     const relief = cl && cl.up >= 1 ? `<span title="Dénivelé : ${m(cl.up)} de montée, ${m(cl.down)} de descente"><svg class="i"><use href="#i-climb"/></svg>+${m(cl.up)}</span>` : '';
-    // « Recommandé », pas « Le plus rapide » : le profil « car » du serveur pèse aussi la distance (90 s par km,
-    // modèle par défaut de GraphHopper) et peut préférer une route plus courte mais plus lente
-    const badge = v.id === 'enregistre' ? '<span class="pl-badge">Tracé enregistré</span>' : k === 0 ? '<span class="pl-badge">Recommandé</span>' : `<span class="pl-badge grey">${d < 1 ? 'Même durée' : '+' + d + ' min'}</span>`;
+    // « Recommandé », pas « Le plus rapide » : le profil « car » du serveur pèse aussi un peu la distance (15 s par km) et
+    // les petites routes ; une autre variante peut être plus rapide de moins d'une minute
+    const nom = { equilibre: 'Équilibré', court: 'Économe', eco: 'Sans péage' }[v.id];
+    const badge = v.id === 'enregistre' ? '<span class="pl-badge">Tracé enregistré</span>' : k === 0 ? '<span class="pl-badge">Recommandé</span>' : `<span class="pl-badge grey">${nom ? nom + ' · ' : ''}${d < 1 ? nom ? 'même durée' : 'Même durée' : '+' + d + ' min'}</span>`;
     return `<div class="pl-top"><span class="pl-dur">${fmtLong(last.arr - s[0].dep)}</span>${badge}</div>
       <div class="pl-meta"><span><svg class="i"><use href="#i-route"/></svg>${fmtKm(v.dist)}</span><span><svg class="i"><use href="#i-flag"/></svg>Arrivée ${hhmm(last.arr)}</span>${relief}${via ? `<span>par ${esc(via)}</span>` : ''}${extra}${trafficTag(v)}</div>`;
   }
@@ -3714,13 +3716,13 @@
     const det = {}; for (const k of ['street_ref', 'toll', 'max_speed']) if (p.details?.[k]?.length) det[k] = p.details[k];
     const rings = (p.details?.roundabout || []).filter(q => q[2] === true); if (rings.length) det.roundabout = rings;
     const c = p.points.coordinates, z = c.length && c.every(q => Number.isFinite(q[2]));
-    return { v: 1, time: Math.round(p.time), distance: Math.round(p.distance), points: poly.enc(c), ...(z ? { ele: poly.encZ(c) } : {}), instructions: ins,
+    return { v: 1, ...(p.profil ? { profil: p.profil } : {}), time: Math.round(p.time), distance: Math.round(p.distance), points: poly.enc(c), ...(z ? { ele: poly.encZ(c) } : {}), instructions: ins,
       details: det, snapped_waypoints: (p.snapped_waypoints?.coordinates || []).map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]) };
   }
   function unpackPath(t) {
     const c = poly.dec(t.points), z = t.ele ? poly.decZ(t.ele) : null;
     if (z?.length === c.length) c.forEach((q, i) => q.push(z[i]));
-    return { time: t.time, distance: t.distance, points: { coordinates: c }, instructions: t.instructions || [],
+    return { ...(t.profil ? { profil: t.profil } : {}), time: t.time, distance: t.distance, points: { coordinates: c }, instructions: t.instructions || [],
       details: t.details || {}, snapped_waypoints: { coordinates: t.snapped_waypoints || [] } };
   }
   // morceau [a, b] d'un tracé (indices de points), par slicePath (plus bas) : il lui faut les distances cumulées
@@ -3751,9 +3753,10 @@
     const end = splitIdx(path, rt.pts)[1];
     let k = 0, best = Infinity;
     for (let i = 0; i < end; i++) { const d = hav(c[i], from); if (d < best) { best = d; k = i; } }
-    const ap = await RT.calculer([{ lat: from[1], lng: from[0] }, { lat: c[k][1], lng: c[k][0] }], rtOpts());
+    const ap = await RT.calculer([{ lat: from[1], lng: from[0] }, { lat: c[k][1], lng: c[k][0] }], rtOpts(path.profil));
     const m = stitch([ap, cutPath(path, k, c.length - 1)], [0]);
     m.snapped_waypoints = { coordinates: [from, ...path.snapped_waypoints.coordinates.slice(1)] };
+    m.profil = path.profil;
     return m;
   }
   // affiche un tracé figé : une seule variante, gardée dans rt.fige pour les modifications suivantes
@@ -3781,13 +3784,14 @@
     try {
       rt.nReq++;
       const list = rt.pts.slice(a, b + 1).map(x => ({ lat: x.lat, lng: x.lon }));
-      const fresh = await RT.calculer(list, rtOpts());
+      const fresh = await RT.calculer(list, rtOpts(F.v.path.profil));
       if (!rt || seq !== rt.seq) return;
       const op = F.v.path, last = op.points.coordinates.length - 1, pieces = [];
       if (a > 0) pieces.push(cutPath(op, 0, F.v.idx[a]));
       pieces.push(fresh);
       if (bo < n - 1) pieces.push(cutPath(op, F.v.idx[bo], last));
       const path = pieces.length > 1 ? stitch(pieces) : fresh;
+      path.profil = op.profil || fresh.profil;
       const ow = op.snapped_waypoints.coordinates, fw = fresh.snapped_waypoints?.coordinates || list.map(q => [q.lng, q.lat]);
       path.snapped_waypoints = { coordinates: [...ow.slice(0, a), ...fw, ...ow.slice(bo + 1)] };
       freeze(path, { fit: false });
@@ -4249,6 +4253,7 @@
       ph: {}, at: null, miss: null, passed: null, back: null };      // ph : étape de chaque détour (sid → out / at / back / done) ; at : à la borne ; miss : sortie manquée
     // trajet suivi = trace principale (variante choisie) + détours vers les bornes de recharge (modes VE)
     nav.base = { path: v.path, R: R0, stops };
+    nav.profil = v.path.profil || null;                     // un recalcul reste sur la variante choisie
     if (isEV()) for (const c of v.ch || []) {
       const q = chargeStop(c);
       if (c.det) nav.dets.push({ det: c.det, stop: q });
@@ -4258,7 +4263,7 @@
     const C = composePath(nav.base, nav.dets);
     // simulation « &manque » : la voiture reste sur la trace principale (test de la sortie manquée)
     const simPath = SIM && new URLSearchParams(location.search).has('manque') ? v.path : null;
-    nav.S = new GD.Session({ path: C.path, stops: C.stops, routeOpts: rtOpts(), sim: SIM, simPath, onState: navState, onEvent: navEvent });
+    nav.S = new GD.Session({ path: C.path, stops: C.stops, routeOpts: rtOpts(nav.profil), sim: SIM, simPath, onState: navState, onEvent: navEvent });
     if (SIM) window.__nav = nav;                            // simulation : accès pour les tests
     geoArret();
     document.body.classList.add('nav');
@@ -5557,7 +5562,7 @@
     const calc = span => {
       const dA = Math.min(Math.max(dMin, c.d - span), c.d), dB = Math.max(Math.min(dMax, c.d + span), c.d);
       const A = GD.pointAt(R, dA), B = GD.pointAt(R, dB);
-      return GD.route([A.ll, [c.s.lon, c.s.lat], B.ll], A.brg, rtOpts()).then(p => {
+      return GD.route([A.ll, [c.s.lon, c.s.lat], B.ll], A.brg, rtOpts(nav ? nav.profil : R.profil)).then(p => {
         const D = GD.prepare(p, []), dc = D.c, lo = dA - 300, hi = dB + 300, TH = 15;
         const offAt = i => GD.project(R, dc[i], lo, hi).off;
         let e = 0; while (e < dc.length - 1 && offAt(e + 1) < TH) e++;              // sortie : dernier point encore sur le tracé
@@ -5913,7 +5918,7 @@
     const A = GD.pointAt(R, tb), hd = f.heading != null && !isNaN(f.heading) && S.v > 3 ? f.heading : null;
     nav.joining = true; renderBanner();
     try {
-      const path = await GD.route([[f.lon, f.lat], A.ll], hd, rtOpts());
+      const path = await GD.route([[f.lon, f.lat], A.ll], hd, rtOpts(nav.profil));
       if (!nav || nav.S !== S || nav.base !== B) return;
       const j = GD.segAt(R, tb);
       nav.join = { path, D: GD.prepare(path, []), mb: Math.min(R.n - 1, R.cum[j] >= tb - .5 ? j : j + 1) }; nav.joinDone = false;
@@ -6051,7 +6056,7 @@
       const f = nav.S.lastFix, P = f ? [f.lon, f.lat] : GD.pointAt(nav.S.R, nav.S.sFix).ll;
       const rest = nav.S.remainingStops().filter(q => !nav.at || q.sid !== nav.at.sid);
       if (!rest.length) return localStorage.removeItem('ve:navSave');
-      localStorage.setItem('ve:navSave', JSON.stringify({ t: Date.now(), soc: Math.round(socNow()), ok: vehOk(), mode: appMode,
+      localStorage.setItem('ve:navSave', JSON.stringify({ t: Date.now(), soc: Math.round(socNow()), ok: vehOk(), mode: appMode, profil: nav.profil,
         start: { name: 'Ma position', label: 'Ma position', icon: 'locate', lon: P[0], lat: P[1] },
         pts: rest.filter(q => !q.charge).map(q => ({ name: q.name, label: q.label || q.name, lon: q.lon, lat: q.lat })),
         ch: rest.filter(q => q.charge).map(q => [q.lon, q.lat, q.charge.socB || 80]),
@@ -6071,6 +6076,8 @@
     const t1 = Date.now();
     while (!(rt?.plan?.vars?.length && !rt.plan.busy) && Date.now() - t1 < 30000) await new Promise(r => setTimeout(r, 300));
     if (!rt?.plan?.vars?.length) return toast('Reprise impossible : trajet non recalculé');
+    const kv = k.profil ? rt.plan.vars.findIndex(v => v.path?.profil === k.profil) : -1;      // même variante qu'avant l'interruption
+    if (kv > 0) applyVar(kv);
     await startNav();
     const t2 = Date.now();
     while (!nav && Date.now() - t2 < 20000) await new Promise(r => setTimeout(r, 300));

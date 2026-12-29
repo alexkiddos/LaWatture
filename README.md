@@ -232,40 +232,47 @@ désormais ici seul ; le détail `max_speed` — limitations de vitesse pour le 
 
 **Toujours en mode rapide** (contraction hierarchies) : l'appli n'envoie aucun réglage, seulement un nom de profil. Pas de
 `custom_model`, `ch.disable`, `headings` ni `pass_through`, qui obligent le serveur à explorer tout le réseau (Paris → Marseille :
-7,1 s au lieu de 41 ms, mesuré le 24/12/2026). Le serveur doit donc avoir **trois profils préparés** (`config.yml`) :
+7,1 s au lieu de 41 ms, mesuré le 24/12/2026). Le serveur doit donc avoir **quatre profils préparés** (`config.yml`) :
 
 ```yaml
 profiles:            # chacun avec turn_costs: { vehicle_types: [motorcar, motor_vehicle], u_turn_costs: 60 }
-  - name: car
-    custom_model_files: [car.json]
-  - name: car_sans_peage
-    custom_model_files: [car.json, sans_peage.json]
-  - name: car_110
-    custom_model_files: [car.json, v110.json]
-profiles_ch:
-  - profile: car
-  - profile: car_sans_peage
-  - profile: car_110
+  - name: car                  # « Recommandé »
+    custom_model_files: [voiture.json, ville.json]
+  - name: car_equilibre        # « Équilibré » : moins de kilomètres pour quelques minutes
+    custom_model_files: [equilibre.json, ville.json]
+  - name: car_court            # « Économe » : le plus court des trajets raisonnables
+    custom_model_files: [car.json, ville.json]
+  - name: car_sans_peage       # « Sans péage »
+    custom_model_files: [car.json, ville.json, sans_peage.json]
+profiles_ch:         # les quatre
 custom_models.directory: custom_models
+graph.encoded_values: car_access, car_average_speed, road_access, road_class, toll, max_speed, average_slope, max_slope, urban_density
+graph.urban_density.threads: 4
 ```
 
-- `custom_models/sans_peage.json` : `{ "priority": [{ "if": "toll == ALL", "multiply_by": "0.02" }] }`
-- `custom_models/v110.json` : `{ "speed": [{ "if": "true", "limit_to": "110" }] }`
+- `voiture.json` : `distance_influence` 15 (secondes par km), priorité × 0,85 sur les routes primaires, secondaires et tertiaires.
+  `equilibre.json` : le même avec 45. `car.json` (fourni par GraphHopper) : 90.
+- `ville.json` : sur ces mêmes routes, 30 km/h au plus en ville et 40 km/h en zone habitée (`urban_density`), et priorité × 0,5
+  là où la vitesse est limitée à 30 km/h ou moins : le contournement est préféré au centre.
+- `sans_peage.json` : `{ "priority": [{ "if": "toll == ALL", "multiply_by": "0.02" }] }`
+- Ne pas activer `max_speed_calculator` : il invente les limitations manquantes, que l'appli afficherait comme des panneaux.
 
 Ajouter ou modifier un profil oblige à reconstruire le graph (sinon le serveur refuse de démarrer : « Profiles do not match »).
 
 - **Éviter les péages** : profil `car_sans_peage`. S'il manque sur le serveur, la variante « sans péage » disparaît et
   l'option affiche un message.
-- **Vitesse maximale** : profil `car_110` pour 110, 100 et 90 km/h, `car` pour 120 (`car_sans_peage` si les péages sont
-  évités). L'appli allonge les durées là où le profil prévoit plus vite (détail `time`, `plafonner` dans
-  `js/routage.js`). S'il manque sur le serveur, `car` le remplace, durées corrigées.
+- **Vitesse maximale** (120, 110, 100 ou 90 km/h) : même profil, durées allongées par l'appli là où il prévoit plus vite
+  (détail `time`, `plafonner` dans `js/routage.js`). Les variantes sont comparées après cette correction : à 90 km/h au plus,
+  une nationale peut devenir la recommandée.
+- **Recalcul en guidage** : toujours avec le profil de la variante choisie (gardé aussi dans les trajets enregistrés et à la
+  reprise du guidage). « Éviter les péages » passe avant. Profil absent du serveur : `car`.
 - **Cap de la voiture** (recalcul en guidage) : si le tracé part à l'opposé, nouvel essai depuis un point décalé de 15 puis
   30 m vers la droite (chaussée d'en face d'une 2×2 voies) ; `route` dans `js/guidage.js`.
 - L'appli Android fait les mêmes calculs (`coeur/Api.kt`).
 
 Les tracés sont demandés **avec l'altitude** (`elevation: true`, SRTM lissé côté serveur, `graph.elevation.provider: srtm`) :
 3e coordonnée de chaque point, dénivelé positif affiché sur chaque variante (icône montagne, « +1 230 m »), pris en
-compte dans la conso. Le serveur applique les interdictions de tourner d'OSM (`turn_costs`) dans les trois profils.
+compte dans la conso. Le serveur applique les interdictions de tourner d'OSM (`turn_costs`) dans les quatre profils.
 
 Le **tracé estimé** ignore les options (péages, vitesse maximale), qui ne servent qu'au calcul complet de « Planifier ».
 
@@ -302,10 +309,11 @@ si le point a bougé d'au moins 30 px ; un retrait reprend le tronçon d'avant d
 
 Batterie et recharges selon le mode (voir « Modes » plus haut).
 
-- **Variantes** : `LW2.routage.variantes` : le plus rapide, et **seulement s'il emprunte des péages** le trajet
-  sans péage (profil `car_sans_peage`, une requête de plus). Pas d'« autres couloirs » (`alternative_route`) :
-  même en mode rapide, le serveur y passe 15 à 30 s pour Lille → Marseille. Doublons retirés (même distance à 1 %
-  et même durée à 1,5 min), tri par durée. Le **tracé estimé** (péages compris) est toujours proposé : avec « Éviter les péages » (désactivé par défaut) il peut
+- **Variantes** : `LW2.routage.variantes` : « Recommandé », « Équilibré » et « Économe » demandés **en même temps**, puis « Sans
+  péage » seulement si le recommandé est payant. Que des requêtes rapides : pas d'« autres couloirs » (`alternative_route`), le
+  serveur y passe 4 à 13 s pour Lille → Marseille. Tri (`trier`) : la recommandée d'abord ; une autre n'est
+  montrée que si elle fait gagner des kilomètres (3 %, entre 1 et 15 km) ou 30 km de péage, sans durer plus de 1,3 fois la
+  recommandée. Quatre cartes au plus. Le **tracé estimé** (péages compris) est toujours proposé : avec « Éviter les péages » (désactivé par défaut) il peut
   passer par une autoroute à péage ; il est alors marqué « Péages » et la variante choisie par défaut
   est la plus rapide qui respecte les options.
 - **À la souris** : glisser le carrousel, la molette ou les points du pager changent de variante.
