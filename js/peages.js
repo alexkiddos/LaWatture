@@ -28,13 +28,14 @@
     for (const [u, v, p] of o.p || []) if (j >= u && j <= v) return p;
     return o.base;
   }
-  // Duplex A86 : jour, heure et sens (sans badge) ; colonne 5 : Rueil → Vélizy, colonne 9 : Vélizy → Rueil
+  // Duplex A86 : jour, heure et entrée (sans badge), reconnue à la latitude de la première gare franchie : Vélizy au sud
+  // (colonne 9 : vers Rueil), Rueil au nord (5 : vers Vélizy), Vaucresson et l'A13 entre les deux (7 : vers Vélizy)
   const JOURS = ['Dimanches', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   const heure = (s) => { const m = /(\d+)H(\d*)/.exec(s); return +m[1] + (+m[2] || 0) / 60; };
-  function a86(T, d, sud) {
+  function a86(T, d, lat) {
     const j = JOURS[ferie(d) ? 0 : d.getDay()], h = d.getHours() + d.getMinutes() / 60;
     const l = T.a86.find((r) => r[0].startsWith(j) && r[1] === 'non' && h >= heure(r[2]) && h < heure(r[3]));
-    return l && parseFloat(l[sud ? 5 : 9].replace(',', '.'));
+    return l && parseFloat(l[lat < 48.8 ? 9 : lat > 48.85 ? 5 : 7].replace(',', '.'));
   }
   // A355 : libellés officiels « du lundi au jeudi, de 09h00 à 15h29, les samedis de… »
   const JS = { lundi: 1, mardi: 2, mercredi: 3, jeudi: 4, vendredi: 5, samedi: 6, dimanche: 0 };
@@ -123,7 +124,7 @@
         if (x.ou != null) {
           seule();
           const o = T.ouvrages[x.ou], date = a(x.d), av = vus.get(o.n);
-          const eur = (o.a86 && a86(T, date, x.hy < 0)) || (o.a355 && a355(T, date)) || saison(o, date);
+          const eur = (o.a86 && a86(T, date, T.points[x.j][1])) || (o.a355 && a355(T, date)) || saison(o, date);
           // plusieurs portiques du même ouvrage : un seul prix, sauf au retour ou bien plus loin
           const neuf = !av || x.d - av.d > 20000 || x.hx * av.hx + x.hy * av.hy < -.3;
           vus.set(o.n, neuf ? x : { ...av, d: x.d });

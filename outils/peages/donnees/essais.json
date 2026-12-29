@@ -183,5 +183,6 @@
 {"n":"Nimes → OrangeS","A":[43.8367,4.3601],"B":[44.1,4.85],"aller":4.1,"retour":4.1},
 {"n":"AvignonN → Narbonne","A":[43.99,4.9],"B":[43.1843,3.0042],"aller":22.2,"retour":22.2},
 {"n":"Bollene → Nimes","A":[44.28,4.748],"B":[43.8367,4.3601],"aller":7.5,"retour":7.5},
-{"n":"Durtal → Laval","A":[47.671,-0.235],"B":[48.07,-0.77],"aller":0,"retour":0}
+{"n":"Durtal → Laval","A":[47.671,-0.235],"B":[48.07,-0.77],"aller":0,"retour":0},
+{"n":"Caen → Lyon (Duplex par Vaucresson)","A":[49.1829,-0.3707],"B":[45.764,4.8357],"aller":64.9,"retour":70.4}
 ]
