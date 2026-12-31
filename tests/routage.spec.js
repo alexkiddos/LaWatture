@@ -153,3 +153,17 @@ test('réseau qui décroche : nouvel essai automatique, puis erreur après 3 éc
   expect(err).toBe('erreur');
   expect(n).toBe(3);
 });
+
+// Rond-point (anneau 1-2), direction notée sur la route de sortie ; puis bretelle sans panneau (3-4) qui rejoint l'A 84. Même cas : RoutageTest.kt.
+test('panneaux : direction après un rond-point, route rejointe au bout d\'une bretelle', async ({ page }) => {
+  const ins = (sign, a, b, plus = {}) => ({ sign, interval: [a, b], time: 1000, street_name: '', street_ref: '', ...plus });
+  const p = () => chemin([0, 500, 530, 1500, 1800, 5000].map(nord), { instructions: [ins(0, 0, 1), ins(6, 1, 3), ins(7, 3, 5), ins(4, 5, 5)],
+    details: { roundabout: [[0, 1, false], [1, 2, true], [2, 5, false]], street_destination: [[0, 2, null], [2, 3, 'Toutes directions;Caen'], [3, 5, null]],
+      road_class_link: [[0, 3, false], [3, 4, true], [4, 5, false]], street_ref: [[0, 4, null], [4, 5, 'A 84']] } });
+  await ouvrir(page, () => [p()]);
+  const lire = () => page.evaluate((q) => window.LW2.routage.calculer(q, {}).then((r) => { const R = window.LW2.guidage.prepare(r, [{ name: 'X', wp: 1 }]); return { d: Object.keys(r.details), l: R.ins.map((x) => window.LW2.guidage.phrase(x)) }; }), PTS);
+  const r = await lire();
+  expect(r.d).not.toContain('street_destination'); expect(r.d).not.toContain('road_class_link');
+  expect(r.l[1]).toBe('au rond-point, continuez, direction Caen');
+  expect(r.l[2]).toBe("serrez à droite vers l'A 84");
+});

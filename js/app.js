@@ -4975,10 +4975,10 @@
       const ref = x.sign === 4 || x.sign === 5 ? '' : r.ref.split(/[;,]/)[0].trim();
       const sub = !name && !ref ? (exitTxt(x) || GD.phrase({ ...x, vers: '', dir: '' }).replace(/^./, c => c.toUpperCase())) : name;
       // sortie vers un détour : son but ; sinon la direction des panneaux
-      const but = x.sign === 4 || x.sign === 5 ? '' : x.vers ? `Sortie vers ${x.vers}` : x.sign !== 6 && x.dir ? `Direction ${x.dir}` : '';
+      const but = x.sign === 4 || x.sign === 5 ? '' : x.vers ? `Sortie vers ${x.vers}` : x.dir ? `Direction ${x.dir}` : '';
       h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg(x, true)}</svg></div>
         <div class="nv-txt"><div class="nv-dist">${GD.fmtDist(st.dist)}</div>
-        <div class="nv-road">${ref ? `<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div>${but ? `<div class="nv-dir">${x.versB && x.vers ? '<svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg>' : ''}<span>${esc(but)}</span></div>` : ''}</div>`;
+        <div class="nv-road">${ref ? `${r.vers ? '<span>vers</span>' : ''}<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div>${but ? `<div class="nv-dir">${x.versB && x.vers ? '<svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg>' : ''}<span>${esc(but)}</span></div>` : ''}</div>`;
     } else h = '';
     setHtml(nvIn, h);
     const kmh = Math.round(st.v * 3.6);

@@ -34,7 +34,7 @@
   }
 
   // points : [{lat, lng}] ; options : { eviterPeages, limite (km/h, 0 = aucune), profil (celui du trajet suivi, pour un recalcul) }
-  const DETAILS = ['street_ref', 'toll', 'max_speed', 'roundabout'];
+  const DETAILS = ['street_ref', 'toll', 'max_speed', 'roundabout', 'street_destination', 'road_class_link'];
   // Profil du serveur : l'option « Éviter les péages » passe avant le profil du trajet suivi. La vitesse maximale ne change
   // pas le profil : les durées sont corrigées ici (plafonner), et les variantes comparées après cette correction.
   const profil = (o) => o.eviterPeages ? 'car_sans_peage' : o.profil || 'car';
@@ -91,12 +91,40 @@
     delete path.details.time;             // utile à ce calcul seulement
     return path;
   }
+  // Panneaux que GraphHopper ne met pas dans la consigne, lus sur la route prise juste après (rien d'inventé) :
+  //  - direction à la sortie d'un rond-point (l'anneau n'en a pas) ou juste après un virage ;
+  //  - bretelle sans numéro ni nom, ou rond-point qui y mène : numéro de la route rejointe au bout, si aucune autre manœuvre
+  //    ne vient avant. Placé dans street_destination_ref : affiché et dit « vers la N 104 ».
+  // Même calcul dans l'appli Android : Lecture.panneaux (Api.kt).
+  function panneaux(path) {
+    const D = path.details, c = path.points.coordinates, ins = path.instructions || [];
+    if (!D || !D.road_class_link) return path;
+    const oui = (v) => v === true || v === 'true';
+    const loin = (a, b, max) => { let m = 0; for (let i = a; i < b && m <= max; i++) m += metres(c[i], c[i + 1]); return m > max; };
+    ins.forEach((x, k) => {
+      if (!k || x.sign === 4 || x.sign === 5) return;
+      const [a, b] = x.interval, anneau = x.sign === 6 && (D.roundabout || []).find(([u, w, v]) => oui(v) && u <= a + 1 && w > a);
+      if (x.sign === 6 && !anneau) return;
+      const s = anneau ? anneau[1] : a;
+      if (!x.street_destination) {
+        const q = (D.street_destination || []).find(([u, w, v]) => v && w > s && u < Math.max(b, s + 1));
+        if (q && !loin(s, q[0], anneau ? 40 : 60)) x.street_destination = q[2];
+      }
+      if (x.street_ref || x.street_destination_ref || x.street_name) return;
+      const lien = D.road_class_link.find(([u, w, v]) => oui(v) && u <= s && w > s), y = ins[k + 1];
+      if (!lien || y && y.sign !== 4 && y.interval[0] < lien[1] || loin(s, lien[1], 2500)) return;
+      const r = (D.street_ref || []).find(([, w, v]) => v && w > lien[1]);
+      if (r && !loin(lien[1], r[0], 150)) x.street_destination_ref = r[2];
+    });
+    delete D.street_destination; delete D.road_class_link;             // utiles à ce calcul seulement
+    return path;
+  }
   async function chemins(points, o = {}, profile = profil(o)) {
     const { ok, data } = await post(charge(points, o, profile));
     // trajet suivi « Équilibré » ou « Économe » dont le profil manque sur le serveur : profil « car »
     if (!ok && !o.strict && (profile === 'car_equilibre' || profile === 'car_court') && /does not exist/i.test(data.message)) return chemins(points, o, 'car');
     if (!ok || !data.paths || !data.paths.length) throw new Error((data && data.message) || "Impossible de calculer l'itinéraire.");
-    return data.paths.map((x) => Object.assign(plafonner(x, o.limite), { profil: profile }));     // profil gardé : il sert aux recalculs
+    return data.paths.map((x) => Object.assign(panneaux(plafonner(x, o.limite)), { profil: profile }));     // profil gardé : il sert aux recalculs
   }
   const calculer = async (points, o) => (await chemins(points, o))[0];
   // longueur à péage d'un tracé (m)

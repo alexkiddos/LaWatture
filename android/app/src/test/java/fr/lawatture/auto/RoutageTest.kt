@@ -21,6 +21,20 @@ class RoutageTest {
         assertSame(c, Lecture.plafonner(c, 0))
     }
 
+    /** Même cas que tests/routage.spec.js : rond-point avec direction sur la route de sortie, puis bretelle vers l'A 84. */
+    @Test fun panneaux() {
+        fun c(suite: Boolean) = Chemin(listOf(0.0, 500.0, 530.0, 1500.0, 1800.0, 5000.0).map(::nord), 5000.0, 4000.0,
+            listOf(consigne(0, 1, 1.0), consigne(1, 3, 1.0).copy(sign = 6), consigne(3, if (suite) 4 else 5, 1.0).copy(sign = 7)) +
+                (if (suite) listOf(consigne(4, 5, 1.0).copy(sign = 7)) else emptyList()) + consigne(5, 5, 0.0).copy(sign = 4), emptyList(),
+            mapOf("roundabout" to listOf(Detail(1, 2, "true")), "street_destination" to listOf(Detail(2, 3, "Toutes directions;Caen")),
+                "road_class_link" to listOf(Detail(0, 3, "false"), Detail(3, if (suite) 5 else 4, "true")), "street_ref" to listOf(Detail(4, 5, "A 84"))))
+        val r = Lecture.panneaux(c(false)); val t = Trace(r, listOf(Arret("X", 2.0, 48.1, final = true)))
+        assertEquals(setOf("roundabout", "street_ref"), r.details.keys)
+        assertEquals("au rond-point, continuez, direction Caen", Phrases.phrase(t.consignes[1]))
+        assertEquals("serrez à droite vers l'A 84", Phrases.phrase(t.consignes[2])); assertEquals("vers A 84", Phrases.route(t.consignes[2]))
+        assertEquals("", Lecture.panneaux(c(true)).consignes[2].destRef)          // une autre manœuvre avant la fin de la bretelle
+    }
+
     @Test fun profilDuServeur() {
         assertEquals(List(3) { "car" }, listOf(0, 120, 90).map { Lecture.profil(OptionsTrajet(vmax = it)) })
         assertEquals("car_court", Lecture.profil(OptionsTrajet(vmax = 110, profil = "car_court")))

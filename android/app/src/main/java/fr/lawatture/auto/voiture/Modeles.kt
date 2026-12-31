@@ -68,7 +68,7 @@ object Modeles {
         val nom = if (x.sign == 4 || x.sign == 5) e?.prochain?.nom.orEmpty() else ""
         val texte = nom.ifEmpty { Phrases.route(x) }.ifEmpty { Phrases.majuscule(Phrases.phrase(x)) }
         // sortie vers un détour : son but ; sinon la direction des panneaux ; versions plus courtes si la place manque
-        val but = if (x.sign == 4 || x.sign == 5) "" else if (x.vers.isNotEmpty()) "Sortie vers ${x.vers}" else if (x.sign != 6) x.dir else ""
+        val but = if (x.sign == 4 || x.sign == 5) "" else if (x.vers.isNotEmpty()) "Sortie vers ${x.vers}" else x.dir
         val cue = CarText.Builder(if (but.isEmpty()) texte else if (Phrases.route(x).isEmpty()) but else "$texte · $but")
         if (but.isNotEmpty()) { cue.addVariant(but); cue.addVariant(texte) }
         val b = Step.Builder(cue.build()).setManeuver(manoeuvre(x))
