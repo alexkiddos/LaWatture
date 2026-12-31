@@ -1894,7 +1894,8 @@
   window.lwLieu = (n, lon, lat) => { lieux.get(n)?.({ lng: lon, lat }); lieux.delete(n); };
   const lieuNatif = pt => new Promise(ok => { const n = ++lieuN; lieux.set(n, ok); window.LWNatif.lieu(pt.x, pt.y, n); setTimeout(() => { lieux.delete(n); ok(null); }, 1500); });
   const lieuDe = e => surNatif() ? lieuNatif(e.point) : Promise.resolve(e.lngLat);
-  const poser = async l => { const ll = await l; if (ll) dropPin(ll); };
+  // guidage en suivi 3D (carte verrouillée) : pas de point posé, un appui involontaire ouvrirait la fiche sur la route
+  const poser = async l => { if (navVerrou()) return; const ll = await l; if (ll) dropPin(ll); };
   const natifPin = () => { if (surNatif()) window.LWNatif.point(JSON.stringify(pin ? [pin.lon, pin.lat] : [])); };
   async function dropPin(lngLat) {
     if (Date.now() - pinT < 700) return;               // appui long + menu contextuel : une seule fois
