@@ -62,3 +62,18 @@ for (const taille of [{ width: 557, height: 460 }, { width: 500, height: 360 }])
   await expect.poll(async () => { const b = await page.locator('#nvEnd').boundingBox(); return b.y + b.height <= taille.height; }).toBe(true);
   expect(erreurs).toEqual([]);
 });
+
+test('carte native : un appui long pose le point vu à l\'écran, pas celui de la carte cachée', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__pose = [];
+    const f = { dispo: () => true, lieu: (x, y, n) => setTimeout(() => window.lwLieu(n, 7.5, 48.7), 30), point: (j) => window.__pose.push(j) };
+    window.LWNatif = new Proxy(f, { get: (o, k) => o[k] || (() => {}) });
+  });
+  const erreurs = await guider(page, { width: 780, height: 465 });
+  await page.locator('#map canvas').first().click({ button: 'right', position: { x: 560, y: 200 }, force: true });
+  await expect(page.locator('#pinCoords')).toHaveText('48.70000, 7.50000');
+  expect(await page.evaluate(() => window.__pose.at(-1))).toBe('[7.5,48.7]');
+  await page.locator('#sheetPin [aria-label="Fermer"]').first().click();
+  await expect.poll(() => page.evaluate(() => window.__pose.at(-1))).toBe('[]');
+  expect(erreurs).toEqual([]);
+});

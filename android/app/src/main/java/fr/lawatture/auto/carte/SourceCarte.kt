@@ -60,6 +60,8 @@ abstract class SourceCarte {
     open val debut: Int get() = 0
     /** Conduite sans trajet : décidée par la source (page du téléphone) ; null : par la carte, selon la vitesse. */
     open val enRoute: Boolean? = null
+    /** Point posé sur la carte par un appui long (téléphone). */
+    open val pose: LL? get() = null
     open fun ouvrir() {}
     open fun fermer() {}
 }
