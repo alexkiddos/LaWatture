@@ -285,7 +285,7 @@ test('remplacer une recharge avant le départ : batterie sans cette recharge', a
   expect(erreurs).toEqual([]);
 });
 
-// Zone de vigilance à 80 sur une route à 110 : le panneau rouge garde la limite en cours, celle de la zone s'ajoute à côté.
+// Zone de vigilance à 80 sur une route à 110 : le panneau rouge garde la limite en cours, celle de la zone n'est pas montrée.
 test('vigilance : la limite en cours reste affichée', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('ve:drv', JSON.stringify({ vigil: true })));
   await page.route('**/vigilance.json*', (r) => r.fulfill({ json: { zones: [{ c: C[200], r: 1500, v: 80 }] }, headers: { 'access-control-allow-origin': '*' } }));
@@ -302,7 +302,7 @@ test('vigilance : la limite en cours reste affichée', async ({ page }) => {
   await expect(page.locator('#nvVgTxt')).toContainText('vigilance dans', { timeout: 15_000 });
   await expect(page.locator('#nvLim')).toBeVisible();
   await expect(page.locator('#nvLim')).toHaveText('110');
-  await expect(page.locator('#nvVgLim')).toHaveText('80');
+  await expect(page.locator('#nvVigil')).not.toContainText('80');
   await page.evaluate(() => { const S = window.__nav.S; S.sim.s = S.R.total / 2; });
   await expect(page.locator('#nvVgTxt')).toContainText('encore', { timeout: 15_000 });
   await expect(page.locator('#nvLim')).toHaveText('110');

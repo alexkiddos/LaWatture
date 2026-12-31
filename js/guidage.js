@@ -93,6 +93,8 @@
       const d = q ? cum[q[0]] : x.d, out = q ? cum[Math.min(q[1], Math.max(x.b, x.a + 1))] : x.sign === 6 ? cum[x.b] : d;
       // fin de la manœuvre : sortie de l'anneau d'un rond-point (la consigne y reste affichée), sinon son point
       x.out = q ? Math.max(x.d, out) : x.d;
+      // l'anneau n'a pas de numéro : celui de la route prise en sortant (à moins de 150 m, avant la consigne suivante)
+      if (q && !x.ref) x.ref = (path.details?.street_ref || []).find(([a, b, v]) => v && b > q[1] && a < Math.max(x.b, q[1] + 1) && cum[Math.max(a, q[1])] - cum[q[1]] <= 150)?.[2] || '';
       if (d < 1 || out >= cum[n - 1] - 1) { x.delta = 0; continue; }
       const near = q ? 8 : 0, far = q ? 45 : 30;
       const in1 = d > near + 1 ? d - near : d, out0 = out + near < cum[n - 1] - 1 ? out + near : out;
@@ -302,6 +304,7 @@
   /* --------------------------------- Voix --------------------------------- */
   // annonces avec la synthèse vocale du navigateur (voix française), selon le réglage :
   // 'tout' (toutes les consignes), 'alertes' (recalcul, étapes, arrivée), 'muet'
+  // Appli Android : la WebView n'a pas de synthèse vocale ; les annonces passent par celle du téléphone (Voix.kt, LWVoix).
   const voice = {
     mode: 'tout', v: null,
     // à appeler dans un geste de l'utilisateur (« Démarrer ») : sinon iOS reste muet
@@ -312,14 +315,19 @@
       pick(); S.addEventListener?.('voiceschanged', pick);
     },
     say(text, alert = false) {
-      const S = global.speechSynthesis;
-      if (!S || this.mode === 'muet' || (this.mode === 'alertes' && !alert)) return false;
+      const S = global.speechSynthesis, A = global.LWVoix;
+      if (!A && !S || this.mode === 'muet' || (this.mode === 'alertes' && !alert)) return false;
+      if (A) { A.dire(text); return true; }
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'fr-FR'; if (this.v) u.voice = this.v; u.rate = 1.03;
       S.cancel(); S.speak(u);
       return true;
     },
-    stop() { global.speechSynthesis?.cancel(); },
+    stop() { if (global.LWVoix) global.LWVoix.taire(); else global.speechSynthesis?.cancel(); },
+    /** Annonce en cours : les alertes attendent la fin d'une consigne plutôt que de la couper. */
+    get speaking() { return global.LWVoix ? global.LWVoix.parle() : !!global.speechSynthesis?.speaking; },
+    /** Ce qui empêche les annonces (appli Android), sinon ''. */
+    get souci() { return global.LWVoix?.souci() || ''; },
   };
 
   /* --------------------------- Recalcul (serveur) --------------------------- */

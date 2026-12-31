@@ -1165,9 +1165,9 @@ body.land .map-bar.right { right: calc(16px + env(safe-area-inset-right)); }
 body.land .peek-btn { right: calc(142px + env(safe-area-inset-right)); bottom: 19px; }
 body.land .info-btn, body.land.peek-on .info-btn { bottom: 80px; right: calc(16px + env(safe-area-inset-right)); }
 body.land .menu.info-pop { bottom: 116px; }
-/* zoom + / − : tablette en paysage (guidage, conduite et préparation), au milieu du bord droit */
+/* zoom + / − : tablette ou boîtier de voiture en paysage (guidage, conduite et préparation), au milieu du bord droit */
 .zoom-bar { display: none; }
-@media (min-height: 600px) { body.land .zoom-bar { position: fixed; z-index: 5; right: calc(16px + env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; } }
+@media (min-height: 400px) { body.land .zoom-bar { position: fixed; z-index: 5; right: calc(16px + env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; } }
 body.land.nav .zoom-bar { right: calc(12px + env(safe-area-inset-right)); }
 body.land .recenter { left: calc(var(--pl) + 12px); bottom: 16px; }
 body.land .toast, body.land.nav .toast { left: calc(var(--pl) + (100vw - var(--pl)) / 2); top: calc(16px + env(safe-area-inset-top)); max-width: calc(100vw - var(--pl) - 140px); }
@@ -1185,6 +1185,34 @@ body.land #sheetRoute .pl-peek, body.land #rtGrip { display: none; }
 body.land #sheetRoute:not(.expanded) .pl-full { display: flex; flex-direction: column; min-height: 0; }
 body.land .pl-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); }      /* déplié : passe par-dessus le bandeau */
+/* ---------- Écran partagé (plus large que haut, moins de 700 px : body.court) : guidage compact ----------
+   Bandeau réduit en haut à gauche, arrivée sur une ligne en bas, une colonne de boutons à droite (fond de carte masqué). */
+body.court.nav .map-btn { width: 46px; height: 46px; }
+body.court.nav #nvLayers { display: none; }
+body.court .nv-top { right: auto; margin: 0; width: min(330px, calc(100vw - 90px)); gap: 8px; }
+body.court .nv-in { min-height: 0; padding: 9px 14px; gap: 12px; }
+body.court .nv-icw, body.court .nv-ic { width: 42px; height: 42px; }
+body.court .nv-txt { gap: 4px; }
+body.court .nv-dist { font-size: 25px; } body.court .nv-dist.sm { font-size: 18px; }
+body.court .nv-road { font-size: 16px; }
+body.court .nv-then { padding: 5px 14px 6px; font-size: 14px; }
+body.court .nv-pill { height: 38px; font-size: 14px; } body.court .nv-bat { font-size: 17px; }
+body.court .nv-side { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); }
+body.court .nv-fab { gap: 8px; }
+body.court.nav .zoom-bar, body.court.libre .zoom-bar { position: fixed; z-index: 5; right: 12px; top: calc(68px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; }
+body.court.libre .zoom-bar { top: calc(136px + env(safe-area-inset-top)); }
+body.court.nv-exp .zoom-bar { display: none; }
+body.court #sheetNav.expanded .nv-full > div { max-height: calc(86dvh - 122px); overflow-y: auto; }      /* « Fin » reste accessible */
+body.court #nvEnd { position: sticky; bottom: 0; flex: none; }
+body.court #sheetNav:not(.expanded) { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+body.court #sheetNav:not(.expanded) .handle-zone { padding: 6px 0 0; margin-bottom: -2px; }
+body.court #sheetNav:not(.expanded) #nvHead { display: flex; align-items: center; gap: 16px; }
+body.court #sheetNav:not(.expanded) .nv-hrow { flex: none; }
+body.court #sheetNav:not(.expanded) .nv-tt { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+body.court #sheetNav:not(.expanded) .nv-big { font-size: 26px; }
+body.court #sheetNav:not(.expanded) .nv-sub { font-size: 16px; margin: 0; }
+body.court #sheetNav:not(.expanded) .nv-avb { display: none; }
+body.court #sheetNav:not(.expanded) .nv-next { flex: 1; margin: 0; font-size: 16px; }
 @media (max-height: 700px) {
   .az { font-size: 10px; }
   .az button { padding: 0 6px; }
@@ -1220,11 +1248,10 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
 .nv-trafic small { color: var(--text-2); font-size: 12px; font-weight: 500; }
 .trafic-pop .tr-h, .nv-trpop .tr-h { display: inline-flex; gap: 8px; align-items: center; vertical-align: top; }
 .tr-h img { flex: none; }
-/* zone de vigilance : anneau orange autour du compteur, qui se vide jusqu'à la fin de la zone (atténué et plein à
-   l'approche) ; distance à droite, avec la limite de la zone en petit panneau cerclé
-   d'orange si elle diffère de la limite en cours, dont le panneau rouge reste toujours en place */
+/* zone de vigilance : anneau violet autour du compteur, qui se vide jusqu'à la fin de la zone (atténué et plein à
+   l'approche) ; distance à droite. Pas de vitesse : la limite en cours est déjà au compteur */
 .nv-speed::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; display: none; pointer-events: none;
-  background: conic-gradient(#f08c00 calc(var(--vgp, 1) * 360deg), rgba(60, 40, 10, .55) 0);
+  background: conic-gradient(#8b4df0 calc(var(--vgp, 1) * 360deg), rgba(35, 15, 70, .55) 0);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5.5px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5.5px)); }
 .nv-speed.vg::before { display: block; opacity: .5; }
@@ -1232,9 +1259,8 @@ body.land #sheetNav.expanded .nv-full > div { max-height: calc(100dvh - 210px); 
 body.no-gps.no-lim .nv-speed.vg { display: flex; }
 .nv-vgl { position: absolute; left: calc(100% + 14px); bottom: 2px; white-space: nowrap; background: #1d1f1f; color: #fff;
   box-shadow: var(--map-shadow); border-radius: 9px; padding: 6px 11px; font-size: 14px; font-weight: 600; line-height: 1.1; display: flex; align-items: center; gap: 7px; }
-.nv-vglim { width: 28px; height: 28px; margin: -2px 0 -2px -5px; flex: none; box-sizing: border-box; border-radius: 50%; border: 4px solid #f08c00; background: #fff; color: #1c1c1c;
-  display: grid; place-items: center; font-size: 11px; font-weight: 700; font-style: normal; letter-spacing: -.03em; }
-.nv-vgl[hidden], .nv-vglim[hidden] { display: none; }
+.nv-vgl img { width: 28px; height: 28px; margin: -4px 0 -4px -6px; flex: none; }
+.nv-vgl[hidden] { display: none; }
 /* alerte de vigilance affichée : « Recentrer » passe au-dessus */
 #nvSpeed:has(#nvVigil:not([hidden])) ~ #nvRecenter { margin: 0 0 46px 12px; }
 .nv-trpop { position: fixed; z-index: 30; left: 12px; right: 12px; top: calc(150px + env(safe-area-inset-top)); max-width: 380px;

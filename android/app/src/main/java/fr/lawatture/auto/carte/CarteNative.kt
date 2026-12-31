@@ -122,6 +122,8 @@ class CarteNative(
     /** Images demandées depuis l'ouverture (mesures). */
     var images = 0L; private set
 
+    /** Zone de vigilance : une seule icône, sans vitesse (celle de la route est au compteur). */
+    private val iconeVigil: Bitmap? = runCatching { ctx.assets.open("assets/vigilance.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()
     private val pastilles = if (!avecPastilles || cadre == null) null else Pastilles(ctx).also { cadre.addView(it, FrameLayout.LayoutParams(-1, -1)) }
     init {
         cadre?.addView(TextView(ctx).apply { text = "© OpenStreetMap · OpenFreeMap"; textSize = 9f; alpha = .5f; setPadding(0, 0, (4 * dens).toInt(), (2 * dens).toInt()); tag = "source" },
@@ -247,9 +249,9 @@ class CarteNative(
             for (k in TRAFIC_ICONES) runCatching { ctx.assets.open("assets/trafic/$k.png").use { s.addImage("tri-$k", x2(BitmapFactory.decodeStream(it))) } }
             s.addLayer(SymbolLayer("trafic", "trafic").withProperties(P.iconImage(get("img")), P.iconAllowOverlap(true), P.symbolSortKey(get("rk")),
                 P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(), stop(5, .55f), stop(10, .72f), stop(14, .82f)))))
-            for (v in listOf(0) + LIMITES) s.addImage("vigil-$v", x2(iconeVigil(v)))
-            s.addLayer(SymbolLayer("vigil", "vigil").withProperties(P.iconImage(get("img")), P.iconAllowOverlap(true), P.iconAnchor(Property.ICON_ANCHOR_CENTER),
-                P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(), stop(8, .75f), stop(13, 1.05f)))).withProperties().also { it.minZoom = 8f })
+            iconeVigil?.let { s.addImage("vigil", x2(it)) }
+            s.addLayer(SymbolLayer("vigil", "vigil").withProperties(P.iconImage("vigil"), P.iconAllowOverlap(true), P.iconAnchor(Property.ICON_ANCHOR_CENTER),
+                P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(), stop(8, .6f), stop(13, .82f)))).withProperties().also { it.minZoom = 8f })
         }
         s.addLayer(SymbolLayer("peages", "peages").withProperties(P.iconImage(get("img")), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconAllowOverlap(true), P.iconIgnorePlacement(true)))
         for ((n, b) in listOf("fin" to repere("#ffffff", 0), "etape" to repere("#ffffff", 1), "recharge" to repere("#1f9d55", 2))) s.addImage("rep-$n", x2(b))
@@ -310,10 +312,15 @@ class CarteNative(
         }
         noms(); dessinerFleche(); traficChange(); vigilChange(); demander()
     }
-    /** Guidage : moins de noms sur la carte (hameaux, quartiers, commerces), pour lire ceux des rues. */
-    private fun noms() { val v = P.visibility(if (trace != null) Property.NONE else Property.VISIBLE); for (id in listOf("place_minor", "poi_major")) style?.getLayer(id)?.setProperties(v)
+    /** Guidage : carte allégée (routes, numéros, villes et villages) et numéros moins répétés ; mêmes listes que navNoms() dans app.js. */
+    private fun noms() {
+        val guide = trace != null; val v = P.visibility(if (guide) Property.NONE else Property.VISIBLE)
+        for (id in CACHEES) style?.getLayer(id)?.setProperties(v)
+        val m = if (guide) 80f else 2f     // marge : deux numéros trop proches ne s'affichent plus ensemble
+        for (id in NUMEROS) style?.getLayer(id)?.setProperties(P.iconPadding(arrayOf(m, m, m, m)), P.textPadding(if (guide) 80f else 4f))
         // aperçu d'un trajet : pas de bornes, elles cacheraient le tracé
-        style?.getLayer("semis")?.minZoom = if (trace != null) 9f else 0f }
+        style?.getLayer("semis")?.minZoom = if (guide) 9f else 0f
+    }
     private fun variantes() {
         val l = if (trace == null) donnees.variantes else emptyList(); val ch = donnees.choisie
         src("variantes")?.setGeoJson(fc(l.mapIndexed { i, v -> Feature.fromGeometry(LineString.fromLngLats(v.c.map(::pt))).apply { addNumberProperty("choisi", if (i == ch) 1 else 0) } }
@@ -353,9 +360,8 @@ class CarteNative(
     /** Zones de vigilance : pictogramme au début de chaque zone du tracé suivi, sinon de la variante choisie. */
     fun vigilChange() {
         if (combine || style == null) return
-        src("vigil")?.setGeoJson(fc(donnees.vigil().map { (ll, v) -> vigilF(ll, v) }))
+        src("vigil")?.setGeoJson(fc(donnees.vigil().map { Feature.fromGeometry(pt(it)) }))
     }
-    private fun vigilF(ll: LL, v: Int?) = Feature.fromGeometry(pt(ll)).apply { addStringProperty("img", "vigil-${if (v != null && v in LIMITES) v else 0}") }
 
     /* ----- pastilles de l'écran central, poussées par la source ----- */
     fun pastilleVitesse(kmh: Int, limite: Int) { val p = pastilles ?: return; p.vitesse = kmh; p.limite = limite; p.invalidate() }
@@ -365,9 +371,9 @@ class CarteNative(
         p.alerte = texte; p.alerteIcone = icone?.let { k -> runCatching { ctx.assets.open("assets/trafic/$k.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() }
         p.invalidate()
     }
-    fun pastilleVigil(texte: String?, dans: Boolean, limite: Int, reste: Float) {
+    fun pastilleVigil(texte: String?, dans: Boolean, reste: Float) {
         val p = pastilles ?: return
-        p.vigil = texte; p.vigilDans = dans; p.vigilLimite = limite; p.vigilReste = reste; p.invalidate()
+        p.vigil = texte; p.vigilDans = dans; p.vigilReste = reste; p.invalidate()
     }
 
     /** Nouvelle position (GPS) : abscisse sur le tracé en guidage, sinon position libre. */
@@ -678,26 +684,15 @@ class CarteNative(
         c.translate(22f - 11.5f * 1.15f, 22f - 12f * 1.15f); c.scale(1.15f, 1.15f); p.color = Color.parseColor("#0f1a12"); c.drawPath(e, p)
         return b
     }
-    /** Pictogramme de vigilance (js/vigilance.js) : panneau cerclé d'orange avec la limitation, sinon « ! » (64 px). */
-    private fun iconeVigil(v: Int): Bitmap {
-        val s = 64; val c0 = s / 2f; val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.setShadowLayer(3f, 0f, 1f, Color.argb(77, 0, 0, 0)); p.color = Color.WHITE; c.drawCircle(c0, c0, 29f, p); p.clearShadowLayer()
-        p.color = Color.parseColor(ORANGE); c.drawCircle(c0, c0, 26.5f, p); p.color = Color.WHITE; c.drawCircle(c0, c0, 19.5f, p)
-        if (v > 0) { p.color = Color.parseColor("#1c1c1c"); p.textAlign = Paint.Align.CENTER; p.typeface = Typeface.DEFAULT_BOLD; p.textSize = if (v >= 100) 17f else 21f
-            c.drawText(v.toString(), c0, c0 + 1 - (p.descent() + p.ascent()) / 2, p) }
-        else { p.color = Color.parseColor(ORANGE); c.drawRoundRect(RectF(c0 - 3.2f, c0 - 12, c0 + 3.2f, c0 + 3), 3.2f, 3.2f, p); c.drawCircle(c0, c0 + 8.5f, 3.6f, p) }
-        return b
-    }
-
     /**
      * Pastilles hors carte de l'écran central (assets/auto/carte.html) : compteur de vitesse (74 px) avec la limitation
-     * en cours toujours en coin, rouge au-delà de la limite ; anneau orange de vigilance qui se vide jusqu'à la fin de la
-     * zone, distance, et limite de la zone en petit panneau orange si elle diffère de la limite en cours ; alerte trafic (icône et texte) en haut à gauche de la zone libre.
+     * en cours toujours en coin, rouge au-delà de la limite ; anneau violet de vigilance qui se vide jusqu'à la fin de la
+     * zone, et distance ; alerte trafic (icône et texte) en haut à gauche de la zone libre.
      */
     private inner class Pastilles(c: Context) : View(c) {
         var vitesse = -1; var limite = 0; var nuit = false; var rue = ""
         var alerte: String? = null; var alerteIcone: Bitmap? = null
-        var vigil: String? = null; var vigilDans = false; var vigilLimite = 0; var vigilReste = 1f
+        var vigil: String? = null; var vigilDans = false; var vigilReste = 1f
         private val d = dens; private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         fun placer() = invalidate()
         override fun onDraw(c: Canvas) {
@@ -706,8 +701,8 @@ class CarteNative(
                 val r = 37 * d; val cx = gauche + 12 * d + r; val cy = bas - 12 * d - r
                 if (vigil != null) {
                     p.style = Paint.Style.STROKE; p.strokeWidth = 6 * d; val o = RectF(cx - r - 4 * d, cy - r - 4 * d, cx + r + 4 * d, cy + r + 4 * d)
-                    p.alpha = 255; p.color = Color.argb(140, 60, 40, 10); c.drawArc(o, 0f, 360f, false, p)
-                    p.color = Color.parseColor(ORANGE); if (!vigilDans) p.alpha = 128; c.drawArc(o, -90f, 360f * vigilReste, false, p); p.alpha = 255
+                    p.alpha = 255; p.color = Color.argb(140, 35, 15, 70); c.drawArc(o, 0f, 360f, false, p)
+                    p.color = Color.parseColor(VIOLET); if (!vigilDans) p.alpha = 128; c.drawArc(o, -90f, 360f * vigilReste, false, p); p.alpha = 255
                     p.style = Paint.Style.FILL
                 }
                 val trop = limite > 0 && vitesse > limite + 2
@@ -724,16 +719,12 @@ class CarteNative(
                 }
                 vigil?.let { t ->
                     p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 16 * d; p.textAlign = Paint.Align.LEFT
-                    val pan = if (vigilLimite > 0 && vigilLimite != limite) 30 * d else 0f
+                    val pan = if (iconeVigil != null) 30 * d else 0f
                     val w = p.measureText(t) + 24 * d + pan; val x = cx - r + 92 * d; val y1 = cy + r - 2 * d
                     p.color = Color.parseColor("#1d1f1f"); p.setShadowLayer(8 * d, 0f, 2 * d, Color.argb(64, 0, 0, 0))
                     c.drawRoundRect(RectF(x, y1 - 32 * d, x + w, y1), 10 * d, 10 * d, p); p.clearShadowLayer()
                     p.color = Color.WHITE; c.drawText(t, x + 12 * d + pan, y1 - 16 * d - (p.descent() + p.ascent()) / 2, p)
-                    if (pan > 0) {
-                        val px = x + 20 * d; val py = y1 - 16 * d
-                        p.color = Color.parseColor(ORANGE); c.drawCircle(px, py, 14 * d, p); p.color = Color.WHITE; c.drawCircle(px, py, 10 * d, p)
-                        p.color = Color.parseColor("#1b1c1c"); p.textSize = 11 * d; p.textAlign = Paint.Align.CENTER; c.drawText(vigilLimite.toString(), px, py - (p.descent() + p.ascent()) / 2, p)
-                    }
+                    iconeVigil?.let { c.drawBitmap(it, null, RectF(x + 6 * d, y1 - 30 * d, x + 34 * d, y1 - 2 * d), null) }
                 }
             }
             if (rue.isNotEmpty()) {          // conduite sans trajet : nom de la route, en bas de la zone libre
@@ -758,8 +749,10 @@ class CarteNative(
 
     companion object {
         private const val COTE = 56; private const val COTE_COMBINE = 49        // image de la voiture (dp) ; le disque en occupe 40/48
-        private const val ORANGE = "#f08c00"
-        private val LIMITES = listOf(20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130)
+        private val CACHEES = listOf("place_minor", "poi_major", "road_label_minor", "road_label_major", "waterway_label", "building",
+            "tunnel_path", "road_path", "bridge_path", "road_rail_hatching", "bridge_rail_hatching")
+        private val NUMEROS = listOf("road_ref_major", "road_ref_primary", "road_ref_secondary")
+        private const val VIOLET = "#8b4df0"
         private val TRAFIC_ICONES = listOf("accident", "panne", "feu", "objet", "animal", "eboulement", "fermee", "sortie", "bouchon", "travaux", "manif", "neige", "brouillard", "vent", "inondation", "voie", "regle")
         private val RANG = mapOf("accident" to 6, "fermeture" to 5, "bouchon" to 4, "obstacle" to 3, "meteo" to 2, "travaux" to 1, "restriction" to 0)
         private val PAR_SOUS = mapOf("brokenDownVehicle" to "panne", "abandonedVehicle" to "panne", "vehicleOnFire" to "feu", "animalsOnTheRoad" to "animal",

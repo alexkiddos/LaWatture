@@ -1209,6 +1209,11 @@
   const LAND_Q = matchMedia('(orientation: landscape) and (min-width: 700px)');
   const land = () => document.body.classList.contains('land');
   document.body.classList.toggle('land', LAND_Q.matches);
+  // écran partagé d'une tablette ou d'un boîtier de voiture : plus large que haut, trop étroit pour le panneau de gauche ;
+  // le guidage y est compact (CSS body.court). 480 px : jamais un téléphone debout dont le clavier réduit la hauteur
+  const COURT_Q = matchMedia('(orientation: landscape) and (min-width: 480px) and (max-width: 699px)');
+  document.body.classList.toggle('court', COURT_Q.matches);
+  COURT_Q.addEventListener('change', () => { document.body.classList.toggle('court', COURT_Q.matches); syncPad(); if (nav) navPad(); });
   // place prise par la feuille sur la carte : en bas (portrait), à gauche (paysage)
   const sheetH = () => land() ? 0 : sheets[current].offsetHeight || 0;
   const RIGHT = new Set(['options', 'station']);              // feuilles ancrées à droite en paysage
@@ -2379,7 +2384,7 @@
       nav.trSaid ||= new Set();
       const dd = x.d - s;
       // pas pendant une consigne en cours (voice.say coupe ce qui se dit) : réessayé au point GPS suivant
-      if ((x.p.lv || x.p.k === 'fermeture') && !inside && dd < 2000 && dd > 100 && !nav.trSaid.has(x.p.id) && !window.speechSynthesis?.speaking) {
+      if ((x.p.lv || x.p.k === 'fermeture') && !inside && dd < 2000 && dd > 100 && !nav.trSaid.has(x.p.id) && !G.voice.speaking) {
         nav.trSaid.add(x.p.id);
         const t = `Attention, ${label.toLowerCase()} dans ${G.sayDist(dd)}`;
         G.voice.say(t, true);
@@ -2455,7 +2460,7 @@
     const feats = [];
     for (const z of R ? vigilAlong(R) : []) {
       // pictogramme seul, au début de la zone (le tronçon n'est pas dessiné : carte moins chargée)
-      feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: VG.slice(R, z.d, z.d + 1)[0] }, properties: { img: VG.nom(z.v) } });
+      feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: VG.slice(R, z.d, z.d + 1)[0] }, properties: {} });
     }
     map.getSource('vigil')?.setData({ type: 'FeatureCollection', features: feats });
     natifVg = feats; if (nav?.natif) natifVigil();
@@ -2464,20 +2469,17 @@
     VG.addImages(map);
     if (!map.getSource('vigil')) map.addSource('vigil', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     if (!map.getLayer('vigil-pt')) map.addLayer({ id: 'vigil-pt', type: 'symbol', source: 'vigil', minzoom: 8, filter: ['==', ['geometry-type'], 'Point'],
-      layout: { 'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-anchor': 'center', 'icon-allow-overlap': true } });
+      layout: { 'icon-image': 'vigil', 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1], 'icon-anchor': 'center', 'icon-allow-overlap': true } });
     vigilUpdate(true);
   });
   // guidage : zone en cours ou à moins de 3 km ; annonce une fois, à l'approche de la zone (≈ 300 m)
-  // affichée par le compteur de vitesse : anneau orange (plein dans la zone, léger à l'approche) et distance à côté
+  // affichée par le compteur de vitesse : anneau violet (plein dans la zone, léger à l'approche) et distance à côté
   function navVigil(st) {
     vigilUpdate();
     const el = $('#nvVigil'), sp = $('#nvSpeed'); if (!el || !nav) return;
     const s = st.s || 0, x = drv.vigil && !st.arrived ? vigilAlong(nav.S.R).find(z => z.d + z.len > s && z.d - s < 3000) : null;
-    const inside = !!x && x.d <= s, lim = $('#nvVgLim');
+    const inside = !!x && x.d <= s;
     sp.classList.toggle('vg', !!x); sp.classList.toggle('vg-in', inside);
-    // limite de la zone : à côté de la distance, seulement si elle diffère de la limite en cours, qui reste affichée
-    const cours = drv.lim && !st.lost ? Math.round(st.limit || 0) : 0, autre = !!x?.v && x.v !== cours;
-    lim.hidden = !autre; lim.textContent = autre ? x.v : '';
     if (!x) { el.hidden = true; return; }
     const G = window.LW2.guidage;
     // anneau : part de la zone qui reste (plein à l'entrée, vide à la sortie) ; à l'approche, anneau plein atténué
@@ -2486,9 +2488,9 @@
     el.hidden = false;
     nav.vgSaid ||= new Set();
     const dd = x.d - s;
-    if (dd < 400 && x.d + x.len - s > 200 && !nav.vgSaid.has(x.d) && !window.speechSynthesis?.speaking) {
+    if (dd < 400 && x.d + x.len - s > 200 && !nav.vgSaid.has(x.d) && !G.voice.speaking) {
       nav.vgSaid.add(x.d);
-      const t = `Zone de vigilance${x.v ? `, vitesse limitée à ${x.v}` : ''}`;
+      const t = 'Zone de vigilance';
       G.voice.say(t, true);
       navEvent('say', t);
     }
@@ -4086,7 +4088,7 @@
       .map(f => [r6(f.geometry.coordinates[0]), r6(f.geometry.coordinates[1]), f.properties.ic, f.properties.rk || 0]) : []));
   }
   function natifVigil() {
-    window.LWNatif.vigil(JSON.stringify(natifVg.map(f => [r6(f.geometry.coordinates[0]), r6(f.geometry.coordinates[1]), parseInt(String(f.properties.img).slice(6)) || 0])));
+    window.LWNatif.vigil(JSON.stringify(natifVg.map(f => [r6(f.geometry.coordinates[0]), r6(f.geometry.coordinates[1])])));
   }
   // bornes le long du trajet restant (celles des filtres), comme sur la carte de la page ; toutes les 2 min avec la disponibilité
   function natifBornes() {
@@ -4260,7 +4262,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) geoArret(); else if (!nav && lb.on) geoVeille(); });
   addEventListener('resize', () => { lb.cam = null; if (lb.vue && lb.natif) setTimeout(() => { if (lb.vue) lbMarges(); }, 60); });
 
-  // ---------- Boutons + et − (tablette en paysage) ----------
+  // ---------- Boutons + et − (tablette en paysage, écran partagé) ----------
   // En suivi (guidage ou conduite) : l'échelle change, la voiture reste suivie, même en 3D verrouillée ;
   // le zoom automatique (vitesse, manœuvres) continue autour de l'échelle choisie. Ailleurs : zoom ordinaire de la carte. Bornes comme dans la voiture (CarteNative.zoom).
   const zoomBorne = z => Math.max(-3, Math.min(3, z));
@@ -4335,6 +4337,7 @@
     if (SIM) toast(SIM.auto ? `Simulation : vitesse réelle aux manœuvres, ×${SIM.fast} ailleurs` : `Simulation ×${SIM}`);
     nav.S.start(); navTrans(); navNoms();
     if (NATIF) natifDebut();
+    setTimeout(() => { if (nav && GD.voice.mode !== 'muet' && GD.voice.souci) toast(GD.voice.souci); }, 6000);
     setTimeout(() => { if (nav) { navPad(); if (!nav.natif) nav.raf = requestAnimationFrame(navFrame); } }, 50);
   }
   // rouler : « Fin » en roulant passe à la conduite sans trajet
@@ -4572,8 +4575,9 @@
   }
   $('#nvVoice').addEventListener('click', () => {
     const m = GD.voice.mode, n = m === 'tout' ? 'alertes' : m === 'alertes' ? 'muet' : 'tout';
-    GD.voice.mode = n; store.set('navVoice', n); voiceBtn(); if (n === 'muet') GD.voice.stop();
-    toast(n === 'tout' ? 'Toutes les annonces' : n === 'alertes' ? 'Alertes seulement (recalcul, étapes, arrivée)' : 'Annonces coupées');
+    GD.voice.mode = n; store.set('navVoice', n); voiceBtn(); if (n === 'muet') GD.voice.stop(); else GD.voice.say(n === 'tout' ? 'Toutes les annonces' : 'Alertes seulement', true);
+    const pb = n !== 'muet' && GD.voice.souci;
+    toast(pb || (n === 'tout' ? 'Toutes les annonces' : n === 'alertes' ? 'Alertes seulement (recalcul, étapes, arrivée)' : 'Annonces coupées'));
   });
 
   // Tracé pendant le guidage : tout le trajet en bleu (source « rt », au départ et après un recalcul) ; la partie
@@ -4748,8 +4752,17 @@
     }
     map.getSource('nav-fl')?.setData(navFlData);
   }
-  // guidage : moins de noms sur la carte (hameaux, quartiers, commerces), pour lire ceux des rues
-  function navNoms() { for (const id of ['place_minor', 'poi_major']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', nav ? 'none' : 'visible'); navCouches(); }
+  // guidage : carte allégée, plus lisible et moins coûteuse à dessiner. Restent les routes, leurs numéros, les villes et les
+  // villages. Marge autour des numéros : deux trop proches à l'écran ne s'affichent plus ensemble (le même numéro se répétait
+  // le long d'une route, surtout en 3D). Même liste dans la voiture (CarteNative.noms).
+  const NAV_CACHEES = ['place_minor', 'poi_major', 'road_label_minor', 'road_label_major', 'waterway_label', 'building',
+    'tunnel_path', 'road_path', 'bridge_path', 'road_rail_hatching', 'bridge_rail_hatching'];
+  const NAV_NUMEROS = ['road_ref_major', 'road_ref_primary', 'road_ref_secondary'], NAV_MARGE = 80;
+  function navNoms() {
+    for (const id of NAV_CACHEES) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', nav ? 'none' : 'visible');
+    for (const id of NAV_NUMEROS) if (map.getLayer(id)) { map.setLayoutProperty(id, 'icon-padding', nav ? NAV_MARGE : 2); map.setLayoutProperty(id, 'text-padding', nav ? NAV_MARGE : 4); }
+    navCouches();
+  }
   // guidage : trace, détours et flèche sous les noms de rues et les numéros de routes (mais au-dessus des ponts et des bâtiments
   // 3D), comme la carte native ; hors guidage : à leur place d'origine, juste sous rt-hit
   const NAV_COUCHES = ['nav-ahead-casing', 'nav-ahead', 'nav-past-casing', 'nav-cur-casing', 'nav-past', 'nav-cur', 'nav-ecart-casing', 'nav-ecart',

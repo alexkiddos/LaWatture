@@ -78,10 +78,11 @@ test('info trafic : seulement le long du tracé, icônes rondes, pilules à côt
   await expect(page.locator('#nvTrafic small')).toHaveText(/file 3/);
   const ordre = await page.evaluate(() => [...document.querySelectorAll('.nv-pills > :not([hidden])')].map((e) => e.id).filter((id) => id !== 'nvSimTag'));     // étiquette de la simulation
   expect(ordre.slice(0, 3)).toEqual(['nvBat', 'nvTrafic', 'nvTrafic2']);
-  // zone de vigilance à moins de 3 km : anneau du compteur, panneau 80 cerclé d'orange et distance, plus de pilule à part
+  // zone de vigilance à moins de 3 km : anneau du compteur, icône et distance, sans vitesse, plus de pilule à part
   await expect(page.locator('#nvSpeed')).toHaveClass(/\bvg\b/);
   await expect(page.locator('#nvVigil')).toContainText(/vigilance dans|encore/);
-  await expect(page.locator('#nvVgLim')).toHaveText('80');
+  await expect(page.locator('#nvVigil img')).toBeVisible();
+  await expect(page.locator('#nvVigil')).not.toContainText('80');
   await page.screenshot({ path: 'test-results/trafic-pilules.png' });
   // toucher une pilule : la bulle de l'événement, avec son icône
   await page.locator('#nvTrafic').click();

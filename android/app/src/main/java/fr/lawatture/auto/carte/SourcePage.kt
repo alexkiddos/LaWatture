@@ -31,7 +31,7 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
     private var vue0 = 0; private var orient0 = "3d"; private var fin: Double? = null
     private var nuit0 = false; private var fond0 = ""
     private var pos: Position? = null
-    private var trafic0: List<PointTrafic> = emptyList(); private var vigil0: List<Pair<LL, Int?>> = emptyList()
+    private var trafic0: List<PointTrafic> = emptyList(); private var vigil0: List<LL> = emptyList()
     private var haut: Double? = null
 
     override val trace get() = trace0
@@ -113,13 +113,13 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
             val chg = nuit != nuit0 || fond != fond0; nuit0 = nuit; fond0 = fond
             if (chg) carte?.styleChange()
         }
-        /** [[lon,lat,icône,rang]…] et [[lon,lat,limite]…] : ce que la page dessinait sur sa propre carte. */
+        /** [[lon,lat,icône,rang]…] et [[lon,lat]…] : ce que la page dessinait sur sa propre carte. */
         @JavascriptInterface fun trafic(j: String) = ui {
             val a = JSONArray(j); trafic0 = List(a.length()) { a.getJSONArray(it).let { p -> PointTrafic(LL(p.getDouble(0), p.getDouble(1)), p.getString(2), p.optInt(3)) } }
             carte?.traficChange()
         }
         @JavascriptInterface fun vigil(j: String) = ui {
-            val a = JSONArray(j); vigil0 = List(a.length()) { a.getJSONArray(it).let { p -> LL(p.getDouble(0), p.getDouble(1)) to p.optInt(2).takeIf { x -> x > 0 } } }
+            val a = JSONArray(j); vigil0 = List(a.length()) { a.getJSONArray(it).let { p -> LL(p.getDouble(0), p.getDouble(1)) } }
             carte?.vigilChange()
         }
         /** Conduite sans trajet : la carte suit les positions reçues par etat(). */

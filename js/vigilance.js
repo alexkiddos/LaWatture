@@ -4,10 +4,9 @@
 // conduite autorisées, on signale une zone, jamais l'emplacement d'un appareil.
 (function (global) {
   'use strict';
-  const COL = '#f08c00';
   const MIN_LEN = 250, JOIN = 150;              // portion trop courte (le tracé frôle le bord) ; zones qui se touchent
 
-  // R : { c: [[lon, lat]…], cum: [m…], n } (tracé de l'appli). Résultat trié : [{ d, len, v }] (m le long du tracé)
+  // R : { c: [[lon, lat]…], cum: [m…], n } (tracé de l'appli). Résultat trié : [{ d, len }] (m le long du tracé)
   function along(R, zones) {
     if (!R?.c || !zones?.length) return [];
     const cell = 20, key = (x, y) => x + ':' + y;                     // cases de 0,05° (≈ 5 km), rayon max 2,4 km
@@ -33,17 +32,17 @@
         const D = B * B - 4 * A * C; if (D <= 0 || !A) continue;
         const sq = Math.sqrt(D), t0 = Math.max(0, (-B - sq) / (2 * A)), t1 = Math.min(1, (-B + sq) / (2 * A));
         if (t1 <= t0) continue;
-        iv.push([R.cum[i] + t0 * segL, R.cum[i] + t1 * segL, z.v || 0]);
+        iv.push([R.cum[i] + t0 * segL, R.cum[i] + t1 * segL]);
       }
     }
     iv.sort((p, q) => p[0] - q[0]);
     const out = [];
-    for (const [d0, d1, v] of iv) {
+    for (const [d0, d1] of iv) {
       const last = out[out.length - 1];
-      if (last && d0 <= last.e + JOIN) { last.e = Math.max(last.e, d1); if (v && (!last.v || v < last.v)) last.v = v; }
-      else out.push({ d: d0, e: d1, v });
+      if (last && d0 <= last.e + JOIN) last.e = Math.max(last.e, d1);
+      else out.push({ d: d0, e: d1 });
     }
-    return out.filter(z => z.e - z.d >= MIN_LEN).map(z => ({ d: z.d, len: z.e - z.d, v: z.v || null }));
+    return out.filter(z => z.e - z.d >= MIN_LEN).map(z => ({ d: z.d, len: z.e - z.d }));
   }
 
   // coordonnées du tracé entre d0 et d1 (m)
@@ -59,34 +58,13 @@
     return out;
   }
 
-  // pictogrammes (deux fois la taille affichée) : panneau de vitesse cerclé d'orange (v connue), sinon « ! » orange
-  // dans le même cercle ; liseré blanc et ombre légère pour le détacher de la carte
-  const LIMITES = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130];
-  function icon(v) {
-    const s = 64, c = s / 2, cv = document.createElement('canvas'); cv.width = cv.height = s;
-    const g = cv.getContext('2d');
-    g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 3; g.shadowOffsetY = 1;
-    g.beginPath(); g.arc(c, c, 29, 0, 7); g.fillStyle = '#ffffff'; g.fill();                 // liseré blanc
-    g.shadowColor = 'transparent';
-    g.beginPath(); g.arc(c, c, 26.5, 0, 7); g.fillStyle = COL; g.fill();                      // cercle orange
-    g.beginPath(); g.arc(c, c, 19.5, 0, 7); g.fillStyle = '#ffffff'; g.fill();
-    if (v) {
-      g.fillStyle = '#1c1c1c'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `bold ${v >= 100 ? 17 : 21}px Inter, "Noto Sans", Arial, sans-serif`;
-      g.fillText(String(v), c, c + 1);
-    } else {                                                                                 // « ! » orange
-      g.fillStyle = COL;
-      g.beginPath(); g.roundRect ? g.roundRect(c - 3.2, c - 12, 6.4, 15, 3.2) : g.rect(c - 3.2, c - 12, 6.4, 15); g.fill();
-      g.beginPath(); g.arc(c, c + 8.5, 3.6, 0, 7); g.fill();
-    }
-    return g.getImageData(0, 0, s, s);
-  }
-  // 'vigil-0' (vitesse inconnue) et 'vigil-80'… ; une limitation hors liste prend le rond « ! »
-  const nom = v => 'vigil-' + (LIMITES.includes(v) ? v : 0);
-  function addImages(map) {
-    for (const v of [0, ...LIMITES]) { const n = 'vigil-' + v; if (map.hasImage(n)) map.removeImage(n); map.addImage(n, icon(v), { pixelRatio: 2 }); }
+  // pictogramme unique, sans vitesse : celle de la route est déjà au compteur (assets/vigilance.png, 96 px pour 38 affichés)
+  let img = null;
+  async function addImages(map, base = '') {
+    img ||= createImageBitmap(await (await fetch(base + 'assets/vigilance.png')).blob());
+    try { const b = await img; if (!map.hasImage('vigil')) map.addImage('vigil', b, { pixelRatio: 2.5 }); } catch { img = null; }
   }
 
   global.LW2 = global.LW2 || {};
-  global.LW2.vigilance = { COL, along, slice, icon, nom, addImages };
+  global.LW2.vigilance = { along, slice, addImages };
 })(window);
