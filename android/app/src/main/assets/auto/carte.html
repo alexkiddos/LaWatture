@@ -32,18 +32,14 @@
   #alerte.on { display: flex; }
   #alerte .i { flex: none; width: 36px; height: 36px; background-size: contain; background-repeat: no-repeat; }
   .nuit #alerte { background: #24292b; color: #f2f4f4; }
-  /* zone de vigilance : anneau orange autour du compteur qui se vide jusqu'à la fin de la zone (atténué et plein à
-     l'approche), distance à droite, avec la limite de la zone en petit panneau orange si elle
-     diffère de la limite en cours, dont le panneau rouge reste toujours en place */
+  /* zone de vigilance : anneau violet autour du compteur qui se vide jusqu'à la fin de la zone (atténué et plein à
+     l'approche), icône et distance à droite */
   #kmh { position: relative; }
   #kmh::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; display: none; pointer-events: none;
-    background: conic-gradient(#f08c00 calc(var(--vgp, 1) * 360deg), rgba(60, 40, 10, .55) 0);
+    background: conic-gradient(#8b4df0 calc(var(--vgp, 1) * 360deg), rgba(35, 15, 70, .55) 0);
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5.5px)); }
   #vitesse.vg #kmh::before { display: block; opacity: .5; }
   #vitesse.vg-in #kmh::before { opacity: 1; }
-  #vglim { width: 28px; height: 28px; margin: -3px 0 -3px -5px; flex: none; box-sizing: border-box; border-radius: 50%; border: 4px solid #f08c00;
-    background: #fff; color: #1b1c1c; font-weight: 700; font-size: 11px; display: flex; align-items: center; justify-content: center; }
-  #vglim:empty { display: none; }
   #vigil { position: absolute; left: 92px; bottom: 2px; display: none; white-space: nowrap; padding: 7px 12px; border-radius: 10px;
     background: #1d1f1f; color: #fff; font: 600 16px Inter, sans-serif; line-height: 1.1; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
   #vigil.on { display: flex; align-items: center; gap: 7px; }
@@ -57,7 +53,7 @@
 </head>
 <body>
 <div id="carte"></div>
-<div id="vitesse"><div id="kmh"><span></span><small>km/h</small></div><div id="limite"></div><div id="vigil"><div id="vglim"></div><span></span></div></div>
+<div id="vitesse"><div id="kmh"><span></span><small>km/h</small></div><div id="limite"></div><div id="vigil"><img src="../assets/vigilance.png" alt="" width="28" height="28"><span></span></div></div>
 <div id="alerte"><span class="i"></span><span class="t"></span></div>
 <div id="source">© OpenStreetMap · OpenFreeMap</div>
 <script src="maplibre-gl.js"></script>

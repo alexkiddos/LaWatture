@@ -49,7 +49,7 @@ abstract class SourceCarte {
     abstract val bornes: List<Pair<LL, String>>
     abstract val semis: List<Pair<LL, String>>
     abstract fun trafic(): List<PointTrafic>
-    abstract fun vigil(): List<Pair<LL, Int?>>
+    abstract fun vigil(): List<LL>
     /** Place de la voiture en suivi 3D, en fraction de la hauteur libre (null : réglage de la voiture). */
     open val hautSuivi: Double? = null
     open val detours: List<Detour> = emptyList()
@@ -114,12 +114,12 @@ class MoteurSource(private val nuitVoiture: () -> Boolean, private val combine: 
             PointTrafic(if (e.ligne && e.pts.size > 1) milieu(e.pts) else e.pts.first(), CarteNative.iconeTrafic(e.k, e.json.optJSONObject("properties")?.optString("ty").orEmpty()),
                 (RANG[e.k] ?: 0) + if (e.lv) 10 else 0) }
     }
-    override fun vigil(): List<Pair<LL, Int?>> {
+    override fun vigil(): List<LL> {
         val g = Moteur.guidage
-        if (g != null) return Moteur.vigilSurTrajet().map { g.trace.pointA(it.d).ll to it.v }
+        if (g != null) return Moteur.vigilSurTrajet().map { g.trace.pointA(it.d).ll }
         val v = Moteur.variantes.getOrNull(Moteur.choisie) ?: return emptyList()
         val c = v.chemin.coords; val cum = DoubleArray(c.size); for (i in 1 until c.size) cum[i] = cum[i - 1] + Geo.dist(c[i - 1], c[i])
-        return Vigilance.leLong(c, cum, Moteur.zonesVigil).map { aLaDistance(c, cum, it.d) to it.v }
+        return Vigilance.leLong(c, cum, Moteur.zonesVigil).map { aLaDistance(c, cum, it.d) }
     }
 
     override fun ouvrir() { Moteur.abonner(this); pastilles() }
@@ -144,7 +144,7 @@ class MoteurSource(private val nuitVoiture: () -> Boolean, private val combine: 
         val g = Moteur.guidage; val s = g?.s ?: 0.0
         val z = if (on && g != null) Moteur.vigilSurTrajet().firstOrNull { it.d + it.len > s - 50 && it.d - s < 3100 } else null
         val t = if (!on) null else Regex("(encore|dans) (.+)$").find(texte!!)?.let { if (it.groupValues[1] == "encore") "encore " + it.groupValues[2] else "vigilance dans " + it.groupValues[2] } ?: "Zone de vigilance"
-        carte?.pastilleVigil(t, dans, z?.v ?: 0, if (dans && z != null) ((z.d + z.len - s) / z.len).coerceIn(0.0, 1.0).toFloat() else 1f)
+        carte?.pastilleVigil(t, dans, if (dans && z != null) ((z.d + z.len - s) / z.len).coerceIn(0.0, 1.0).toFloat() else 1f)
     }
     private fun pastilles() { etatChange(); Moteur.alerteCourante.let { (x, t) -> alerteTrafic(x, t) }; alerteVigil(Moteur.alerteVigilCourante) }
 

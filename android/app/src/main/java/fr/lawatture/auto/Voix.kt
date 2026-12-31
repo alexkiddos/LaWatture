@@ -105,6 +105,8 @@ class Voix(ctx: Context) {
         if (mode == "muet" || mode == "alertes" && !alerte) return
         if (prete) parler(texte) else { attente = texte; relancer() }
     }
+    /** Annonce de la page du téléphone (LWVoix), qui applique elle-même son réglage tout / alertes / muet. */
+    fun annoncer(texte: String) { if (prete) parler(texte) else { attente = texte; relancer() } }
     private fun parler(t: String) {
         dernier = "f${n++}"; arreterLecteur(); runCatching { tts.stop() }
         if (audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) Log.w("LaWatture", "Voix : focus audio refusé")

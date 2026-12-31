@@ -18,21 +18,21 @@ class VigilanceTest {
 
     @Test fun lecture() {
         val l = Vigilance.lire(fichier("""{"c":[1.0,45.0],"r":1200,"v":80}""", """{"c":[1.1,45.1],"r":300}""", """{"c":[1.2],"r":300}"""))
-        assertEquals(2, l.size); assertEquals(80, l[0].v); assertNull(l[1].v); assertEquals(1200.0, l[0].r, 0.0)
+        assertEquals(2, l.size); assertEquals(1200.0, l[0].r, 0.0)
     }
 
     @Test fun traverseeDuDisque() {
         // disque de 1 200 m centré sur le tracé à 2 km du départ : traversée de 2 400 m (800 → 3 200 m)
         val z = """{"c":[${2000 / kx},45.0],"r":1200,"v":90}"""
         val s = Vigilance.leLong(trace(), Vigilance.lire(fichier(z)))
-        assertEquals(1, s.size); assertEquals(800.0, s[0].d, 15.0); assertEquals(2400.0, s[0].len, 30.0); assertEquals(90, s[0].v)
+        assertEquals(1, s.size); assertEquals(800.0, s[0].d, 15.0); assertEquals(2400.0, s[0].len, 30.0)
     }
 
     @Test fun centreDecale() {
         // centre à 600 m du tracé (r/2) : la traversée garde 2·√(1200² − 600²) ≈ 2 078 m
         val z = """{"c":[${2000 / kx},${45.0 + 600 / 110540.0}],"r":1200}"""
         val s = Vigilance.leLong(trace(), Vigilance.lire(fichier(z))).single()
-        assertEquals(2078.0, s.len, 30.0); assertNull(s.v)
+        assertEquals(2078.0, s.len, 30.0)
     }
 
     @Test fun fusionEtBords() {
@@ -42,16 +42,16 @@ class VigilanceTest {
             """{"c":[${5000 / kx},${45.0 + 590 / 110540.0}],"r":600}""",           // effleure le tracé : trop court, ignorée
             """{"c":[${5000 / kx},${45.0 + 2000 / 110540.0}],"r":600}""")          // loin du tracé
         val s = Vigilance.leLong(trace(), Vigilance.lire(zs))
-        assertEquals(1, s.size); assertEquals(1000.0, s[0].d, 15.0); assertEquals(2100.0, s[0].len, 30.0); assertEquals(70, s[0].v)
+        assertEquals(1, s.size); assertEquals(1000.0, s[0].d, 15.0); assertEquals(2100.0, s[0].len, 30.0)
     }
 
     @Test fun pastilleEtAnnonce() {
-        val x = VigilanceSurTrajet(2000.0, 1500.0, 80)
-        assertEquals("Zone de vigilance · 80 km/h · dans 2,0 km", Vigilance.pastille(x, 0.0))
-        assertEquals("Zone de vigilance · 80 km/h · encore 1,0 km", Vigilance.pastille(x, 2500.0))
-        assertEquals("Zone de vigilance · dans 500 m", Vigilance.pastille(VigilanceSurTrajet(2000.0, 1500.0, null), 1500.0))
+        val x = VigilanceSurTrajet(2000.0, 1500.0)
+        assertEquals("Zone de vigilance · dans 2,0 km", Vigilance.pastille(x, 0.0))
+        assertEquals("Zone de vigilance · encore 1,0 km", Vigilance.pastille(x, 2500.0))
+        assertEquals("Zone de vigilance · dans 500 m", Vigilance.pastille(VigilanceSurTrajet(2000.0, 1500.0), 1500.0))
         assertNull(Vigilance.annonce(x, 1000.0))                                // trop loin
-        assertEquals("Zone de vigilance, vitesse limitée à 80", Vigilance.annonce(x, 1700.0))
+        assertEquals("Zone de vigilance", Vigilance.annonce(x, 1700.0))
         assertNotNull(Vigilance.annonce(x, 2600.0))                             // déjà dedans : encore annoncée (une fois, voir Moteur)
         assertNull(Vigilance.annonce(x, 3400.0))                                // presque sortie
         assertSame(x, Vigilance.prochaine(listOf(x), 0.0)); assertNull(Vigilance.prochaine(listOf(x), -1500.0)); assertNull(Vigilance.prochaine(listOf(x), 3600.0))

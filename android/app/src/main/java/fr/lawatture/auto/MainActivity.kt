@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -58,11 +59,19 @@ class MainActivity : ComponentActivity() {
         val natif = runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.lawatture.web") != "1" }.getOrDefault(true)
         if (natif) carte = SourcePage(this, page, cadre).also { page.addJavascriptInterface(it.Pont(), "LWNatif") }
         page.addJavascriptInterface(Partage(this), "LWPartage")
+        page.addJavascriptInterface(PontVoix(), "LWVoix")
         ViewCompat.setOnApplyWindowInsetsListener(cadre) { v, i -> val s = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.displayCutout())
             v.setPadding(s.left, s.top, s.right, s.bottom); WindowInsetsCompat.CONSUMED }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (page.canGoBack()) page.goBack() else moveTaskToBack(true) } })
         page.loadUrl(Pages.SITE + "index.html")
         if (!Moteur.autorise()) demander()
+    }
+    /** Annonces du guidage de la page (js/guidage.js, voice) : la WebView n'a pas de synthèse vocale. */
+    private inner class PontVoix {
+        @JavascriptInterface fun dire(t: String) = runOnUiThread { Moteur.voix.annoncer(t) }
+        @JavascriptInterface fun taire() = runOnUiThread { Moteur.voix.taire() }
+        @JavascriptInterface fun parle() = Moteur.voix.parle
+        @JavascriptInterface fun souci() = Moteur.voix.diagnostic.orEmpty()
     }
     private fun demander() = permissions.launch(buildList { add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }.toTypedArray())
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); if (chargee) chercher(i) }

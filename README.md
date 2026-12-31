@@ -229,9 +229,10 @@ Source : [Liste des radars fixes en France](https://www.data.gouv.fr/datasets/li
   centres en comparant des tirages successifs. `vigilance.json` (≈ 120 ko) sur la branche `data`, vérifié une fois
   par exécution de `irve.yml`.
 - Appli (`js/vigilance.js`, partagé avec Android Auto) : seules les zones traversées par le **tracé en cours** sont
-  signalées (zones qui se touchent fusionnées, portions de moins de 250 m ignorées), par un pictogramme au début de la
-  zone (panneau de vitesse cerclé d'orange, « ! » orange si la limitation est inconnue) (le tronçon n'est pas dessiné, pour ne pas charger la carte). En guidage, **anneau orange autour du compteur de vitesse** (atténué à moins de 3 km ; dans la zone, il se vide jusqu'à sa fin),
-  limite de la zone dans un panneau cerclé d'orange à la place du panneau habituel, et étiquette à côté (« vigilance dans 1,2 km », « encore 2 km » dedans) et annonce une fois à l'approche : « Zone de vigilance, vitesse limitée à 80 ». Interrupteur « Zones de
+  signalées (zones qui se touchent fusionnées, portions de moins de 250 m ignorées), par une icône unique au début de la
+  zone (`assets/vigilance.png`), sans vitesse : celle de la route est déjà au compteur, et la vitesse indiquée par les
+  données pouvait la contredire (le tronçon n'est pas dessiné, pour ne pas charger la carte). En guidage, **anneau violet autour du compteur de vitesse** (atténué à moins de 3 km ; dans la zone, il se vide jusqu'à sa fin),
+  étiquette à côté (« vigilance dans 1,2 km », « encore 2 km » dedans) et annonce une fois à l'approche : « Zone de vigilance ». Interrupteur « Zones de
   vigilance » dans Options du trajet → Affichage en conduite (`drv.vigil`, **désactivé par défaut**).
 - Non couvert : radars mobiles, voitures radars et contrôles (pas de données ouvertes, signalement encadré).
 
@@ -490,7 +491,13 @@ position sur ce tracé, sans requête, sauf les recalculs.
   et « Signal GPS faible » (plus de position depuis 6 s ou précision > 40 m).
 - **Vitesse** : bulle ronde en bas à gauche, juste au-dessus du panneau, avec le panneau de limitation en
   surimpression quand le serveur la donne ; la bulle passe en rouge au-delà de la limite + 2 km/h.
-- **Annonces vocales** (synthèse vocale du navigateur, voix française) : à ~2 km / 1 km / 500 m selon la vitesse,
+- **Boîtier de voiture et écran partagé** : boutons + et − en paysage dès 400 px de haut ; plus large que haut mais moins
+  de 700 px de large (`body.court`), guidage compact : bandeau à gauche, arrivée sur une ligne, boutons en colonne à droite.
+- **Carte allégée en guidage** (`navNoms`, et `CarteNative.noms` dans l'appli) : ni noms de rues et de cours d'eau, ni
+  bâtiments, ni chemins ; numéros de routes trop proches à l'écran retirés (le même se répétait le long d'une route).
+- **Ronds-points** : l'anneau n'a pas de numéro ; le bandeau et l'annonce prennent celui de la route prise en sortant.
+- **Annonces vocales** (synthèse vocale du navigateur, voix française ; dans l'appli Android, celle du téléphone par
+  `LWVoix`, car une WebView n'en a pas) : à ~2 km / 1 km / 500 m selon la vitesse,
   puis ~15 s avant, puis au moment de tourner ; enchaînées (« …, puis tournez à gauche ») si la suivante est proche.
   Bouton haut-parleur : Tout → Alertes (recalcul, étapes, arrivée) → Muet (`ve:navVoice`).
 - **Caméra** : suit la voiture, zoom selon la vitesse (plus près avant une manœuvre). Deux suivis, au choix par la

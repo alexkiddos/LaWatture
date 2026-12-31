@@ -31,7 +31,8 @@ function trajet(n, vitesse) {
     if (alea() < .2) c.push(c.at(-1).slice());                       // points confondus, comme en renvoie GraphHopper
     const b = c.length - 1, num = ['', 'A 13', 'D613', 'N 12;E 46', ''][Math.floor(alea() * 5)], rue = ['Rue de la Gare', '', 'Avenue de Caen', 'Quai n° 3'][Math.floor(alea() * 4)];
     ins.push({ sign: s, text: '', street_name: rue, ...(k % 4 === 1 ? { street_destination: ['Lyon, Dijon, Auxerre', 'Paris;Étape-sur-Mer', 'Caen'][k % 3], street_destination_ref: k % 8 === 1 ? 'A 6' : '' } : k % 7 === 3 ? { motorway_junction: 'La Haie Tondue' } : {}), ...(s === 6 && alea() < .8 ? { exit_number: 1 + Math.floor(alea() * 6) } : {}), interval: [a, b], distance: L, time: L / vitesse * 1000 });
-    if (num) ref.push([a, b, num]); lim.push([a, b, [null, 50, 80, 110, 130][Math.floor(alea() * 5)]]); a = b;
+    if (num) ref.push([s === 6 && k % 3 ? a + 4 : a, b, num]);          // l'anneau n'a pas de numéro
+    lim.push([a, b, [null, 50, 80, 110, 130][Math.floor(alea() * 5)]]); a = b;
   }
   const z = c.length - 1, m = ins[Math.floor(n / 2)].interval[1];
   const i5 = ins.findIndex(x => x.interval[0] === m); ins.splice(i5, 0, { sign: 5, text: '', street_name: '', interval: [m, m], distance: 0, time: 0 });

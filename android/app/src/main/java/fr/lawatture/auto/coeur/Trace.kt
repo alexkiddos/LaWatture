@@ -110,6 +110,9 @@ class Trace(val chemin: Chemin, arrets: List<Arret>) {
             val out = if (q != null) cum[min(q.b, max(x.b, x.a + 1))] else if (x.sign == 6) cum[x.b] else d
             val pres = if (q != null) 8.0 else 0.0; val loin = if (q != null) 45.0 else 30.0
             x.fin = if (q != null) max(x.d, out) else x.d
+            // l'anneau n'a pas de numéro : celui de la route prise en sortant (à moins de 150 m, avant la consigne suivante)
+            if (q != null && x.ref.isEmpty()) x.ref = chemin.details["street_ref"].orEmpty()
+                .firstOrNull { it.v.isNotEmpty() && it.b > q.b && it.a < max(x.b, q.b + 1) && cum[max(it.a, q.b)] - cum[q.b] <= 150 }?.v.orEmpty()
             x.delta = if (d < 1 || out >= total - 1) 0.0
             else Geo.tourne(capEntre(max(0.0, d - loin), if (d > pres + 1) d - pres else d), capEntre(if (out + pres < total - 1) out + pres else out, out + loin))
             x.genre = Phrases.genre(x)
