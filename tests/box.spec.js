@@ -63,7 +63,7 @@ for (const taille of [{ width: 557, height: 460 }, { width: 500, height: 360 }])
   expect(erreurs).toEqual([]);
 });
 
-test('carte native : un appui long en 2D pose le point vu à l\'écran (rien en 3D)', async ({ page }) => {
+test('carte native : un appui long en 2D ou en aperçu pose le point vu à l\'écran (rien en 3D)', async ({ page }) => {
   await page.addInitScript(() => {
     window.__pose = [];
     const f = { dispo: () => true, lieu: (x, y, n) => setTimeout(() => window.lwLieu(n, 7.5, 48.7), 30), point: (j) => window.__pose.push(j) };
@@ -79,5 +79,8 @@ test('carte native : un appui long en 2D pose le point vu à l\'écran (rien en 
   expect(await page.evaluate(() => window.__pose.at(-1))).toBe('[7.5,48.7]');
   await page.locator('#sheetPin [aria-label="Fermer"]').first().click();
   await expect.poll(() => page.evaluate(() => window.__pose.at(-1))).toBe('[]');
+  await page.locator('#nvCompass').click(); await expect(page.locator('#nvCompass')).toContainText('3D');
+  await page.locator('#nvView').click(); await page.waitForTimeout(800); await appui();                // aperçu, même si le suivi est en 3D
+  await expect(page.locator('#sheetPin')).not.toHaveClass(/hidden/);
   expect(erreurs).toEqual([]);
 });
