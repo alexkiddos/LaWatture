@@ -197,7 +197,7 @@ class CarteNative(
         val noms = s.layers.let { l -> l.getOrNull(l.indexOfLast { it !is SymbolLayer } + 1)?.id }
         fun pose(l: Layer) { if (noms != null) s.addLayerBelow(l, noms) else s.addLayer(l) }
         val (ligne, bord, alt) = couleurs()
-        listOf("variantes", "semis", "bornes", "peages", "trafic", "vigil", "reperes", "durees", "proche", "contourne", "fleche", "voiture").forEach { s.addSource(GeoJsonSource(it)) }
+        listOf("variantes", "semis", "bornes", "peages", "trafic", "vigil", "reperes", "pose", "durees", "proche", "contourne", "fleche", "voiture").forEach { s.addSource(GeoJsonSource(it)) }
         s.addSource(GeoJsonSource("trace"))
         val rond = arrayOf(P.lineJoin(Property.LINE_JOIN_ROUND), P.lineCap(Property.LINE_CAP_ROUND))
         pose(LineLayer("var-b", "variantes").withProperties(P.lineColor(bord), P.lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), stop(5, 5f), stop(13, 8f))), *rond))
@@ -256,6 +256,7 @@ class CarteNative(
         s.addLayer(SymbolLayer("peages", "peages").withProperties(P.iconImage(get("img")), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconAllowOverlap(true), P.iconIgnorePlacement(true)))
         for ((n, b) in listOf("fin" to repere("#ffffff", 0), "etape" to repere("#ffffff", 1), "recharge" to repere("#1f9d55", 2))) s.addImage("rep-$n", x2(b))
         s.addLayer(SymbolLayer("reperes", "reperes").withProperties(P.iconImage(get("img")), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconAllowOverlap(true), P.iconIgnorePlacement(true)))
+        s.addLayer(SymbolLayer("pose", "pose").withProperties(P.iconImage("rep-etape"), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconAllowOverlap(true), P.iconIgnorePlacement(true)))
         s.addLayer(SymbolLayer("durees", "durees").withProperties(P.iconImage(get("img")), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.symbolSortKey(get("choisi"))))
         s.addImage("voiture", x2(fleche())); flecheFixe?.setImageBitmap(fleche().apply { density = Bitmap.DENSITY_NONE })      // couleurs du jour ou de la nuit
         s.addLayer(SymbolLayer("voiture", "voiture").withProperties(P.iconImage("voiture"), P.iconRotate(get("cap")),
@@ -290,7 +291,10 @@ class CarteNative(
 
     /* ------------------------------ moteur → carte ------------------------------ */
     fun toutChange() = toutDessiner()
-    private fun toutDessiner() { carteChange(); bornesChange(); peagesChange(); traficChange(); vigilChange() }
+    private fun toutDessiner() { carteChange(); bornesChange(); peagesChange(); traficChange(); vigilChange(); poseChange() }
+    fun poseChange() { src("pose")?.setGeoJson(fc(listOfNotNull(donnees.pose).map { Feature.fromGeometry(pt(it)) })) }
+    /** Lieu affiché en (x, y), en pixels de la vue. */
+    fun lieu(x: Float, y: Float): LL? = carte?.projection?.fromScreenLocation(android.graphics.PointF(x, y))?.let { LL(it.longitude, it.latitude) }
 
     fun carteChange() {
         if (style == null) return

@@ -60,6 +60,7 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
     override var debut = 0; private set
     override fun trafic() = trafic0
     override fun vigil() = vigil0
+    override var pose: LL? = null; private set
 
     private var mv: MapView? = null
     private var enAvant = true
@@ -136,6 +137,12 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
         }
         /** Doigt posé sur la carte (et non sur un bouton ou un panneau de la page) : ses mouvements vont à la carte native. */
         @JavascriptInterface fun toucher() = ui { if (mv != null && !surCarte) { surCarte = true; attente.forEach { mv?.dispatchTouchEvent(it); it.recycle() }; attente.clear() } }
+        /** Lieu affiché en (x, y), en px CSS : la page n'a que sa carte cachée. Réponse : lwLieu(n, lon, lat). */
+        @JavascriptInterface fun lieu(x: Double, y: Double, n: Int) = ui {
+            carte?.lieu((x * dens).toFloat(), (y * dens).toFloat())?.let { page.evaluateJavascript("window.lwLieu&&lwLieu($n,${it.lon},${it.lat})", null) }
+        }
+        /** Point posé sur la carte : [lon,lat], ou [] pour le retirer. */
+        @JavascriptInterface fun point(j: String) = ui { val a = JSONArray(j); pose = if (a.length() == 2) LL(a.getDouble(0), a.getDouble(1)) else null; carte?.poseChange() }
         @JavascriptInterface fun recentrer() = ui { carte?.recentrer() }
         /** Boutons + et − (tablette en paysage). */
         @JavascriptInterface fun zoom(d: Int) = ui { carte?.zoom(d) }
@@ -181,7 +188,7 @@ class SourcePage(private val act: Activity, private val page: WebView, private v
         enFermeture = false; page.removeCallbacks(fermeture)
         val m = mv ?: return
         page.setOnTouchListener(null); attente.forEach { it.recycle() }; attente.clear(); surCarte = false
-        carte?.fermer(); mv = null; trace0 = null; s = -1.0
+        carte?.fermer(); mv = null; pose = null; trace0 = null; s = -1.0
         page.setBackgroundColor(Color.WHITE)
         m.onPause(); m.onStop(); m.onDestroy()
         (m.parent as? View)?.let { cadre.removeView(it) }

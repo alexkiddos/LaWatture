@@ -62,3 +62,25 @@ for (const taille of [{ width: 557, height: 460 }, { width: 500, height: 360 }])
   await expect.poll(async () => { const b = await page.locator('#nvEnd').boundingBox(); return b.y + b.height <= taille.height; }).toBe(true);
   expect(erreurs).toEqual([]);
 });
+
+test('carte native : un appui long en 2D ou en aperçu pose le point vu à l\'écran (rien en 3D)', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__pose = [];
+    const f = { dispo: () => true, lieu: (x, y, n) => setTimeout(() => window.lwLieu(n, 7.5, 48.7), 30), point: (j) => window.__pose.push(j) };
+    window.LWNatif = new Proxy(f, { get: (o, k) => o[k] || (() => {}) });
+  });
+  const erreurs = await guider(page, { width: 780, height: 465 });
+  const appui = () => page.locator('#map canvas').first().click({ button: 'right', position: { x: 560, y: 200 }, force: true });
+  await appui(); await page.waitForTimeout(400);                                                      // suivi 3D : rien
+  await expect(page.locator('#sheetPin')).toHaveClass(/hidden/); expect(await page.evaluate(() => window.__pose.filter((j) => j !== '[]').length)).toBe(0);
+  await page.locator('#nvCompass').click(); await expect(page.locator('#nvCompass')).toContainText('2D');
+  await appui();
+  await expect(page.locator('#pinCoords')).toHaveText('48.70000, 7.50000');
+  expect(await page.evaluate(() => window.__pose.at(-1))).toBe('[7.5,48.7]');
+  await page.locator('#sheetPin [aria-label="Fermer"]').first().click();
+  await expect.poll(() => page.evaluate(() => window.__pose.at(-1))).toBe('[]');
+  await page.locator('#nvCompass').click(); await expect(page.locator('#nvCompass')).toContainText('3D');
+  await page.locator('#nvView').click(); await page.waitForTimeout(800); await appui();                // aperçu, même si le suivi est en 3D
+  await expect(page.locator('#sheetPin')).not.toHaveClass(/hidden/);
+  expect(erreurs).toEqual([]);
+});

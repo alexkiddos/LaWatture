@@ -456,6 +456,7 @@
   map.on('style.load', addRouteChargerLayer);
   for (const id of [...CH_LAYERS, ...RT_CH_LAYERS]) {
     map.on('click', id, e => {
+      if (surNatif()) return;
       e.preventDefault();             // pas de désélection par le clic « carte vide » ci-dessous
       const st = byId.get(e.features[0].properties.id);
       if (st) selectStation(st);
@@ -1886,19 +1887,29 @@
   // même icône que les étapes de l'itinéraire (bulle blanche, repère noir) : un seul design de repère
   const PIN_SVG = '<svg viewBox="0 0 24 28"><path d="M12 27.2C10.8 25 6 22.2 3.4 19A11 11 0 1 1 20.6 19C18 22.2 13.2 25 12 27.2Z" fill="#fff"/>'
     + '<path transform="translate(4.2 4.7) scale(.65)" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="#1d1f1f"/></svg>';
+  // Appli Android, guidage ou conduite : la carte vue est la carte native, celle de la page est cachée et immobile, ses
+  // coordonnées et ses éléments touchés sont faux. Le lieu sous le doigt est demandé à la carte native, dès l'appui (elle suit la voiture).
+  const surNatif = () => NATIF && !!(nav?.natif || lb.natif);
+  const lieux = new Map(); let lieuN = 0, lieuAppui = null;
+  window.lwLieu = (n, lon, lat) => { lieux.get(n)?.({ lng: lon, lat }); lieux.delete(n); };
+  const lieuNatif = pt => new Promise(ok => { const n = ++lieuN; lieux.set(n, ok); window.LWNatif.lieu(pt.x, pt.y, n); setTimeout(() => { lieux.delete(n); ok(null); }, 1500); });
+  const lieuDe = e => surNatif() ? lieuNatif(e.point) : Promise.resolve(e.lngLat);
+  // suivi 3D, en guidage ou en conduite sans trajet (carte verrouillée) : pas de point posé ; possible en 2D et dans les aperçus
+  const poser = async l => { if (navVerrou() || !nav && lb.vue && lbVerrou()) return; const ll = await l; if (ll) dropPin(ll); };
+  const natifPin = () => { if (surNatif()) window.LWNatif.point(JSON.stringify(pin ? [pin.lon, pin.lat] : [])); };
   async function dropPin(lngLat) {
     if (Date.now() - pinT < 700) return;               // appui long + menu contextuel : une seule fois
     pinT = Date.now();
     const { lng: lon, lat } = lngLat, id = pinT;
     pin = { id, lon, lat, name: '', label: '' };
     if (!pinMarker) { const el = document.createElement('div'); el.className = 'pin-marker'; el.innerHTML = PIN_SVG; pinMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }); }
-    pinMarker.setLngLat([lon, lat]).addTo(map);
+    pinMarker.setLngLat([lon, lat]).addTo(map); natifPin();
     syncPinBtn();
     $('#pinTitle').textContent = 'Point sur la carte';
     $('#pinAddr').textContent = 'Recherche de l\'adresse…';
     $('#pinCoords').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
     openSheet('pin');
-    requestAnimationFrame(() => map.easeTo({ center: [lon, lat], padding: { top: 80, bottom: sheetH(), left: sheetL(), right: 0 }, duration: 400 }));
+    if (!surNatif()) requestAnimationFrame(() => map.easeTo({ center: [lon, lat], padding: { top: 80, bottom: sheetH(), left: sheetL(), right: 0 }, duration: 400 }));
     const dist = (a, b) => Math.hypot((a[0] - lon) * 111320 * Math.cos(lat * Math.PI / 180), (a[1] - lat) * 110570);
     const [ban, ph] = await Promise.allSettled([
       fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`).then(r => r.json()),
@@ -1919,9 +1930,9 @@
     $('#pinTitle').textContent = pin.name;
     $('#pinAddr').textContent = addr || 'Adresse inconnue';
   }
-  function clearPin() { pin = null; pinMarker?.remove(); }
+  function clearPin() { if (!pin) return; pin = null; pinMarker?.remove(); natifPin(); }
   // appui long sur le tracé ou un repère (glissé en cours) : pas de repère posé
-  map.on('contextmenu', e => { e.preventDefault(); if (press || rtDrag) return; dropPin(e.lngLat); });
+  map.on('contextmenu', e => { e.preventDefault(); if (press || rtDrag) return; poser(lieuAppui && Date.now() - lieuAppui.t < 1500 ? lieuAppui.l : lieuDe(e)); });
   map.getCanvasContainer().addEventListener('contextmenu', e => e.preventDefault());
   // appui long au doigt (certains navigateurs mobiles n'envoient pas de menu contextuel)
   {
@@ -1929,8 +1940,8 @@
     const cancel = () => { clearTimeout(t); t = null; };
     map.on('touchstart', e => {
       cancel(); if (e.originalEvent.touches.length !== 1) return;
-      start = e.point; const ll = e.lngLat;
-      t = setTimeout(() => { t = null; if (!rtDrag && !press) dropPin(ll); }, 550);   // pas pendant un appui sur le tracé ou un repère
+      start = e.point; const l = lieuDe(e); lieuAppui = { l, t: Date.now() };
+      t = setTimeout(() => { t = null; if (!rtDrag && !press) poser(l); }, 550);   // pas pendant un appui sur le tracé ou un repère
     });
     map.on('touchmove', e => { if (t && (Math.abs(e.point.x - start.x) > 8 || Math.abs(e.point.y - start.y) > 8)) cancel(); });
     map.on('touchend', cancel); map.on('touchcancel', cancel); map.on('movestart', e => { if (e.originalEvent) cancel(); });
@@ -2400,6 +2411,7 @@
   const fmtT = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
   const fmtQ = q => q >= 1000 ? (q / 1000).toFixed(1).replace('.', ',') + ' km' : q + ' m';
   map.on('click', 'trafic-pt', e => {
+    if (surNatif()) return;
     e.preventDefault();
     if (traficPop) traficPop.remove();
     traficPop = new maplibregl.Popup({ maxWidth: '280px', className: 'trafic-pop' }).setLngLat(e.lngLat).setHTML(traficHtml(e.features[0].properties)).addTo(map);
@@ -2867,7 +2879,7 @@
     return null;
   }
   function pressStart(e, touch) {
-    if (!rt || !rt.legs || rt.lock || rtDrag) return;
+    if (!rt || !rt.legs || rt.lock || rtDrag || surNatif()) return;
     if (touch && e.originalEvent.touches.length !== 1) return;
     const tgt = pressTarget(e, touch); if (!tgt) return;
     if (!touch) e.preventDefault();                      // souris : pas de déplacement de la carte
@@ -4104,7 +4116,7 @@
   }
   // carte native prête (style à venir) : tout lui est renvoyé
   NATIF_THEME = () => { if (nav?.natif || lb.natif) window.LWNatif.style(mode() === 'night', variant); };
-  window.lwNatifPret = () => { if (nav?.natif) { natifMarges(); natifTrafic(); natifVigil(); natifBornes(); natifPeages(); natifEtat(); } else if (lb.natif) lbNatif(); };
+  window.lwNatifPret = () => { if (nav?.natif) { natifMarges(); natifTrafic(); natifVigil(); natifBornes(); natifPeages(); natifEtat(); } else if (lb.natif) lbNatif(); natifPin(); };
   if (NATIF) {
     map.getCanvasContainer().addEventListener('pointerdown', () => { if (nav?.natif && !navVerrou()) window.LWNatif.toucher(); });
     // geste reconnu par la carte native : vue libre, comme sur la carte de la page
