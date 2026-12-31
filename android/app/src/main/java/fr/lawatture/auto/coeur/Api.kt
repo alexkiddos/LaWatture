@@ -25,13 +25,32 @@ object Lecture {
     fun chemin(p: JSONObject): Chemin {
         val ins = p.optJSONArray("instructions") ?: JSONArray()
         val det = p.optJSONObject("details"); val details = HashMap<String, List<Detail>>()
-        for (k in listOf("street_ref", "toll", "max_speed", "roundabout", "time")) det?.optJSONArray(k)?.let { a ->
+        for (k in listOf("street_ref", "toll", "max_speed", "roundabout", "time", "street_destination", "road_class_link")) det?.optJSONArray(k)?.let { a ->
             details[k] = List(a.length()) { i -> a.getJSONArray(i).let { Detail(it.getInt(0), it.getInt(1), if (it.isNull(2)) "" else it.get(2).toString()) } } }
         return Chemin(coords(p.getJSONObject("points")), p.optDouble("distance", 0.0), p.optDouble("time", 0.0),
             List(ins.length()) { i -> ins.getJSONObject(i).let { x -> val v = x.getJSONArray("interval")
                 ConsigneBrute(x.getInt("sign"), texte(x, "street_name"), texte(x, "street_ref"), x.optInt("exit_number", 0), v.getInt(0), v.getInt(1), x.optDouble("distance", 0.0), x.optDouble("time", 0.0),
                     texte(x, "street_destination"), texte(x, "street_destination_ref"), texte(x, "motorway_junction")) } },
             coords(p.optJSONObject("snapped_waypoints")), details, alts(p.getJSONObject("points")), p.optString("profil").ifEmpty { null })
+    }
+    /** Direction après un rond-point ou un virage, route rejointe au bout d'une bretelle : panneaux() dans js/routage.js. */
+    fun panneaux(p: Chemin): Chemin {
+        val liens = p.details["road_class_link"] ?: return p
+        fun loin(a: Int, b: Int, max: Double): Boolean { var m = 0.0; var i = a; while (i < b && m <= max) { m += Geo.dist(p.coords[i], p.coords[i + 1]); i++ }; return m > max }
+        val l = p.consignes.mapIndexed { k, x ->
+            if (k == 0 || x.sign == 4 || x.sign == 5) return@mapIndexed x
+            val anneau = if (x.sign == 6) p.details["roundabout"].orEmpty().firstOrNull { it.v == "true" && it.a <= x.a + 1 && it.b > x.a } ?: return@mapIndexed x else null
+            val s = anneau?.b ?: x.a; var dest = x.dest; var ref = x.destRef
+            if (dest.isEmpty()) p.details["street_destination"].orEmpty().firstOrNull { it.v.isNotEmpty() && it.b > s && it.a < maxOf(x.b, s + 1) }
+                ?.let { if (!loin(s, it.a, if (anneau != null) 40.0 else 60.0)) dest = it.v }
+            if (x.ref.isEmpty() && ref.isEmpty() && x.rue.isEmpty()) {
+                val lien = liens.firstOrNull { it.v == "true" && it.a <= s && it.b > s }; val y = p.consignes.getOrNull(k + 1)
+                if (lien != null && (y == null || y.sign == 4 || y.a >= lien.b) && !loin(s, lien.b, 2500.0))
+                    p.details["street_ref"].orEmpty().firstOrNull { it.v.isNotEmpty() && it.b > lien.b }?.let { if (!loin(lien.b, it.a, 150.0)) ref = it.v }
+            }
+            if (dest == x.dest && ref == x.destRef) x else x.copy(dest = dest, destRef = ref)
+        }
+        return Chemin(p.coords, p.distance, p.temps, l, p.accroches, p.details - "street_destination" - "road_class_link", p.alt, p.profil)
     }
     /**
      * Vitesse maximale : durées allongées là où le profil prévoit plus vite, d'après le détail « time » (durée de chaque
@@ -199,7 +218,7 @@ class Api {
      * requête (ni custom_model, ni ch.disable, ni headings, ni pass_through).
      */
     private fun requete(pts: List<Demande>, o: OptionsTrajet): JSONObject {
-        val details = listOf("street_ref", "toll", "max_speed", "roundabout") + if (o.vmax > 0) listOf("time") else emptyList()
+        val details = listOf("street_ref", "toll", "max_speed", "roundabout", "street_destination", "road_class_link") + if (o.vmax > 0) listOf("time") else emptyList()
         return JSONObject().put("points", JSONArray(pts.map { JSONArray(listOf(it.lon, it.lat)) })).put("profile", Lecture.profil(o))
             .put("points_encoded", false).put("instructions", true).put("locale", "fr").put("elevation", true).put("details", JSONArray(details))
     }
@@ -211,7 +230,7 @@ class Api {
         }
         val a = JSONObject(rep).optJSONArray("paths") ?: JSONArray()
         if (a.length() == 0) throw IOException("Impossible de calculer l'itinéraire.")
-        return List(a.length()) { Lecture.plafonner(Lecture.chemin(a.getJSONObject(it)), o.vmax) }
+        return List(a.length()) { Lecture.panneaux(Lecture.plafonner(Lecture.chemin(a.getJSONObject(it)), o.vmax)) }
     }
     /**
      * Trois profils demandés en même temps (« car », « car_equilibre », « car_court »), puis le trajet sans péage seulement si « car »

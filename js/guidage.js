@@ -122,10 +122,10 @@
   }
 
   // Direction des panneaux (OpenStreetMap, par GraphHopper) : deux noms au plus, d'abord celui d'une étape du trajet ;
-  // sinon le nom de la sortie d'autoroute. Rien d'inventé : souvent vide, toujours aux ronds-points.
+  // sinon le nom de la sortie d'autoroute. Rien d'inventé : souvent vide. « Toutes directions » seulement à défaut de ville.
   const plat = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   function direction(x, buts) {
-    const l = [...new Set(x.dest.split(/[,;]/).map(t => t.trim()).filter(Boolean))];
+    const tous = [...new Set(x.dest.split(/[,;]/).map(t => t.trim()).filter(Boolean))], villes = tous.filter(t => !/^(toutes|autres) directions$/i.test(t)), l = villes.length ? villes : tous;
     if (!l.length) return x.jct;
     const b = buts.map(plat), vu = t => b.some(n => n && (n.includes(plat(t)) || plat(t).split(/[ -]/)[0] === n.split(/[ ,-]/)[0]));
     return [...l.filter(vu), ...l.filter(t => !vu(t))].slice(0, 2).join(', ');
@@ -270,8 +270,8 @@
     if (k === 'straight') return arrow(0);
     return arrow(clamp(d || ((k.includes('right') ? 1 : -1) * (k.startsWith('slight') ? 30 : k.startsWith('sharp') ? 135 : 90)), -150, 150));
   }
-  // nom affiché : numéro de route et nom de rue
-  function road(x) { return { ref: x.ref || x.dref || '', name: x.street && x.street !== x.ref ? x.street : '' }; }
+  // nom affiché : numéro de route et nom de rue ; vers : route rejointe plus loin, pas celle que l'on prend
+  function road(x) { return { ref: x.ref || x.dref || '', vers: !x.ref && !!x.dref, name: x.street && x.street !== x.ref ? x.street : '' }; }
   // phrase (sans distance) : « tournez à droite sur la D 613 », « au rond-point, prenez la deuxième sortie »
   // future = true : phrase précédée d'une distance (« Dans 200 mètres, vous arriverez à destination »)
   function phrase(x, future = false) {
@@ -285,7 +285,7 @@
     const on = ref ? (/^[AE]\s/.test(ref) ? "l'" : 'la ') + ref : r.name;
     if (on) p += (x.sign === 6 || !x.ref && x.dref ? ' vers ' : ' sur ') + on;
     if (x.vers) return p + ', pour rejoindre ' + x.vers;                 // sortie vers un détour : elle se distingue à l'oreille
-    if (x.dir && x.sign !== 6) p += ', direction ' + x.dir.split(',')[0];
+    if (x.dir) p += ', direction ' + x.dir.split(',')[0];
     return p;
   }
   // distance parlée : « 300 mètres », « 1,5 kilomètre »

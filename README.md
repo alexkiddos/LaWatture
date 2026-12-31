@@ -496,6 +496,9 @@ position sur ce tracé, sans requête, sauf les recalculs.
 - **Carte allégée en guidage** (`navNoms`, et `CarteNative.noms` dans l'appli) : ni noms de rues et de cours d'eau, ni
   bâtiments, ni chemins ; numéros de routes trop proches à l'écran retirés (le même se répétait le long d'une route).
 - **Ronds-points** : l'anneau n'a pas de numéro ; le bandeau et l'annonce prennent celui de la route prise en sortant.
+- **Directions** (`panneaux` dans `js/routage.js`, `Lecture.panneaux` dans l'appli) : lues dans OpenStreetMap (`destination`), sur la
+  route prise juste après un rond-point ou un virage. Bretelle sans numéro ni nom, ou rond-point qui y mène : « vers A 84 »,
+  numéro de la route rejointe au bout, si aucune autre manœuvre ne vient avant. Rien n'est deviné.
 - **Annonces vocales** (synthèse vocale du navigateur, voix française ; dans l'appli Android, celle du téléphone par
   `LWVoix`, car une WebView n'en a pas) : à ~2 km / 1 km / 500 m selon la vitesse,
   puis ~15 s avant, puis au moment de tourner ; enchaînées (« …, puis tournez à gauche ») si la suivante est proche.

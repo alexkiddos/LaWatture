@@ -206,9 +206,11 @@ class Trace(val chemin: Chemin, arrets: List<Arret>) {
 
 object Phrases {
     private fun plat(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("[\\u0300-\\u036f]"), "").lowercase()
+    private val TOUTES = Regex("(toutes|autres) directions", RegexOption.IGNORE_CASE)
     /** Direction des panneaux : deux noms au plus, d'abord celui d'une étape du trajet ; sinon le nom de l'échangeur. */
     fun direction(x: Consigne, buts: List<String>): String {
-        val l = x.dest.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val tous = x.dest.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val l = tous.filter { !TOUTES.matches(it) }.ifEmpty { tous }          // « Toutes directions » seulement à défaut de ville
         if (l.isEmpty()) return x.jct
         val b = buts.map(::plat).filter { it.isNotEmpty() }
         val (vus, autres) = l.partition { t -> val p = plat(t); b.any { it.contains(p) || p.split(' ', '-')[0] == it.split(' ', ',', '-')[0] } }
@@ -250,10 +252,10 @@ object Phrases {
         "flag" to "vous êtes arrivé à destination", "stop" to "vous êtes arrivé à l'étape",
     )
     private fun rang(n: Int) = when (n) { 1 -> "première"; 2 -> "deuxième"; 3 -> "troisième"; 4 -> "quatrième"; 5 -> "cinquième"; else -> "${n}e" }
-    private val REF = Regex("^([ADNEM])\\s?(\\d)")
+    private val REF = Regex("^([ADNEM])[\\s\\u00a0]?(\\d)")
     fun refCourte(ref: String) = if (ref.isEmpty()) "" else ref.split(';', ',')[0].trim().replace(REF, "$1 $2")
-    /** Texte affiché : « A 13 · Avenue de Caen ». */
-    fun route(x: Consigne): String = listOf(refCourte(x.ref.ifEmpty { x.destRef }), if (x.rue != x.ref) x.rue else "").filter { it.isNotEmpty() }.joinToString(" · ")
+    /** Texte affiché : « A 13 · Avenue de Caen » ; « vers A 7 » : route rejointe plus loin. */
+    fun route(x: Consigne): String = listOf(if (x.ref.isEmpty() && x.destRef.isNotEmpty()) "vers ${refCourte(x.destRef)}" else refCourte(x.ref), if (x.rue != x.ref) x.rue else "").filter { it.isNotEmpty() }.joinToString(" · ")
     fun phrase(x: Consigne, futur: Boolean = false): String {
         if (futur && x.sign == 4) return "vous arriverez à destination"
         if (futur && x.sign == 5) return "vous arriverez à l'étape"
@@ -264,7 +266,7 @@ object Phrases {
         val sur = if (ref.isNotEmpty()) (if (Regex("^[AE]\\s").containsMatchIn(ref)) "l'" else "la ") + ref else nom
         if (sur.isNotEmpty()) p += (if (x.sign == 6 || x.ref.isEmpty() && x.destRef.isNotEmpty()) " vers " else " sur ") + sur
         if (x.vers.isNotEmpty()) return "$p, pour rejoindre ${x.vers}"
-        if (x.dir.isNotEmpty() && x.sign != 6) p += ", direction ${x.dir.split(',')[0]}"
+        if (x.dir.isNotEmpty()) p += ", direction ${x.dir.split(',')[0]}"
         return p
     }
     fun distanceDite(d: Double): String {
