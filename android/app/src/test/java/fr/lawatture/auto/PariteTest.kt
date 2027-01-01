@@ -22,6 +22,7 @@ class PariteTest {
             assertEquals("$nom $i angle", q.d("delta"), x.delta, .05); assertEquals("$nom $i", q.getString("genre"), x.genre)
             assertEquals(q.getString("phrase"), Phrases.phrase(x)); assertEquals(q.getString("futur"), Phrases.phrase(x, true))
             assertEquals("$nom fin", q.d("fin"), x.fin, .01); assertEquals("$nom détour", q.getBoolean("det"), x.det); assertEquals("$nom direction", q.getString("dir"), x.dir)
+            assertEquals("$nom sortie", listOf("num", "nom", "ref").map { q.getString(it) }, listOf(x.num, x.nom, x.ref))
             val fl = q.getJSONArray("fleche"); val f = r.fleche(x)
             if (fl.length() == 0) assertNull(f) else { assertEquals("$nom flèche", fl.getDouble(0), f!!.first, .01); assertEquals(fl.getDouble(1), f.second, .01) }
             val z = q.getJSONArray("zoom"); assertEquals(listOf(z.getDouble(0), z.getDouble(1), z.getDouble(2)), listOf(Phrases.zoom(x, 100.0, 5.0), Phrases.zoom(x, 200.0, 30.0), Phrases.zoom(x, 300.0, 5.0)))

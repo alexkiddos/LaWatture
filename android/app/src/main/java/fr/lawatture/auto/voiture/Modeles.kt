@@ -70,7 +70,10 @@ object Modeles {
         // sortie vers un détour : son but ; sinon la direction des panneaux ; versions plus courtes si la place manque
         val but = if (x.sign == 4 || x.sign == 5) "" else if (x.vers.isNotEmpty()) "Sortie vers ${x.vers}" else x.dir
         val cue = CarText.Builder(if (but.isEmpty()) texte else if (Phrases.route(x).isEmpty()) but else "$texte · $but")
-        if (but.isNotEmpty()) { cue.addVariant(but); cue.addVariant(texte) }
+        if (x.num.isNotEmpty()) {                                           // le numéro de sortie reste dans toutes les versions
+            if (but.isNotEmpty()) { cue.addVariant("Sortie ${x.num} · $but"); cue.addVariant("Sortie ${x.num} · ${but.split(',')[0]}") }
+            cue.addVariant("Sortie ${x.num}")
+        } else if (but.isNotEmpty()) { cue.addVariant(but); cue.addVariant(texte) }
         val b = Step.Builder(cue.build()).setManeuver(manoeuvre(x))
         Phrases.route(x).let { if (it.isNotEmpty()) b.setRoad(it) }
         return b.build()

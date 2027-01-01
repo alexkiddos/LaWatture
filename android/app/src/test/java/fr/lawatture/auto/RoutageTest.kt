@@ -35,6 +35,23 @@ class RoutageTest {
         assertEquals("", Lecture.panneaux(c(true)).consignes[2].destRef)          // une autre manœuvre avant la fin de la bretelle
     }
 
+    /** Mêmes cas que tests/routage.spec.js : sortie numérotée. */
+    @Test fun sorties() {
+        fun t(sign: Int, jct: String, dest: String = "", destRef: String = "", ref: String = "", refs: List<Detail> = emptyList(), suite: String = "") =
+            Trace(Chemin(listOf(0.0, 1000.0, 2000.0, 5000.0).map(::nord), 5000.0, 4000.0, listOf(consigne(0, 1, 1.0),
+                consigne(1, 2, 1.0).copy(sign = sign, jct = jct, dest = dest, destRef = destRef, ref = ref), consigne(2, 3, 1.0).copy(sign = 7, jct = suite),
+                consigne(3, 3, 0.0).copy(sign = 4)), emptyList(), mapOf("street_ref" to refs)), listOf(Arret("X", 2.0, 48.1, final = true))).consignes
+        fun v(l: List<Consigne>, phrase: String, route: String) { assertEquals(phrase, Phrases.phrase(l[1])); assertEquals(route, Phrases.route(l[1])) }
+        v(t(7, "Sortie 21 · Tours-Centre", "Tours-Centre;Amboise"), "prenez la sortie 21, direction Tours-Centre", "Sortie 21")
+        val j = "Sortie 3a · Porte d’Angleterre"
+        val l = t(7, j, "Ouistreham", ref = "N 814", refs = listOf(Detail(0, 2, "N 814")), suite = j)
+        v(l, "prenez la sortie 3a, direction Ouistreham", "Sortie 3a · Porte d’Angleterre"); assertEquals("", l[2].num)
+        v(t(-7, "Sortie 8 · Bessin"), "prenez la sortie 8 à gauche, Bessin", "Sortie 8 · Bessin")
+        v(t(7, "Sortie 40", destRef = "N 174"), "prenez la sortie 40 vers la N 174", "Sortie 40 · vers N 174")
+        v(t(7, "La Haie Tondue"), "serrez à droite, direction La Haie Tondue", "")
+        v(t(7, "Sortie 16", ref = "A 84", refs = listOf(Detail(1, 2, "A 84"))), "prenez la sortie 16 vers l'A 84", "Sortie 16 · A 84")
+    }
+
     @Test fun profilDuServeur() {
         assertEquals(List(3) { "car" }, listOf(0, 120, 90).map { Lecture.profil(OptionsTrajet(vmax = it)) })
         assertEquals("car_court", Lecture.profil(OptionsTrajet(vmax = 110, profil = "car_court")))
