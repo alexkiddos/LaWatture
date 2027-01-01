@@ -499,6 +499,10 @@ position sur ce tracé, sans requête, sauf les recalculs.
 - **Directions** (`panneaux` dans `js/routage.js`, `Lecture.panneaux` dans l'appli) : lues dans OpenStreetMap (`destination`), sur la
   route prise juste après un rond-point ou un virage. Bretelle sans numéro ni nom, ou rond-point qui y mène : « vers A 84 »,
   numéro de la route rejointe au bout, si aucune autre manœuvre ne vient avant. Rien n'est deviné.
+- **Sorties numérotées** (`sortie` dans `js/guidage.js`, `Phrases.sortie` dans l'appli) : étiquette « Sortie 21 », annonce « prenez la
+  sortie 21, direction Tours-Centre ». Le serveur doit écrire « Sortie 21 · nom » dans `motorway_junction`, ce que GraphHopper ne
+  fait pas d'origine (il n'y met que le nom) ; sans cela, l'affichage reste « Serrez à droite ». Nom affiché s'il n'est pas déjà dans
+  les directions et si aucune route n'est annoncée, dit seulement sans route ni direction. Numéro de la route quittée masqué.
 - **Annonces vocales** (synthèse vocale du navigateur, voix française ; dans l'appli Android, celle du téléphone par
   `LWVoix`, car une WebView n'en a pas) : à ~2 km / 1 km / 500 m selon la vitesse,
   puis ~15 s avant, puis au moment de tourner ; enchaînées (« …, puis tournez à gauche ») si la suivante est proche.

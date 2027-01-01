@@ -4924,13 +4924,13 @@
     nvBan.classList.toggle('chg', !!A || !!Q); nvBan.classList.toggle('miss', !!M || !!Bz);
     nvBan.classList.toggle('det', !A && !Q && !M && !Bz && !st.arrived && !st.rerouting && !st.lost && !!st.x?.det);      // manœuvre d'un détour : bandeau vert
     let h;
-    const exitTxt = x => x.sign === 6 && x.exit ? `${x.exit}${x.exit === 1 ? 're' : 'e'} sortie` : '';      // « 1re sortie »
+    const exitTxt = x => x.num ? `Sortie ${x.num}` : x.sign === 6 && x.exit ? `${x.exit}${x.exit === 1 ? 're' : 'e'} sortie` : '';      // « Sortie 21 », « 1re sortie »
     const appIc = id => `<svg class="nv-ic app" viewBox="0 0 24 24"><use href="#i-${id}"/></svg>`;
     // prochaine manœuvre en petit (le bandeau de la sortie manquée ne doit pas cacher le guidage)
     const mini = () => {
       if (!st.x || st.lost) return '';
       const x = st.x, r = GD.road(x), what = x.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Arrivée') : x.sign === 5 ? (st.next?.name || 'Étape')
-        : [r.ref.split(/[;,]/)[0].trim(), r.name].filter(Boolean).join(' ') || GD.phrase(x).replace(/^./, c => c.toUpperCase());
+        : [x.num && `Sortie ${x.num}`, r.ref.split(/[;,]/)[0].trim(), r.name].filter(Boolean).join(' ') || GD.phrase(x).replace(/^./, c => c.toUpperCase());
       return `<div class="nv-mini"><svg viewBox="0 0 24 24">${GD.iconSvg(x)}</svg><span>${GD.fmtDist(st.dist)} · ${esc(what)}</span></div>`;
     };
     if (A) {
@@ -4973,12 +4973,12 @@
       const x = st.x, r = GD.road(x);
       const name = x.sign === 4 ? (st.stops[st.stops.length - 1]?.name || 'Destination') : x.sign === 5 ? (st.next?.name || 'Étape') : r.name;
       const ref = x.sign === 4 || x.sign === 5 ? '' : r.ref.split(/[;,]/)[0].trim();
-      const sub = !name && !ref ? (exitTxt(x) || GD.phrase({ ...x, vers: '', dir: '' }).replace(/^./, c => c.toUpperCase())) : name;
+      const sub = x.num ? name || (ref ? '' : x.nom) : !name && !ref ? (exitTxt(x) || GD.phrase({ ...x, vers: '', dir: '' }).replace(/^./, c => c.toUpperCase())) : name;
       // sortie vers un détour : son but ; sinon la direction des panneaux
       const but = x.sign === 4 || x.sign === 5 ? '' : x.vers ? `Sortie vers ${x.vers}` : x.dir ? `Direction ${x.dir}` : '';
       h = `<div class="nv-icw"><svg class="nv-ic" viewBox="0 0 24 24">${GD.iconSvg(x, true)}</svg></div>
         <div class="nv-txt"><div class="nv-dist">${GD.fmtDist(st.dist)}</div>
-        <div class="nv-road">${ref ? `${r.vers ? '<span>vers</span>' : ''}<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div>${but ? `<div class="nv-dir">${x.versB && x.vers ? '<svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg>' : ''}<span>${esc(but)}</span></div>` : ''}</div>`;
+        <div class="nv-road">${x.num ? `<span class="nv-sortie">Sortie ${esc(x.num)}</span>` : ''}${ref ? `${r.vers ? '<span>vers</span>' : ''}<span class="nv-ref ${refCls(ref)}">${esc(ref)}</span>` : ''}<span>${esc(sub || '')}</span></div>${but ? `<div class="nv-dir">${x.versB && x.vers ? '<svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg>' : ''}<span>${esc(but)}</span></div>` : ''}</div>`;
     } else h = '';
     setHtml(nvIn, h);
     const kmh = Math.round(st.v * 3.6);

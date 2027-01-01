@@ -699,6 +699,7 @@ body.nav .toast { top: calc(176px + env(safe-area-inset-top)); }
 .nv-road { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; min-width: 0; }
 .nv-road span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nv-ref { flex: none; border-radius: 4px; padding: 1px 6px; font-size: 14px; font-weight: 700; background: #fff; color: #1c1c1c; }
+.nv-sortie { flex: none; border-radius: 5px; padding: 1px 8px; font-size: 15.5px; font-weight: 700; background: #fff; color: #133b7c; }
 .nv-ref.r { background: #e5484d; color: #fff; } .nv-ref.y { background: #fce466; color: #242a2a; } .nv-ref.g { background: #2e8b57; color: #fff; }
 .nv-pills { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .nv-pill { pointer-events: auto; height: 44px; border-radius: 22px; background: var(--map-btn); color: var(--text); box-shadow: var(--map-shadow);

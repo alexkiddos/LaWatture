@@ -117,8 +117,23 @@
       }
     }
     const buts = stops.map(q => q.name || '').concat(stops.map(q => q.label || ''));
-    for (const x of ins) x.dir = direction(x, buts);
+    ins.forEach((x, i) => {
+      sortie(x, ins[i - 1]); x.dir = direction(x, buts);
+      // bretelle qui porte encore le numéro de la route quittée : « sortie 3a vers la N 814 » tromperait
+      if (x.num && x.ref && (path.details?.street_ref || []).some(([a, b, v]) => v === x.ref && a < x.a && b >= x.a)) x.ref = '';
+    });
     return { c, n, cum, tcum, brg, ins, speed, stops: st, total: cum[n - 1], time: tcum[n - 1], profil: path.profil };
+  }
+
+  // Sortie numérotée : le serveur l'écrit « Sortie 3a · Porte d’Angleterre » (numéro et nom lus dans OpenStreetMap).
+  // num : numéro, sauf s'il est déjà donné par la consigne d'avant (fourche dans la même bretelle) ; nom : nom de la sortie,
+  // s'il n'est pas déjà parmi les directions.
+  const SORTIE = /^Sortie (\d\S*)(?: · (.+))?$/;
+  function sortie(x, prec) {
+    const m = SORTIE.exec(x.jct);
+    x.num = m && ![4, 5, 6].includes(x.sign) && !(prec && prec.jct === x.jct) ? m[1] : '';
+    const s = t => plat(t).replace(/[^a-z0-9]/g, '');
+    x.nom = x.num && m[2] && !s(x.dest).includes(s(m[2])) ? m[2] : '';
   }
 
   // Direction des panneaux (OpenStreetMap, par GraphHopper) : deux noms au plus, d'abord celui d'une étape du trajet ;
@@ -126,7 +141,7 @@
   const plat = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   function direction(x, buts) {
     const tous = [...new Set(x.dest.split(/[,;]/).map(t => t.trim()).filter(Boolean))], villes = tous.filter(t => !/^(toutes|autres) directions$/i.test(t)), l = villes.length ? villes : tous;
-    if (!l.length) return x.jct;
+    if (!l.length) return SORTIE.test(x.jct) ? '' : x.jct;
     const b = buts.map(plat), vu = t => b.some(n => n && (n.includes(plat(t)) || plat(t).split(/[ -]/)[0] === n.split(/[ ,-]/)[0]));
     return [...l.filter(vu), ...l.filter(t => !vu(t))].slice(0, 2).join(', ');
   }
@@ -277,15 +292,16 @@
   function phrase(x, future = false) {
     if (future && x.sign === 4) return 'vous arriverez à destination';
     if (future && x.sign === 5) return "vous arriverez à l'étape";
-    let p = PHRASES[kind(x)] || PHRASES.straight;
+    let p = x.num ? `prenez la sortie ${x.num}${x.sign < 0 ? ' à gauche' : ''}` : PHRASES[kind(x)] || PHRASES.straight;
     if (x.sign === 6) p += x.exit ? `, prenez la ${ord(x.exit)} sortie` : ', continuez';
     if (x.sign === 4 || x.sign === 5) return p;
     // « sur la D 613 », « sur l'A 13 », « sur Avenue de Caen »
     const r = road(x), ref = r.ref ? r.ref.split(/[;,]/)[0].trim().replace(/^([ADNEM])\s?(\d)/, '$1 $2') : '';
     const on = ref ? (/^[AE]\s/.test(ref) ? "l'" : 'la ') + ref : r.name;
-    if (on) p += (x.sign === 6 || !x.ref && x.dref ? ' vers ' : ' sur ') + on;
+    if (on) p += (x.sign === 6 || x.num || !x.ref && x.dref ? ' vers ' : ' sur ') + on;
     if (x.vers) return p + ', pour rejoindre ' + x.vers;                 // sortie vers un détour : elle se distingue à l'oreille
     if (x.dir) p += ', direction ' + x.dir.split(',')[0];
+    else if (x.nom && !on) p += ', ' + x.nom;                            // nom de la sortie : dit seulement sans route ni direction
     return p;
   }
   // distance parlée : « 300 mètres », « 1,5 kilomètre »

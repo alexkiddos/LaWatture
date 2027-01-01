@@ -167,3 +167,24 @@ test('panneaux : direction après un rond-point, route rejointe au bout d\'une b
   expect(r.l[1]).toBe('au rond-point, continuez, direction Caen');
   expect(r.l[2]).toBe("serrez à droite vers l'A 84");
 });
+
+// Sortie numérotée, écrite par le serveur dans motorway_junction. Mêmes cas : RoutageTest.kt.
+test('sorties : numéro, nom utile, route quittée masquée, fourche dans la bretelle', async ({ page }) => {
+  await ouvrir(page, () => []);
+  const r = await page.evaluate((c) => {
+    const GD = window.LW2.guidage, lire = (sign, plus, ref = [], suite = {}) => {
+      const ins = (s, a, b, p = {}) => ({ sign: s, interval: [a, b], time: 1000, ...p });
+      const R = GD.prepare({ points: { coordinates: c }, time: 4000, details: { street_ref: ref },
+        instructions: [ins(0, 0, 1), ins(sign, 1, 2, plus), ins(7, 2, 3, suite), ins(4, 3, 3)] }, [{ name: 'X', wp: 1 }]);
+      return [GD.phrase(R.ins[1]), R.ins[1].nom, GD.road(R.ins[1]).ref, R.ins[2].num];
+    };
+    const J = 'Sortie 3a · Porte d’Angleterre';
+    return [lire(7, { motorway_junction: 'Sortie 21 · Tours-Centre', street_destination: 'Tours-Centre;Amboise' }),
+      lire(7, { motorway_junction: J, street_destination: 'Ouistreham', street_ref: 'N 814' }, [[0, 2, 'N 814']], { motorway_junction: J }),
+      lire(-7, { motorway_junction: 'Sortie 8 · Bessin' }), lire(7, { motorway_junction: 'Sortie 40', street_destination_ref: 'N 174' }),
+      lire(7, { motorway_junction: 'La Haie Tondue' }), lire(7, { motorway_junction: 'Sortie 16', street_ref: 'A 84' }, [[1, 2, 'A 84']])];
+  }, [0, 1000, 2000, 5000].map(nord));
+  expect(r).toEqual([['prenez la sortie 21, direction Tours-Centre', '', '', ''], ['prenez la sortie 3a, direction Ouistreham', 'Porte d’Angleterre', '', ''],
+    ['prenez la sortie 8 à gauche, Bessin', 'Bessin', '', ''], ['prenez la sortie 40 vers la N 174', '', 'N 174', ''],
+    ['serrez à droite, direction La Haie Tondue', '', '', ''], ["prenez la sortie 16 vers l'A 84", '', 'A 84', '']]);
+});

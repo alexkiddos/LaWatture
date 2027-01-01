@@ -30,7 +30,7 @@ function trajet(n, vitesse) {
     let d = 0; while (d < L) { const m = 15 + alea() * 60; cap += alea() * 6 - 3; c.push(pas(c.at(-1), cap, m)); d += m; }
     if (alea() < .2) c.push(c.at(-1).slice());                       // points confondus, comme en renvoie GraphHopper
     const b = c.length - 1, num = ['', 'A 13', 'D613', 'N 12;E 46', ''][Math.floor(alea() * 5)], rue = ['Rue de la Gare', '', 'Avenue de Caen', 'Quai n° 3'][Math.floor(alea() * 4)];
-    ins.push({ sign: s, text: '', street_name: rue, ...(k % 4 === 1 ? { street_destination: ['Lyon, Dijon, Auxerre', 'Toutes directions;Paris;Étape-sur-Mer', 'Caen'][k % 3], street_destination_ref: k % 8 === 1 ? 'A 6' : '' } : k % 7 === 3 ? { motorway_junction: 'La Haie Tondue' } : {}), ...(s === 6 && alea() < .8 ? { exit_number: 1 + Math.floor(alea() * 6) } : {}), interval: [a, b], distance: L, time: L / vitesse * 1000 });
+    ins.push({ sign: s, text: '', street_name: rue, ...(k % 4 === 1 ? { street_destination: ['Lyon, Dijon, Auxerre', 'Toutes directions;Paris;Étape-sur-Mer', 'Caen'][k % 3], street_destination_ref: k % 8 === 1 ? 'A 6' : '', motorway_junction: ['', 'Sortie 21 · Caen', 'Sortie 9a · Porte de Bretagne'][(k >> 2) % 3] } : k % 7 === 3 ? { motorway_junction: ['Sortie 3a · Porte d’Angleterre', 'La Haie Tondue', 'Sortie 12'][(k / 7 | 0) % 3] } : {}), ...(s === 6 && alea() < .8 ? { exit_number: 1 + Math.floor(alea() * 6) } : {}), interval: [a, b], distance: L, time: L / vitesse * 1000 });
     if (num) ref.push([s === 6 && k % 3 ? a + 4 : a, b, num]);          // l'anneau n'a pas de numéro
     lim.push([a, b, [null, 50, 80, 110, 130][Math.floor(alea() * 5)]]); a = b;
   }
@@ -56,7 +56,7 @@ const cas = [[14, 12, 'ville'], [10, 24, 'route'], [6, 33, 'autoroute'], [24, 9,
     horloge += 1000; S.fix(f);
     pos.push({ f, r: { s: st.s, k: st.x ? st.x.k : -1, dist: st.dist, apres: st.after ? st.after.k : -1, v: st.v, limite: st.lost ? 0 : st.limit, perdu: st.lost || '', arrive: st.arrived, destT: st.destT, destD: st.destD, proT: st.nextT }, dit: dit.splice(0), ev: ev.splice(0) });
   }
-  return { nom, ...t, depart, tangentes: [0, .1, .25, .5, .77, 1].map(k => [R.total * k, 6 + 8 * k, GD.tangent(R, R.total * k, 6 + 8 * k)]), consignes: R.ins.map(x => ({ fleche: GD.arrowOf(R, x) || [], fin: x.out, det: !!x.det, dir: x.dir, zoom: [GD.zoomOf(x, 100, 5), GD.zoomOf(x, 200, 30), GD.zoomOf(x, 300, 5), GD.zoomOf(x, 300, 30), GD.zoomOf(x, 420, 11, true), GD.zoomVitesse(3 + x.d % 30), 3 + x.d % 30], genre: GD.icon(x), delta: x.delta, phrase: GD.phrase(x), futur: GD.phrase(x, true) })), total: R.total, temps: R.time, positions: pos };
+  return { nom, ...t, depart, tangentes: [0, .1, .25, .5, .77, 1].map(k => [R.total * k, 6 + 8 * k, GD.tangent(R, R.total * k, 6 + 8 * k)]), consignes: R.ins.map(x => ({ fleche: GD.arrowOf(R, x) || [], fin: x.out, det: !!x.det, dir: x.dir, num: x.num, nom: x.nom, ref: x.ref, zoom: [GD.zoomOf(x, 100, 5), GD.zoomOf(x, 200, 30), GD.zoomOf(x, 300, 5), GD.zoomOf(x, 300, 30), GD.zoomOf(x, 420, 11, true), GD.zoomVitesse(3 + x.d % 30), 3 + x.d % 30], genre: GD.icon(x), delta: x.delta, phrase: GD.phrase(x), futur: GD.phrase(x, true) })), total: R.total, temps: R.time, positions: pos };
 });
 const dites = [12, 87, 240, 310, 949, 950, 1000, 1500, 1950, 2000, 12340].map(d => [d, GD.sayDist(d)]);
 // Réseaux regroupés et filtres : le code même de js/app.js, sur des noms qui couvrent tous ses cas (LW_STATIONS : vrai stations.json)
