@@ -138,6 +138,37 @@ ROADS = [
 ]
 
 
+def valeur(stops, zoom, base=1.2):
+    """Valeur au zoom donné d'une suite (zoom, valeur, …), interpolée comme le fait MapLibre."""
+    pts = list(zip(stops[::2], stops[1::2]))
+    if zoom <= pts[0][0]:
+        return pts[0][1]
+    for (z0, v0), (z1, v1) in zip(pts, pts[1:]):
+        if zoom <= z1:
+            return v0 + (v1 - v0) * (base ** (zoom - z0) - 1) / (base ** (z1 - z0) - 1)
+    return pts[-1][1]
+
+
+# Bretelles (ramp = 1) : largeur par rapport à la route desservie, selon le zoom
+BRETELLE = [4, 0.45, 11, 0.45, 12, 0.55, 13, 0.62, 14, 0.66, 16, 0.66, 20, 0.62]
+
+
+def bretelles(width, case_width):
+    """Largeurs (trait, bordure) d'une route, plus fines sur ses bretelles."""
+    def expr(stops, fine):
+        out = []
+        for zoom in [n for n in (*range(4, 15), 16, 18, 20) if n >= stops[0]]:
+            out += [zoom, ["case", ["==", ["get", "ramp"], 1], round(fine(zoom), 2), round(valeur(stops, zoom), 2)]]
+        return z(*out)
+
+    def trait(zoom):
+        return valeur(width, zoom) * valeur(BRETELLE, zoom)
+
+    def bordure(zoom):
+        return trait(zoom) + max(0.8, 0.8 * (valeur(case_width, zoom) - valeur(width, zoom)))
+    return expr(width, trait), expr(case_width, bordure)
+
+
 # --- Variante « carto » : tracé des routes d'openstreetmap-carto-de --------
 # Couleurs de style/road-colors-german.mss (https://github.com/giggls/openstreetmap-carto-de) :
 # autoroutes orange, nationales/primaires roses, secondaires pêche,
@@ -156,6 +187,8 @@ CARTO = {
         "path_track": "#996600", "path_foot": "#efa9a9", "path_cycle": "#9400d3",
         # bande centrale (::overlay de roads.mss) : jaune sur autoroutes, blanche sur voies rapides
         "overlay_motorway": "#f6e856", "overlay_trunk": "#f6f6f6",
+        "overlay_width": z(7.5, 0.8, 9, 1.1, 11, 1.4, 13, 1.6, 14, 2, 16, 3.6, 20, 9),
+        "trunk_loin": "#e6708a",      # voies rapides plus soutenues entre les zooms 7 et 10
     },
     "night": {
         "name": "Nuit carto (OpenFreeMap)",
@@ -168,23 +201,29 @@ CARTO = {
         "road_case": "#1d4a4c",
         "path_track": "#8a6a3a", "path_foot": "#a5787a", "path_cycle": "#9a6fc4",
         "overlay_motorway": "#d9c64e", "overlay_trunk": "#d6dcdd",
+        "overlay_width": z(7.5, 0.6, 9, 0.8, 11, 1.1, 13, 1.4, 14, 2, 16, 3.6, 20, 9),
+        "trunk_loin": "#d77f92",
     },
 }
 
+# Largeurs (zoom, px) : autoroutes > voies rapides (nationales à chaussées séparées) > routes principales, dès le zoom 7.
 CARTO_ROADS = [
     # id, classes, fill key, case key, minzoom fill, minzoom casing, width, case_width
     ("minor", ["minor"], "road_minor", "case_minor", 12, 13,
      z(12, 0.5, 13, 1.5, 14, 3, 16, 7, 20, 24), z(13, 2.5, 14, 4.2, 16, 8.6, 20, 27)),
     ("tertiary", ["tertiary"], "road_ter", "case_ter", 10, 11,
-     z(10, 0.8, 12, 2, 14, 5, 16, 10, 20, 28), z(11, 2.2, 12, 3.2, 14, 6.6, 16, 12, 20, 31)),
+     *bretelles([10, 0.8, 12, 2, 14, 5, 16, 10, 20, 28], [11, 2.2, 12, 3.2, 14, 6.6, 16, 12, 20, 31])),
     ("secondary", ["secondary"], "road_sec", "case_sec", 8, 9,
-     z(8, 0.8, 10, 1.6, 12, 3, 14, 6, 16, 11, 20, 30), z(9, 2, 10, 2.8, 12, 4.4, 14, 7.8, 16, 13, 20, 33)),
-    ("primary", ["primary"], "road_primary", "case_primary", 6, 8,
-     z(6, 0.8, 8, 1.4, 10, 2.2, 12, 3.6, 14, 7, 16, 12, 20, 32), z(8, 2.4, 10, 3.4, 12, 5, 14, 8.8, 16, 14, 20, 35)),
-    ("trunk", ["trunk"], "road_trunk", "case_trunk", 5, 8,
-     z(5, 0.8, 8, 1.6, 10, 2.6, 12, 4, 14, 7.5, 16, 13, 20, 34), z(8, 2.6, 10, 3.8, 12, 5.4, 14, 9.4, 16, 15, 20, 37)),
+     *bretelles([8, 0.8, 10, 1.6, 12, 3, 14, 6, 16, 11, 20, 30], [9, 2, 10, 2.8, 12, 4.4, 14, 7.8, 16, 13, 20, 33])),
+    ("primary", ["primary"], "road_primary", "case_primary", 6, 9,
+     *bretelles([6, 0.5, 8, 1, 10, 1.8, 12, 3.2, 14, 7, 16, 12, 20, 32],
+                [9, 2.1, 10, 2.8, 12, 4.5, 14, 8.8, 16, 14, 20, 35])),
+    ("trunk", ["trunk"], "road_trunk", "case_trunk", 5, 7,
+     *bretelles([5, 0.7, 6, 0.9, 7, 1.9, 8, 2.6, 10, 3.5, 12, 4.6, 14, 7.8, 16, 13, 20, 34],
+                [7, 2.7, 8, 3.6, 10, 4.8, 12, 6.1, 14, 9.8, 16, 15, 20, 37])),
     ("motorway", ["motorway"], "road_motorway", "case_motorway", 4, 7,
-     z(4, 0.9, 7, 1.6, 10, 2.8, 12, 4.4, 14, 8, 16, 14, 20, 36), z(7, 2.6, 10, 4, 12, 5.8, 14, 10, 16, 16, 20, 39)),
+     *bretelles([4, 0.9, 7, 2.2, 8, 3, 10, 4, 12, 5, 14, 8, 16, 14, 20, 36],
+                [7, 3.1, 8, 4.1, 10, 5.4, 12, 6.6, 14, 10, 16, 16, 20, 39])),
 ]
 
 
@@ -305,6 +344,9 @@ def build(mode, variant=None):
 
         for rid, classes, fill, case, mz, cmz, w, cw in roads:
             color = ramp(c[fill])
+            if carto and rid == "trunk":
+                normal, loin = c[fill][0], c["trunk_loin"]
+                color = ["interpolate", ["linear"], ["zoom"], 5, normal, 6, normal, 7, loin, 10, loin, 13, normal]
             add({"id": f"{prefix}{rid}", "type": "line", "source-layer": "transportation",
                  "minzoom": mz, "filter": ["all", LINE, bfilter, cls(*classes)],
                  "layout": {"line-cap": "round", "line-join": "round"},
@@ -313,13 +355,13 @@ def build(mode, variant=None):
         # Bande centrale des autoroutes (jaune) et voies rapides (blanche), hors bretelles,
         # comme le ::overlay d'openstreetmap-carto-de
         if carto:
-            for rid, key, mz in (("trunk", "overlay_trunk", 9), ("motorway", "overlay_motorway", 9)):
+            for rid, key, mz in (("trunk", "overlay_trunk", 7.5), ("motorway", "overlay_motorway", 7.5)):
                 add({"id": f"{prefix}{rid}_overlay", "type": "line", "source-layer": "transportation",
                      "minzoom": mz,
                      "filter": ["all", LINE, bfilter, cls(rid), ["!=", ["get", "ramp"], 1]],
                      "layout": {"line-cap": "round", "line-join": "round"},
                      "paint": {"line-color": c[key], "line-opacity": op,
-                               "line-width": z(9, 0.7, 11, 1, 13, 1.4, 14, 2, 16, 3.6, 20, 9)}})
+                               "line-width": c["overlay_width"]}})
 
         # rail
         if brunnel != "tunnel":
